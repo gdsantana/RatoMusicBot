@@ -1,0 +1,20 @@
+{
+  "name": "ratomusicbot",
+  "version": "0.1.0",
+  "description": "Discord music bot foundation.",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node src/index.js",
+    "lint": "echo \"No lint configured\""
+  },
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "@discordjs/voice": "^0.18.0",
+    "discord.js": "^14.16.3",
+    "dotenv": "^16.4.5",
+    "ffmpeg-static": "^5.2.0",
+    "play-dl": "^1.9.7"
+  }
+}
