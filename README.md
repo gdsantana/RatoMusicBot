@@ -41,7 +41,7 @@ RatoMusicBot is a Discord music bot built with Node.js, `discord.js` v14, and `@
 
 ## Requirements
 
-- Node.js 18 or higher.
+- Node.js 22.12 or higher.
 - An application created in the Discord Developer Portal.
 - A bot with permissions to connect and speak in voice channels.
 - The bot token and application Client ID.
@@ -73,6 +73,66 @@ npm run deploy
 npm start
 ```
 
+## Docker
+
+1. Create the `.env` file based on `.env.example`:
+
+```env
+DISCORD_TOKEN=your_token_here
+CLIENT_ID=your_client_id_here
+```
+
+2. Build the Docker image:
+
+```bash
+docker compose build
+```
+
+3. Register the slash commands on Discord:
+
+```bash
+docker compose run --rm rato-music-bot npm run deploy
+```
+
+4. Start the bot in the background:
+
+```bash
+docker compose up -d
+```
+
+5. Follow the logs:
+
+```bash
+docker compose logs -f rato-music-bot
+```
+
+6. Stop the bot:
+
+```bash
+docker compose down
+```
+
+## Proxmox Deployment
+
+The recommended setup is to run this container inside a Linux VM on Proxmox with Docker and Docker Compose installed. Running Docker inside an LXC container can work, but a VM is usually simpler and more reliable for long-running services.
+
+The bot does not need inbound ports exposed because it connects outbound to Discord and YouTube. Make sure the VM has working DNS and outbound internet access.
+
+Suggested server flow:
+
+```bash
+git clone <repository-url>
+cd RatoMusicBot
+cp .env.example .env
+nano .env
+docker compose build
+docker compose run --rm rato-music-bot npm run deploy
+docker compose up -d
+docker compose logs -f rato-music-bot
+```
+
+The `docker-compose.yml` file uses `restart: unless-stopped`, so the bot will start again automatically after container failures or server reboots.
+
 ## Usage
 
 1. Invite the bot to your server with the required permissions.
@@ -90,6 +150,8 @@ RatoMusicBot/
 │   └── queueManager.js      # Queue, audio player, and YouTube streaming
 ├── docs/
 │   └── DEBUG_PLAY_STREAM.md
+├── Dockerfile
+├── docker-compose.yml
 ├── .env.example
 ├── package.json
 └── logo.png

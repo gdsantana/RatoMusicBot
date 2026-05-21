@@ -1,0 +1,8 @@
+services:
+  rato-music-bot:
+    build: .
+    container_name: rato-music-bot
+    restart: unless-stopped
+    init: true
+    env_file:
+      - .env
