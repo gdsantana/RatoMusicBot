@@ -4,32 +4,32 @@
 
 # RatoMusicBot
 
-RatoMusicBot é um bot de música para Discord feito com Node.js, `discord.js` v14 e `@discordjs/voice`. Ele permite tocar músicas do YouTube em canais de voz usando comandos de barra (`/`), com suporte a fila por servidor, pausa, retomada, pulo, parada e repetição.
+RatoMusicBot is a Discord music bot built with Node.js, `discord.js` v14, and `@discordjs/voice`. It can play YouTube music in voice channels using slash commands (`/`), with support for per-server queues, pause, resume, skip, stop, and loop modes.
 
-## Funcionalidades
+## Features
 
-- Reproduz áudio do YouTube em canais de voz do Discord.
-- Aceita links de vídeo do YouTube e termos de busca.
-- Aceita links de playlist adicionando a primeira música encontrada.
-- Mantém uma fila independente para cada servidor.
-- Exibe a música atual e as próximas faixas da fila.
-- Permite pausar, retomar, pular e parar a reprodução.
-- Suporta repetição da música atual ou da fila inteira.
-- Registra comandos slash globais no Discord.
+- Plays YouTube audio in Discord voice channels.
+- Accepts YouTube video links and search terms.
+- Accepts playlist links by adding the first track found.
+- Keeps an independent queue for each server.
+- Shows the currently playing track and upcoming queue items.
+- Supports pause, resume, skip, and stop controls.
+- Supports looping the current song or the entire queue.
+- Registers global slash commands on Discord.
 
-## Comandos
+## Commands
 
-| Comando | Descrição |
+| Command | Description |
 | --- | --- |
-| `/play <link>` | Toca uma música do YouTube por URL ou busca. |
-| `/pause` | Pausa a reprodução atual. |
-| `/resume` | Retoma a reprodução pausada. |
-| `/skip` | Pula para a próxima música da fila. |
-| `/stop` | Limpa a fila, para a reprodução e desconecta o bot. |
-| `/loop <modo>` | Define o modo de repetição: `off`, `song` ou `queue`. |
-| `/queue` | Mostra a música atual, próximas músicas e modo de repetição. |
+| `/play <link>` | Plays a YouTube track by URL or search. |
+| `/pause` | Pauses the current playback. |
+| `/resume` | Resumes paused playback. |
+| `/skip` | Skips to the next track in the queue. |
+| `/stop` | Clears the queue, stops playback, and disconnects the bot. |
+| `/loop <mode>` | Sets the loop mode: `off`, `song`, or `queue`. |
+| `/queue` | Shows the current track, upcoming tracks, and loop mode. |
 
-## Tecnologias
+## Technologies
 
 - Node.js
 - discord.js v14
@@ -39,55 +39,55 @@ RatoMusicBot é um bot de música para Discord feito com Node.js, `discord.js` v
 - ffmpeg-static
 - dotenv
 
-## Requisitos
+## Requirements
 
-- Node.js 18 ou superior.
-- Uma aplicação criada no Discord Developer Portal.
-- Um bot com permissões para conectar e falar em canais de voz.
-- Token do bot e Client ID da aplicação.
+- Node.js 18 or higher.
+- An application created in the Discord Developer Portal.
+- A bot with permissions to connect and speak in voice channels.
+- The bot token and application Client ID.
 
-## Configuração
+## Setup
 
-1. Instale as dependências:
+1. Install dependencies:
 
 ```bash
 npm install
 ```
 
-2. Crie o arquivo `.env` com base no `.env.example`:
+2. Create the `.env` file based on `.env.example`:
 
 ```env
-DISCORD_TOKEN=seu_token_aqui
-CLIENT_ID=seu_client_id_aqui
+DISCORD_TOKEN=your_token_here
+CLIENT_ID=your_client_id_here
 ```
 
-3. Registre os comandos slash no Discord:
+3. Register the slash commands on Discord:
 
 ```bash
 npm run deploy
 ```
 
-4. Inicie o bot:
+4. Start the bot:
 
 ```bash
 npm start
 ```
 
-## Como Usar
+## Usage
 
-1. Convide o bot para o seu servidor com as permissões necessárias.
-2. Entre em um canal de voz.
-3. Use `/play` com um link do YouTube ou um termo de busca.
-4. Controle a reprodução usando `/pause`, `/resume`, `/skip`, `/stop`, `/loop` e `/queue`.
+1. Invite the bot to your server with the required permissions.
+2. Join a voice channel.
+3. Use `/play` with a YouTube link or a search term.
+4. Control playback using `/pause`, `/resume`, `/skip`, `/stop`, `/loop`, and `/queue`.
 
-## Estrutura do Projeto
+## Project Structure
 
 ```text
 RatoMusicBot/
 ├── src/
-│   ├── deploy-commands.js   # Registro dos comandos slash
-│   ├── index.js             # Cliente Discord e handlers dos comandos
-│   └── queueManager.js      # Fila, player de áudio e streaming do YouTube
+│   ├── deploy-commands.js   # Slash command registration
+│   ├── index.js             # Discord client and command handlers
+│   └── queueManager.js      # Queue, audio player, and YouTube streaming
 ├── docs/
 │   └── DEBUG_PLAY_STREAM.md
 ├── .env.example
@@ -95,12 +95,12 @@ RatoMusicBot/
 └── logo.png
 ```
 
-## Observações
+## Notes
 
-- Os comandos são registrados globalmente, então podem demorar alguns minutos para aparecer em todos os servidores.
-- O bot precisa das permissões `Connect` e `Speak` no canal de voz.
-- O arquivo `.env` não deve ser versionado, pois contém credenciais sensíveis.
+- Commands are registered globally, so they may take a few minutes to appear on all servers.
+- The bot needs the `Connect` and `Speak` permissions in the voice channel.
+- The `.env` file should not be committed because it contains sensitive credentials.
 
-## Licença
+## License
 
-Este projeto está licenciado sob a licença ISC.
+This project is licensed under the ISC license.
