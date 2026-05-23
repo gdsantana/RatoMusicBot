@@ -1,18 +1,42 @@
-const {
-  joinVoiceChannel,
+import {
   createAudioPlayer,
   createAudioResource,
   demuxProbe,
   AudioPlayerStatus,
   VoiceConnectionStatus,
-  entersState
-} = require('@discordjs/voice');
-const { Readable } = require('node:stream');
+  entersState,
+  type AudioPlayer,
+  type VoiceConnection
+} from '@discordjs/voice';
+import { Readable } from 'node:stream';
+import type { GuildTextBasedChannel, VoiceBasedChannel } from 'discord.js';
+
+export type LoopMode = 'off' | 'song' | 'queue';
+
+export type Song = {
+  title: string;
+  url: string;
+  duration: string;
+  requester: string;
+};
+
+type YouTubeClientConfig = {
+  type: string;
+  headers: Record<string, string>;
+};
+
+type YouTubeFormatOptions = {
+  type: 'audio';
+  quality: 'best' | 'bestefficiency';
+  format: 'webm' | 'mp4';
+};
+
+type YouTubeStreamInfo = Awaited<ReturnType<typeof demuxProbe>>;
 
 // Armazena as filas ativas por Guild ID (servidor)
-const queues = new Map();
-const youtubeClientPromises = new Map();
-const youtubeClients = [
+export const queues = new Map<string, GuildQueue>();
+const youtubeClientPromises = new Map<string, Promise<unknown>>();
+const youtubeClients: YouTubeClientConfig[] = [
   {
     type: 'ANDROID',
     headers: { 'user-agent': 'com.google.android.youtube/21.03.36(Linux; U; Android 16; en_US; SM-S908E Build/TP1A.220624.014) gzip' }
@@ -30,16 +54,16 @@ const youtubeClients = [
     headers: { 'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_7_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.7 Mobile/15E148 Safari/604.1' }
   }
 ];
-const youtubeAudioFormats = [
+const youtubeAudioFormats: YouTubeFormatOptions[] = [
   { type: 'audio', quality: 'best', format: 'webm' },
   { type: 'audio', quality: 'best', format: 'mp4' },
   { type: 'audio', quality: 'bestefficiency', format: 'webm' }
 ];
 
-async function getYouTubeClient(clientType) {
+async function getYouTubeClient(clientType: string): Promise<any> {
   if (!youtubeClientPromises.has(clientType)) {
     youtubeClientPromises.set(clientType, import('youtubei.js').then(({ Innertube }) => Innertube.create({
-      client_type: clientType,
+      client_type: clientType as any,
       retrieve_player: false
     })));
   }
@@ -47,7 +71,7 @@ async function getYouTubeClient(clientType) {
   return youtubeClientPromises.get(clientType);
 }
 
-function getYouTubeVideoId(url) {
+function getYouTubeVideoId(url: string): string | null {
   const parsedUrl = new URL(url);
 
   if (parsedUrl.hostname === 'youtu.be') {
@@ -62,7 +86,7 @@ function getYouTubeVideoId(url) {
   return videoId || null;
 }
 
-async function createYouTubeStream(song) {
+async function createYouTubeStream(song: Song): Promise<YouTubeStreamInfo> {
   if (!song?.url || typeof song.url !== 'string') {
     throw new Error(`URL da música ausente ou inválida: ${song?.url}`);
   }
@@ -91,9 +115,10 @@ async function createYouTubeStream(song) {
           throw new Error(`HTTP ${response.status}`);
         }
 
-        return demuxProbe(Readable.fromWeb(response.body));
+        return demuxProbe(Readable.fromWeb(response.body as any));
       } catch (error) {
-        errors.push(`${client.type} ${formatOptions.format}/${formatOptions.quality}: ${error.message}`);
+        const message = error instanceof Error ? error.message : String(error);
+        errors.push(`${client.type} ${formatOptions.format}/${formatOptions.quality}: ${message}`);
       }
     }
   }
@@ -101,8 +126,17 @@ async function createYouTubeStream(song) {
   throw new Error(`Falha ao abrir stream do YouTube (${errors.join('; ')})`);
 }
 
-class GuildQueue {
-  constructor(guildId, textChannel, voiceChannel, connection) {
+export class GuildQueue {
+  guildId: string;
+  textChannel: GuildTextBasedChannel;
+  voiceChannel: VoiceBasedChannel;
+  connection: VoiceConnection;
+  player: AudioPlayer;
+  songs: Song[];
+  loop: LoopMode;
+  currentSong: Song | null;
+
+  constructor(guildId: string, textChannel: GuildTextBasedChannel, voiceChannel: VoiceBasedChannel, connection: VoiceConnection) {
     this.guildId = guildId;
     this.textChannel = textChannel;
     this.voiceChannel = voiceChannel;
@@ -145,7 +179,7 @@ class GuildQueue {
   /**
    * Toca ou avança para a música fornecida
    */
-  async play(song) {
+  async play(song: Song | undefined) {
     if (!song) {
       this.textChannel.send('🎵 A fila acabou! Desconectando do canal de voz.');
       this.destroy();
@@ -193,7 +227,7 @@ class GuildQueue {
   /**
    * Adiciona uma música à fila
    */
-  addSong(song) {
+  addSong(song: Song) {
     this.songs.push(song);
     
     // Se não há nada tocando no momento, inicia a reprodução imediatamente
@@ -208,7 +242,7 @@ class GuildQueue {
   /**
    * Pausa a reprodução
    */
-  pause() {
+  pause(): boolean {
     if (this.player.state.status === AudioPlayerStatus.Playing) {
       this.player.pause();
       return true;
@@ -219,7 +253,7 @@ class GuildQueue {
   /**
    * Retoma a reprodução
    */
-  resume() {
+  resume(): boolean {
     if (this.player.state.status === AudioPlayerStatus.Paused) {
       this.player.unpause();
       return true;
@@ -230,7 +264,7 @@ class GuildQueue {
   /**
    * Pula a música atual
    */
-  skip() {
+  skip(): boolean {
     if (this.player.state.status !== AudioPlayerStatus.Idle) {
       // Parar o player dispara o evento Idle automaticamente, que chama a próxima música
       this.player.stop();
@@ -242,7 +276,7 @@ class GuildQueue {
   /**
    * Para a música, limpa a fila e desconecta do canal de voz
    */
-  stop() {
+  stop(): void {
     this.songs = [];
     this.currentSong = null;
     this.loop = 'off';
@@ -253,7 +287,7 @@ class GuildQueue {
   /**
    * Destrói a conexão de voz e remove a fila do Map
    */
-  destroy() {
+  destroy(): void {
     try {
       this.connection.destroy();
     } catch (e) {
@@ -264,16 +298,22 @@ class GuildQueue {
 }
 
 // Funções utilitárias exportadas para gerenciar as guildas
-module.exports = {
-  getQueue: (guildId) => queues.get(guildId),
-  createQueue: (guildId, textChannel, voiceChannel, connection) => {
-    const queue = new GuildQueue(guildId, textChannel, voiceChannel, connection);
-    queues.set(guildId, queue);
-    return queue;
-  },
-  deleteQueue: (guildId) => {
-    const queue = queues.get(guildId);
-    if (queue) queue.destroy();
-  },
-  queues
-};
+export function getQueue(guildId: string): GuildQueue | undefined {
+  return queues.get(guildId);
+}
+
+export function createQueue(
+  guildId: string,
+  textChannel: GuildTextBasedChannel,
+  voiceChannel: VoiceBasedChannel,
+  connection: VoiceConnection
+): GuildQueue {
+  const queue = new GuildQueue(guildId, textChannel, voiceChannel, connection);
+  queues.set(guildId, queue);
+  return queue;
+}
+
+export function deleteQueue(guildId: string): void {
+  const queue = queues.get(guildId);
+  if (queue) queue.destroy();
+}

@@ -1,5 +1,5 @@
-const { REST, Routes, SlashCommandBuilder } = require('discord.js');
-require('../config/load-env');
+import { REST, Routes, SlashCommandBuilder } from 'discord.js';
+import '../config/load-env';
 
 const commands = [
   new SlashCommandBuilder()
@@ -41,12 +41,15 @@ const commands = [
 ].map(command => command.toJSON());
 
 // Verifica se as variáveis de ambiente necessárias estão configuradas
-if (!process.env.DISCORD_TOKEN || !process.env.CLIENT_ID) {
+const discordToken = process.env.DISCORD_TOKEN;
+const clientId = process.env.CLIENT_ID;
+
+if (!discordToken || !clientId) {
   console.error('Erro: DISCORD_TOKEN e CLIENT_ID devem estar configurados no arquivo .env');
   process.exit(1);
 }
 
-const rest = new REST({ version: '10' }).setToken(process.env.DISCORD_TOKEN);
+const rest = new REST({ version: '10' }).setToken(discordToken);
 
 (async () => {
   try {
@@ -54,7 +57,7 @@ const rest = new REST({ version: '10' }).setToken(process.env.DISCORD_TOKEN);
 
     // Registra os comandos globalmente para todas as guildas
     await rest.put(
-      Routes.applicationCommands(process.env.CLIENT_ID),
+      Routes.applicationCommands(clientId),
       { body: commands },
     );
 

@@ -64,12 +64,14 @@ CLIENT_ID=your_client_id_here
 3. Register the slash commands on Discord:
 
 ```bash
+pnpm build
 pnpm deploy
 ```
 
 4. Start the bot:
 
 ```bash
+pnpm build
 pnpm start
 ```
 
@@ -147,15 +149,15 @@ RatoMusicBot/
 ├── apps/
 │   ├── bot/
 │   │   └── src/
-│   │       ├── index.js                         # Discord client and command handlers
+│   │       ├── index.ts                         # Discord client and command handlers
 │   │       ├── discord/
 │   │       │   ├── commands/
 │   │       │   │   └── .gitkeep
 │   │       │   ├── events/
 │   │       │   │   └── .gitkeep
-│   │       │   └── deploy-commands.js           # Slash command registration
+│   │       │   └── deploy-commands.ts           # Slash command registration
 │   │       └── music/
-│   │           └── queue-manager.js             # Queue, audio player, and YouTube streaming
+│   │           └── queue-manager.ts             # Queue, audio player, and YouTube streaming
 │   └── web/
 │       └── .gitkeep
 ├── packages/
