@@ -1,5 +1,5 @@
 const { REST, Routes, SlashCommandBuilder } = require('discord.js');
-require('dotenv').config();
+require('../config/load-env');
 
 const commands = [
   new SlashCommandBuilder()
