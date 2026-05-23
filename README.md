@@ -173,7 +173,9 @@ RatoMusicBot/
 │   │   └── src/
 │   │       ├── index.ts                         # Discord client and command handlers
 │   │       ├── api/
-│   │       │   └── server.ts                     # Minimal HTTP health check server
+│   │       │   ├── routes/
+│   │       │   │   └── health.ts                 # Health check route handler
+│   │       │   └── server.ts                     # HTTP server and route dispatcher
 │   │       ├── discord/
 │   │       │   ├── commands/
 │   │       │   │   └── .gitkeep

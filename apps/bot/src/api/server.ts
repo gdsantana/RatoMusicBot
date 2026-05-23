@@ -1,13 +1,19 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { Client } from 'discord.js';
 
-type HealthResponse = {
-  ok: boolean;
-  bot: {
-    ready: boolean;
-    user: string | null;
-  };
+import { handleHealthRoute, isHealthRoute } from './routes/health';
+
+type ApiRoute = {
+  matches: (request: IncomingMessage) => boolean;
+  handle: (client: Client, request: IncomingMessage, response: ServerResponse) => void;
 };
+
+const routes: ApiRoute[] = [
+  {
+    matches: isHealthRoute,
+    handle: (client, _request, response) => handleHealthRoute(client, response)
+  }
+];
 
 function sendJson(response: ServerResponse, statusCode: number, body: unknown): void {
   response.writeHead(statusCode, {
@@ -16,22 +22,11 @@ function sendJson(response: ServerResponse, statusCode: number, body: unknown): 
   response.end(JSON.stringify(body));
 }
 
-function handleHealth(client: Client, response: ServerResponse): void {
-  const ready = client.isReady();
-  const body: HealthResponse = {
-    ok: ready,
-    bot: {
-      ready,
-      user: client.user?.tag ?? null
-    }
-  };
-
-  sendJson(response, ready ? 200 : 503, body);
-}
-
 function handleRequest(client: Client, request: IncomingMessage, response: ServerResponse): void {
-  if (request.method === 'GET' && request.url === '/health') {
-    handleHealth(client, response);
+  const route = routes.find((apiRoute) => apiRoute.matches(request));
+
+  if (route) {
+    route.handle(client, request, response);
     return;
   }
 
