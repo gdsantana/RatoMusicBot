@@ -3,7 +3,7 @@ const { joinVoiceChannel } = require('@discordjs/voice');
 const play = require('play-dl');
 require('dotenv').config();
 
-const { getQueue, createQueue } = require('./queueManager');
+const { getQueue, createQueue } = require('./music/queue-manager');
 
 // Criação do cliente Discord com as intents necessárias
 const client = new Client({
