@@ -51,7 +51,7 @@ RatoMusicBot is a Discord music bot built with Node.js, `discord.js` v14, and `@
 1. Install dependencies:
 
 ```bash
-npm install
+pnpm install
 ```
 
 2. Create the `.env` file based on `.env.example`:
@@ -64,13 +64,13 @@ CLIENT_ID=your_client_id_here
 3. Register the slash commands on Discord:
 
 ```bash
-npm run deploy
+pnpm deploy
 ```
 
 4. Start the bot:
 
 ```bash
-npm start
+pnpm start
 ```
 
 ## Docker
@@ -91,7 +91,7 @@ docker compose build
 3. Register the slash commands on Discord:
 
 ```bash
-docker compose run --rm rato-music-bot npm run deploy
+docker compose run --rm rato-music-bot pnpm deploy
 ```
 
 4. Start the bot in the background:
@@ -126,7 +126,7 @@ cd RatoMusicBot
 cp .env.example .env
 nano .env
 docker compose build
-docker compose run --rm rato-music-bot npm run deploy
+docker compose run --rm rato-music-bot pnpm deploy
 docker compose up -d
 docker compose logs -f rato-music-bot
 ```
@@ -170,6 +170,8 @@ RatoMusicBot/
 ├── Dockerfile
 ├── docker-compose.yml
 ├── .env.example
+├── pnpm-workspace.yaml
+├── pnpm-lock.yaml
 ├── package.json
 └── logo.png
 ```

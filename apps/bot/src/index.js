@@ -1,7 +1,7 @@
 const { Client, GatewayIntentBits, MessageFlags } = require('discord.js');
 const { joinVoiceChannel } = require('@discordjs/voice');
 const play = require('play-dl');
-require('dotenv').config();
+require('./config/load-env');
 
 const { getQueue, createQueue } = require('./music/queue-manager');
 

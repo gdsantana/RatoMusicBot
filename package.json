@@ -2,10 +2,11 @@
   "name": "rato-music-bot",
   "version": "1.0.0",
   "description": "Um bot de música simples e estável para Discord usando Node.js, discord.js v14 e play-dl.",
-  "main": "apps/bot/src/index.js",
+  "private": true,
+  "packageManager": "pnpm@11.2.2",
   "scripts": {
-    "start": "node apps/bot/src/index.js",
-    "deploy": "node apps/bot/src/discord/deploy-commands.js"
+    "start": "pnpm --filter @rato-music/bot start",
+    "deploy": "pnpm --filter @rato-music/bot deploy"
   },
   "keywords": [
     "discord",
@@ -16,15 +17,5 @@
     "discord.js"
   ],
   "author": "",
-  "license": "ISC",
-  "dependencies": {
-    "@discordjs/voice": "^0.19.2",
-    "discord.js": "^14.18.0",
-    "dotenv": "^16.4.5",
-    "ffmpeg-static": "^5.2.0",
-    "libsodium-wrappers": "^0.7.15",
-    "opusscript": "^0.0.8",
-    "play-dl": "^1.9.7",
-    "youtubei.js": "^17.0.1"
-  }
+  "license": "ISC"
 }
