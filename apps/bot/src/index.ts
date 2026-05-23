@@ -1,9 +1,9 @@
-const { Client, GatewayIntentBits, MessageFlags } = require('discord.js');
-const { joinVoiceChannel } = require('@discordjs/voice');
-const play = require('play-dl');
-require('./config/load-env');
+import { Client, GatewayIntentBits, MessageFlags, type GuildTextBasedChannel } from 'discord.js';
+import { joinVoiceChannel } from '@discordjs/voice';
+import play from 'play-dl';
+import './config/load-env';
 
-const { getQueue, createQueue } = require('./music/queue-manager');
+import { createQueue, getQueue, type LoopMode, type Song } from './music/queue-manager';
 
 // Criação do cliente Discord com as intents necessárias
 const client = new Client({
@@ -16,6 +16,8 @@ const client = new Client({
 
 // Evento quando o bot estiver pronto
 client.once('clientReady', () => {
+  if (!client.user) return;
+
   console.log(`🚀 Bot online com sucesso como ${client.user.tag}!`);
   client.user.setActivity({
     name: 'músicas no canal de voz | /play',
@@ -26,22 +28,28 @@ client.once('clientReady', () => {
 // Tratamento de Interações (Slash Commands)
 client.on('interactionCreate', async (interaction) => {
   if (!interaction.isChatInputCommand()) return;
+  if (!interaction.inCachedGuild()) {
+    return interaction.reply({
+      content: '❌ Este comando só pode ser utilizado dentro de um servidor do Discord.',
+      flags: MessageFlags.Ephemeral
+    });
+  }
 
-  const { commandName, guildId, member, channel } = interaction;
-
-  // Bloqueia comandos executados em DM (Direct Messages)
-    if (!guildId) {
-      return interaction.reply({
-        content: '❌ Este comando só pode ser utilizado dentro de um servidor do Discord.',
-        flags: MessageFlags.Ephemeral
-      });
-    }
+  const { commandName, guildId, channel } = interaction;
 
   // COMANDO: PLAY
   if (commandName === 'play') {
     await interaction.deferReply(); // O processo de busca e conexão pode levar mais do que 3 segundos
 
     const link = interaction.options.getString('link');
+    if (!link) {
+      return interaction.editReply('❌ Informe um link ou termo de busca para tocar música.');
+    }
+
+    if (!channel || !('send' in channel)) {
+      return interaction.editReply('❌ Este comando precisa ser usado em um canal de texto do servidor.');
+    }
+    const textChannel = channel as GuildTextBasedChannel;
     
     // Busca o membro atualizado da guilda para evitar problemas de cache do Discord
     const guildMember = await interaction.guild.members.fetch(interaction.user.id);
@@ -52,7 +60,15 @@ client.on('interactionCreate', async (interaction) => {
       return interaction.editReply('❌ Você precisa estar conectado a um canal de voz para tocar música!');
     }
 
+    if (!client.user) {
+      return interaction.editReply('❌ O bot ainda não está pronto para entrar no canal de voz.');
+    }
+
     const permissions = voiceChannel.permissionsFor(client.user);
+    if (!permissions) {
+      return interaction.editReply('❌ Não foi possível verificar minhas permissões no canal de voz.');
+    }
+
     if (!permissions.has('Connect') || !permissions.has('Speak')) {
       return interaction.editReply('❌ Eu preciso das permissões **Conectar (Connect)** e **Falar (Speak)** no seu canal de voz!');
     }
@@ -65,7 +81,7 @@ client.on('interactionCreate', async (interaction) => {
         guildId: guildId,
         adapterCreator: voiceChannel.guild.voiceAdapterCreator
       });
-      queue = createQueue(guildId, channel, voiceChannel, connection);
+      queue = createQueue(guildId, textChannel, voiceChannel, connection);
     }
 
     try {
@@ -81,13 +97,13 @@ client.on('interactionCreate', async (interaction) => {
       } else if (validationType === 'playlist') {
         // Se for playlist, avisamos e extraímos o primeiro vídeo
         const playlist = await play.playlist_info(link, { incomplete: true });
-        const firstVideo = playlist.videos[0];
+        const [firstVideo] = await playlist.all_videos();
         if (!firstVideo) {
           return interaction.editReply('❌ Não foi possível carregar músicas desta playlist.');
         }
         resolvedUrl = firstVideo.url;
         videoInfo = await play.video_info(resolvedUrl);
-        interaction.channel.send('⚠️ Links de Playlist não são totalmente suportados. Adicionando a primeira música da playlist à fila.');
+        textChannel.send('⚠️ Links de Playlist não são totalmente suportados. Adicionando a primeira música da playlist à fila.');
       } else {
         // Não é link válido, efetua pesquisa no YouTube pelo termo informado
         const searchResults = await play.search(link, { limit: 1 });
@@ -99,12 +115,12 @@ client.on('interactionCreate', async (interaction) => {
       }
 
       // Garante suporte tanto para objetos InfoData quanto para YouTubeVideo direto
-      const details = videoInfo?.video_details || videoInfo;
+      const details = (videoInfo as any)?.video_details || videoInfo as any;
 
-      const song = {
-        title: details?.title || videoInfo?.title || 'Música do YouTube',
-        url: details?.url || videoInfo?.url || resolvedUrl,
-        duration: details?.durationRaw || videoInfo?.durationRaw || '00:00',
+      const song: Song = {
+        title: details?.title || 'Música do YouTube',
+        url: details?.url || resolvedUrl,
+        duration: details?.durationRaw || '00:00',
         requester: interaction.user.username
       };
 
@@ -183,10 +199,13 @@ client.on('interactionCreate', async (interaction) => {
       return interaction.reply({ content: '❌ Não há nenhuma música tocando para configurar o loop.', flags: MessageFlags.Ephemeral });
     }
 
-    const modo = interaction.options.getString('modo');
+    const modo = interaction.options.getString('modo') as LoopMode | null;
+    if (!modo) {
+      return interaction.reply({ content: '❌ Informe um modo de repetição válido.', flags: MessageFlags.Ephemeral });
+    }
     queue.loop = modo;
 
-    const nomesModos = {
+    const nomesModos: Record<LoopMode, string> = {
       off: 'Desativado ❌',
       song: 'Música Atual 🔂',
       queue: 'Fila Inteira 🔁'
@@ -199,6 +218,10 @@ client.on('interactionCreate', async (interaction) => {
   if (commandName === 'queue') {
     const queue = getQueue(guildId);
     if (!queue || (!queue.currentSong && queue.songs.length === 0)) {
+      return interaction.reply({ content: '❌ Não há músicas na fila no momento.', flags: MessageFlags.Ephemeral });
+    }
+
+    if (!queue.currentSong) {
       return interaction.reply({ content: '❌ Não há músicas na fila no momento.', flags: MessageFlags.Ephemeral });
     }
 
@@ -215,7 +238,7 @@ client.on('interactionCreate', async (interaction) => {
       }
     }
 
-    const nomesModos = {
+    const nomesModos: Record<LoopMode, string> = {
       off: 'Desativado ❌',
       song: 'Música Atual 🔂',
       queue: 'Fila Inteira 🔁'

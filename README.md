@@ -54,20 +54,27 @@ RatoMusicBot is a Discord music bot built with Node.js, `discord.js` v14, and `@
 pnpm install
 ```
 
-2. Create the `.env` file based on `.env.example`:
+2. Validate and build the bot:
+
+```bash
+pnpm check
+pnpm build
+```
+
+3. Create the `.env` file based on `.env.example`:
 
 ```env
 DISCORD_TOKEN=your_token_here
 CLIENT_ID=your_client_id_here
 ```
 
-3. Register the slash commands on Discord:
+4. Register the slash commands on Discord:
 
 ```bash
 pnpm deploy
 ```
 
-4. Start the bot:
+5. Start the bot:
 
 ```bash
 pnpm start
@@ -147,15 +154,15 @@ RatoMusicBot/
 ├── apps/
 │   ├── bot/
 │   │   └── src/
-│   │       ├── index.js                         # Discord client and command handlers
+│   │       ├── index.ts                         # Discord client and command handlers
 │   │       ├── discord/
 │   │       │   ├── commands/
 │   │       │   │   └── .gitkeep
 │   │       │   ├── events/
 │   │       │   │   └── .gitkeep
-│   │       │   └── deploy-commands.js           # Slash command registration
+│   │       │   └── deploy-commands.ts           # Slash command registration
 │   │       └── music/
-│   │           └── queue-manager.js             # Queue, audio player, and YouTube streaming
+│   │           └── queue-manager.ts             # Queue, audio player, and YouTube streaming
 │   └── web/
 │       └── .gitkeep
 ├── packages/
