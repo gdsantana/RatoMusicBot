@@ -2,6 +2,7 @@
 .git
 .gitignore
 node_modules
+apps/bot/dist
 npm-debug.log*
 pnpm-debug.log*
 Dockerfile

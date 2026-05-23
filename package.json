@@ -5,6 +5,8 @@
   "private": true,
   "packageManager": "pnpm@11.2.2",
   "scripts": {
+    "build": "pnpm --filter @rato-music/bot build",
+    "check": "pnpm --filter @rato-music/bot check",
     "start": "pnpm --filter @rato-music/bot start",
     "deploy": "pnpm --filter @rato-music/bot deploy"
   },

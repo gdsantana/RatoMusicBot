@@ -14,7 +14,7 @@ O bot usa Discord.js v14, `@discordjs/voice` e buscava informacoes de videos do 
     at stream_from_info (.../node_modules/play-dl/dist/index.js:7:17328)
     at stream (.../node_modules/play-dl/dist/index.js:7:16519)
     at async Object.stream (.../node_modules/play-dl/dist/index.js:15:3190)
-    at async GuildQueue.play (.../src/queueManager.js:69:26) {
+    at async GuildQueue.play (.../src/music/queue-manager.ts:69:26) {
   code: 'ERR_INVALID_URL',
   input: 'undefined'
 }
@@ -26,7 +26,7 @@ O erro nao era necessariamente causado por `song.url` estar vazia. A investigaca
 
 ### Primeira Correcao
 
-Foi criado um helper em `src/queueManager.js` para:
+Foi criado um helper em `src/music/queue-manager.ts` para:
 
 - validar `song.url` antes de tentar tocar;
 - chamar `play.video_info(song.url)`;
@@ -59,7 +59,7 @@ Foi adicionada a dependencia:
 "youtubei.js": "^17.0.1"
 ```
 
-Em `src/queueManager.js`, o stream passou a ser criado com:
+Em `src/music/queue-manager.ts`, o stream passou a ser criado com:
 
 - `youtubei.js` para obter dados de streaming;
 - `fetch(...)` para abrir a URL de audio;
@@ -133,24 +133,24 @@ Durante os testes apareceu tambem o warning:
 Warning: Supplying "ephemeral" for interaction response options is deprecated. Utilize flags instead.
 ```
 
-Foi corrigido em `src/index.js`:
+Foi corrigido em `src/index.ts`:
 
 - importado `MessageFlags` de `discord.js`;
 - substituido `ephemeral: true` por `flags: MessageFlags.Ephemeral`.
 
 ## Arquivos Alterados
 
-- `src/queueManager.js`
-- `src/index.js`
+- `src/music/queue-manager.ts`
+- `src/index.ts`
 - `package.json`
-- `package-lock.json`
+- `pnpm-lock.yaml`
 
 ## Verificacoes Executadas
 
 Verificacao de sintaxe:
 
 ```bash
-node --check src/index.js && node --check src/queueManager.js
+pnpm check
 ```
 
 Resultado: sem erros de sintaxe.
