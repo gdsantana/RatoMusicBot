@@ -144,10 +144,27 @@ The `docker-compose.yml` file uses `restart: unless-stopped`, so the bot will st
 
 ```text
 RatoMusicBot/
-├── src/
-│   ├── deploy-commands.js   # Slash command registration
-│   ├── index.js             # Discord client and command handlers
-│   └── queueManager.js      # Queue, audio player, and YouTube streaming
+├── apps/
+│   ├── bot/
+│   │   └── src/
+│   │       ├── index.js                         # Discord client and command handlers
+│   │       ├── discord/
+│   │       │   ├── commands/
+│   │       │   │   └── .gitkeep
+│   │       │   ├── events/
+│   │       │   │   └── .gitkeep
+│   │       │   └── deploy-commands.js           # Slash command registration
+│   │       └── music/
+│   │           └── queue-manager.js             # Queue, audio player, and YouTube streaming
+│   └── web/
+│       └── .gitkeep
+├── packages/
+│   ├── shared/
+│   │   └── .gitkeep
+│   ├── database/
+│   │   └── .gitkeep
+│   └── config/
+│       └── .gitkeep
 ├── docs/
 │   └── DEBUG_PLAY_STREAM.md
 ├── Dockerfile
