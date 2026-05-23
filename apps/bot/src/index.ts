@@ -3,6 +3,7 @@ import { joinVoiceChannel } from '@discordjs/voice';
 import play from 'play-dl';
 import './config/load-env';
 
+import { startApiServer } from './api/server';
 import { createQueue, getQueue, type LoopMode, type Song } from './music/queue-manager';
 
 // Criação do cliente Discord com as intents necessárias
@@ -13,6 +14,8 @@ const client = new Client({
     GatewayIntentBits.GuildMessages
   ]
 });
+
+startApiServer(client);
 
 // Evento quando o bot estiver pronto
 client.once('clientReady', () => {

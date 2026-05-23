@@ -6,3 +6,7 @@ services:
     init: true
     env_file:
       - .env
+    environment:
+      API_HOST: 0.0.0.0
+    ports:
+      - "${API_PORT:-5000}:${API_PORT:-5000}"

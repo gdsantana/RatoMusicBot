@@ -16,6 +16,7 @@ RatoMusicBot is a Discord music bot built with Node.js, `discord.js` v14, and `@
 - Supports pause, resume, skip, and stop controls.
 - Supports looping the current song or the entire queue.
 - Registers global slash commands on Discord.
+- Exposes a minimal HTTP health check endpoint.
 
 ## Commands
 
@@ -66,6 +67,8 @@ pnpm build
 ```env
 DISCORD_TOKEN=your_token_here
 CLIENT_ID=your_client_id_here
+API_HOST=localhost
+API_PORT=5000
 ```
 
 4. Register the slash commands on Discord:
@@ -80,6 +83,12 @@ pnpm deploy
 pnpm start
 ```
 
+6. Check the bot health endpoint:
+
+```bash
+curl http://localhost:5000/health
+```
+
 ## Docker
 
 1. Create the `.env` file based on `.env.example`:
@@ -87,6 +96,8 @@ pnpm start
 ```env
 DISCORD_TOKEN=your_token_here
 CLIENT_ID=your_client_id_here
+API_HOST=localhost
+API_PORT=5000
 ```
 
 2. Build the Docker image:
@@ -113,7 +124,13 @@ docker compose up -d
 docker compose logs -f rato-music-bot
 ```
 
-6. Stop the bot:
+6. Check the bot health endpoint:
+
+```bash
+curl http://localhost:5000/health
+```
+
+7. Stop the bot:
 
 ```bash
 docker compose down
@@ -123,7 +140,7 @@ docker compose down
 
 The recommended setup is to run this container inside a Linux VM on Proxmox with Docker and Docker Compose installed. Running Docker inside an LXC container can work, but a VM is usually simpler and more reliable for long-running services.
 
-The bot does not need inbound ports exposed because it connects outbound to Discord and YouTube. Make sure the VM has working DNS and outbound internet access.
+The bot needs outbound internet access for Discord and YouTube. The HTTP health check is exposed on `API_PORT`, which defaults to `5000`.
 
 Suggested server flow:
 
@@ -155,6 +172,10 @@ RatoMusicBot/
 │   ├── bot/
 │   │   └── src/
 │   │       ├── index.ts                         # Discord client and command handlers
+│   │       ├── api/
+│   │       │   ├── routes/
+│   │       │   │   └── health.ts                 # Health check route handler
+│   │       │   └── server.ts                     # HTTP server and route dispatcher
 │   │       ├── discord/
 │   │       │   ├── commands/
 │   │       │   │   └── .gitkeep
