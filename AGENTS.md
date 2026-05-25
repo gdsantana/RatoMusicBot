@@ -1,0 +1,28 @@
+# AGENTS.md
+
+## Repo Shape
+- This is a pnpm workspace pinned to `pnpm@11.2.2`; the only implemented package is `apps/bot` (`@rato-music/bot`).
+- `apps/web` and `packages/{shared,database,config}` are placeholders with `.gitkeep`; do not assume database, shared library, or web app code exists.
+- The bot entrypoint is `apps/bot/src/index.ts`; Discord client/event wiring lives under `apps/bot/src/discord`, and slash command registration is `apps/bot/src/discord/deploy-commands.ts`.
+
+## Commands
+- Install with `pnpm install` from the repo root.
+- Type-check with `pnpm check` or `pnpm --filter @rato-music/bot check`.
+- Build with `pnpm build` or `pnpm --filter @rato-music/bot build`; output goes to `apps/bot/dist`.
+- Run in development with `pnpm dev`; run built code with `pnpm start` after `pnpm build`.
+- There are no repo lint, formatter, or test scripts configured; do not invent `pnpm test`/`pnpm lint` as verification.
+
+## Runtime And Env
+- Node.js 22.12+ is required; Docker uses `node:22-bookworm-slim` and activates `pnpm@11.2.2` via Corepack.
+- Environment is loaded from the repo-root `.env` by `apps/bot/src/config/load-env.ts`; required keys are `DISCORD_TOKEN` and `CLIENT_ID`, with optional `API_HOST`/`API_PORT`.
+- Local API defaults to `http://localhost:5000`; Docker Compose overrides `API_HOST=0.0.0.0` and maps `${API_PORT:-5000}`.
+- `pnpm deploy` runs built JS (`dist/discord/deploy-commands.js`), so run `pnpm build` first and ensure `.env` has Discord credentials.
+- Slash commands are registered globally and can take a few minutes to appear in Discord.
+
+## Architecture Notes
+- `apps/bot/src/index.ts` loads env, creates the Discord client, registers Discord events, starts the HTTP API, and logs into Discord.
+- Slash command handlers live in `apps/bot/src/discord/commands`; `/play` delegates to `apps/bot/src/music/play-service.ts` and `youtube-resolver.ts` before queue playback.
+- The only implemented HTTP route is `GET /health`; `docs/API_COMMUNICATION.md` contains proposed future endpoints, not current behavior.
+- Music queues are in-memory per Discord guild in `apps/bot/src/music/queue-manager.ts`; queues are lost on process restart and there is no persistence layer yet.
+- `play-dl` is used for YouTube validation/search/metadata, but streaming is intentionally handled through `youtubei.js` + `fetch` + `demuxProbe` because `play-dl@1.9.7` broke on current YouTube stream formats.
+- YouTube `HTTP 403` stream failures may be caused by video/IP/client blocking rather than local code; see `docs/DEBUG_PLAY_STREAM.md` before changing the stream fallback logic.
