@@ -1,0 +1,76 @@
+import { MessageFlags, type ChatInputCommandInteraction, type Client, type GuildTextBasedChannel } from 'discord.js';
+
+import { executePlay } from '../../music/play-service';
+import type { QueueEvents } from '../../music/queue-manager';
+
+type CachedChatInputCommandInteraction = ChatInputCommandInteraction<'cached'>;
+
+function createDiscordQueueEvents(textChannel: GuildTextBasedChannel): QueueEvents {
+  return {
+    onNowPlaying: async (song) => {
+      await textChannel.send(`🎶 Tocando agora: **${song.title}** [${song.duration}] (Solicitado por: ${song.requester})`);
+    },
+    onQueued: async (song) => {
+      await textChannel.send(`📝 Adicionada à fila: **${song.title}** (Solicitado por: ${song.requester})`);
+    },
+    onFinished: async () => {
+      await textChannel.send('🎵 A fila acabou! Desconectando do canal de voz.');
+    },
+    onPlaybackError: async (song) => {
+      await textChannel.send(`❌ Não foi possível reproduzir **${song.title}**. Pulando para a próxima música...`);
+    }
+  };
+}
+
+export async function handlePlayCommand(client: Client, interaction: CachedChatInputCommandInteraction): Promise<void> {
+  await interaction.deferReply();
+
+  const query = interaction.options.getString('link');
+
+  if (!query) {
+    await interaction.editReply('❌ Informe um link ou termo de busca para tocar música.');
+    return;
+  }
+
+  const { channel } = interaction;
+
+  if (!channel || !('send' in channel)) {
+    await interaction.editReply('❌ Este comando precisa ser usado em um canal de texto do servidor.');
+    return;
+  }
+
+  const guildMember = await interaction.guild.members.fetch(interaction.user.id);
+  const voiceChannel = guildMember.voice?.channel;
+
+  if (!voiceChannel) {
+    await interaction.editReply('❌ Você precisa estar conectado a um canal de voz para tocar música!');
+    return;
+  }
+
+  const result = await executePlay({
+    client,
+    guildId: interaction.guildId,
+    voiceChannelId: voiceChannel.id,
+    query,
+    requester: interaction.user.username,
+    events: createDiscordQueueEvents(channel as GuildTextBasedChannel)
+  });
+
+  if (!result.ok) {
+    await interaction.editReply(result.error);
+    return;
+  }
+
+  for (const warning of result.warnings) {
+    await (channel as GuildTextBasedChannel).send(`⚠️ ${warning}`);
+  }
+
+  await interaction.editReply(`✅ Adicionado à fila: **${result.song.title}**`);
+}
+
+export async function replyGuildOnly(interaction: ChatInputCommandInteraction): Promise<void> {
+  await interaction.reply({
+    content: '❌ Este comando só pode ser utilizado dentro de um servidor do Discord.',
+    flags: MessageFlags.Ephemeral
+  });
+}

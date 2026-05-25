@@ -9,7 +9,7 @@ import {
   type VoiceConnection
 } from '@discordjs/voice';
 import { Readable } from 'node:stream';
-import type { GuildTextBasedChannel, VoiceBasedChannel } from 'discord.js';
+import type { VoiceBasedChannel } from 'discord.js';
 
 export type LoopMode = 'off' | 'song' | 'queue';
 
@@ -18,6 +18,13 @@ export type Song = {
   url: string;
   duration: string;
   requester: string;
+};
+
+export type QueueEvents = {
+  onNowPlaying?: (song: Song) => void | Promise<void>;
+  onQueued?: (song: Song) => void | Promise<void>;
+  onFinished?: () => void | Promise<void>;
+  onPlaybackError?: (song: Song, error: Error) => void | Promise<void>;
 };
 
 type YouTubeClientConfig = {
@@ -128,23 +135,23 @@ async function createYouTubeStream(song: Song): Promise<YouTubeStreamInfo> {
 
 export class GuildQueue {
   guildId: string;
-  textChannel: GuildTextBasedChannel;
   voiceChannel: VoiceBasedChannel;
   connection: VoiceConnection;
   player: AudioPlayer;
   songs: Song[];
   loop: LoopMode;
   currentSong: Song | null;
+  private songEvents: WeakMap<Song, QueueEvents>;
 
-  constructor(guildId: string, textChannel: GuildTextBasedChannel, voiceChannel: VoiceBasedChannel, connection: VoiceConnection) {
+  constructor(guildId: string, voiceChannel: VoiceBasedChannel, connection: VoiceConnection) {
     this.guildId = guildId;
-    this.textChannel = textChannel;
     this.voiceChannel = voiceChannel;
     this.connection = connection;
     this.player = createAudioPlayer();
     this.songs = [];
     this.loop = 'off'; // 'off' | 'song' | 'queue'
     this.currentSong = null;
+    this.songEvents = new WeakMap();
 
     // Subscreve a conexão ao reprodutor de áudio
     this.connection.subscribe(this.player);
@@ -156,7 +163,9 @@ export class GuildQueue {
 
     this.player.on('error', (error) => {
       console.error(`[Player Error] Servidor ${this.guildId}:`, error);
-      this.textChannel.send(`❌ Ocorreu um erro durante a reprodução: **${error.message}**`);
+      if (this.currentSong) {
+        void this.songEvents.get(this.currentSong)?.onPlaybackError?.(this.currentSong, error);
+      }
       this.onPlayerIdle();
     });
 
@@ -181,7 +190,10 @@ export class GuildQueue {
    */
   async play(song: Song | undefined) {
     if (!song) {
-      this.textChannel.send('🎵 A fila acabou! Desconectando do canal de voz.');
+      if (this.currentSong) {
+        void this.songEvents.get(this.currentSong)?.onFinished?.();
+      }
+      this.currentSong = null;
       this.destroy();
       return;
     }
@@ -197,10 +209,11 @@ export class GuildQueue {
       });
 
       this.player.play(resource);
-      this.textChannel.send(`🎶 Tocando agora: **${song.title}** [${song.duration}] (Solicitado por: ${song.requester})`);
+      void this.songEvents.get(song)?.onNowPlaying?.(song);
     } catch (error) {
       console.error(`[Play Stream Error] Servidor ${this.guildId}:`, error);
-      this.textChannel.send(`❌ Não foi possível reproduzir **${song.title}**. Pulando para a próxima música...`);
+      const playbackError = error instanceof Error ? error : new Error(String(error));
+      void this.songEvents.get(song)?.onPlaybackError?.(song, playbackError);
       this.skip();
     }
   }
@@ -227,7 +240,11 @@ export class GuildQueue {
   /**
    * Adiciona uma música à fila
    */
-  addSong(song: Song) {
+  addSong(song: Song, events?: QueueEvents) {
+    if (events) {
+      this.songEvents.set(song, events);
+    }
+
     this.songs.push(song);
     
     // Se não há nada tocando no momento, inicia a reprodução imediatamente
@@ -235,7 +252,7 @@ export class GuildQueue {
       const nextSong = this.songs.shift();
       this.play(nextSong);
     } else {
-      this.textChannel.send(`📝 Adicionada à fila: **${song.title}** (Solicitado por: ${song.requester})`);
+      void events?.onQueued?.(song);
     }
   }
 
@@ -304,11 +321,10 @@ export function getQueue(guildId: string): GuildQueue | undefined {
 
 export function createQueue(
   guildId: string,
-  textChannel: GuildTextBasedChannel,
   voiceChannel: VoiceBasedChannel,
   connection: VoiceConnection
 ): GuildQueue {
-  const queue = new GuildQueue(guildId, textChannel, voiceChannel, connection);
+  const queue = new GuildQueue(guildId, voiceChannel, connection);
   queues.set(guildId, queue);
   return queue;
 }
