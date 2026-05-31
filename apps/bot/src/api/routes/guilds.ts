@@ -11,42 +11,70 @@ type GuildResponse = {
 };
 
 type GuildsResponse = {
-  guilds: GuildResponse[];
+  ok: true;
+  data: {
+    count: number;
+    guilds: GuildResponse[];
+  };
+};
+
+type ErrorResponse = {
+  ok: false;
+  error: {
+    code: string;
+    message: string;
+  };
 };
 
 const botNotReadyResponseSchema = {
-  description: 'Bot ainda não está pronto',
+  description: 'Bot is not ready yet',
   type: 'object',
   properties: {
-    error: { type: 'string' }
+    ok: { type: 'boolean', const: false },
+    error: {
+      type: 'object',
+      properties: {
+        code: { type: 'string' },
+        message: { type: 'string' }
+      },
+      required: ['code', 'message']
+    }
   },
-  required: ['error']
+  required: ['ok', 'error']
 } as const;
 
 const guildsRouteSchema = {
   tags: ['Guilds'],
-  summary: 'Lista servidores disponíveis para o bot',
+  summary: 'List guilds available to the bot',
   response: {
     200: {
-      description: 'Lista de servidores em que o bot está presente',
+      description: 'List of guilds where the bot is present',
       type: 'object',
       properties: {
-        guilds: {
-          type: 'array',
-          items: {
-            type: 'object',
-            properties: {
-              id: { type: 'string' },
-              name: { type: 'string' },
-              iconUrl: { type: 'string', nullable: true },
-              memberCount: { type: 'number' },
-              available: { type: 'boolean' }
+        ok: { type: 'boolean', const: true },
+        data: {
+          type: 'object',
+          properties: {
+            count: { type: 'integer' },
+            guilds: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  id: { type: 'string' },
+                  name: { type: 'string' },
+                  iconUrl: { type: 'string', nullable: true },
+                  memberCount: { type: 'integer' },
+                  available: { type: 'boolean' }
+                },
+                required: ['id', 'name', 'iconUrl', 'memberCount', 'available']
+              }
             },
-            required: ['id', 'name', 'iconUrl', 'memberCount', 'available']
-          }
+          },
+          required: ['count', 'guilds']
         }
       },
-      required: ['guilds']
+      required: ['ok', 'data']
     },
     503: botNotReadyResponseSchema
   }
@@ -55,9 +83,15 @@ const guildsRouteSchema = {
 export async function registerGuildServerRoutes(app: FastifyInstance, context: ApiContext): Promise<void> {
   app.get('/guilds', { schema: guildsRouteSchema }, async (_request, reply) => {
     if (!context.client.isReady()) {
-      return reply.code(503).send({
-        error: 'bot its not ready.'
-      });
+      const body: ErrorResponse = {
+        ok: false,
+        error: {
+          code: 'BOT_NOT_READY',
+          message: 'Bot is not ready yet.'
+        }
+      };
+
+      return reply.code(503).send(body);
     }
 
     const guilds = context.client.guilds.cache
@@ -70,7 +104,13 @@ export async function registerGuildServerRoutes(app: FastifyInstance, context: A
       }))
       .sort((left, right) => left.name.localeCompare(right.name));
 
-    const body: GuildsResponse = { guilds };
+    const body: GuildsResponse = {
+      ok: true,
+      data: {
+        count: guilds.length,
+        guilds
+      }
+    };
 
     return reply.send(body);
   });

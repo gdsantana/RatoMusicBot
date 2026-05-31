@@ -12,10 +12,10 @@ type HealthResponse = {
 
 const healthRouteSchema = {
   tags: ['Health'],
-  summary: 'Verifica o status da API e do bot',
+  summary: 'Check the API and bot status',
   response: {
     200: {
-      description: 'Bot pronto',
+      description: 'Bot ready',
       type: 'object',
       properties: {
         ok: { type: 'boolean' },
@@ -31,7 +31,7 @@ const healthRouteSchema = {
       required: ['ok', 'bot']
     },
     503: {
-      description: 'Bot ainda não pronto',
+      description: 'Bot not ready yet',
       type: 'object',
       properties: {
         ok: { type: 'boolean' },

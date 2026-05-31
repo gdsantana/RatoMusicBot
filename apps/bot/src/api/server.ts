@@ -20,7 +20,7 @@ export async function startApiServer(client: Client): Promise<void> {
       openapi: '3.0.3',
       info: {
         title: 'RatoMusicBot API',
-        description: 'API HTTP para integração com o bot do Discord.',
+        description: 'HTTP API for Discord bot integration.',
         version: '1.0.0'
       },
       servers: [
@@ -30,8 +30,8 @@ export async function startApiServer(client: Client): Promise<void> {
         }
       ],
       tags: [
-        { name: 'Health', description: 'Status da API e do bot' },
-        { name: 'Guilds', description: 'Servidores disponíveis para o bot' }
+        { name: 'Health', description: 'API and bot status' },
+        { name: 'Guilds', description: 'Guilds available to the bot' }
       ]
     }
   });
