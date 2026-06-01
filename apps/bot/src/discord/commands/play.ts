@@ -1,6 +1,6 @@
 import { MessageFlags, type ChatInputCommandInteraction, type Client, type GuildTextBasedChannel } from 'discord.js';
 
-import { executePlay } from '../../music/play-service';
+import { executePlay, type FailedExecutePlayResult } from '../../music/play-service';
 import type { QueueEvents } from '../../music/queue-manager';
 
 type CachedChatInputCommandInteraction = ChatInputCommandInteraction<'cached'>;
@@ -20,6 +20,27 @@ function createDiscordQueueEvents(textChannel: GuildTextBasedChannel): QueueEven
       await textChannel.send(`❌ Não foi possível reproduzir **${song.title}**. Pulando para a próxima música...`);
     }
   };
+}
+
+function getDiscordPlayErrorMessage(result: FailedExecutePlayResult): string {
+  switch (result.code) {
+    case 'EMPTY_QUERY':
+      return '❌ Informe um link ou termo de busca para tocar música.';
+    case 'BOT_NOT_READY':
+      return '❌ O bot ainda não está pronto para entrar no canal de voz.';
+    case 'GUILD_NOT_FOUND':
+      return '❌ Servidor não encontrado.';
+    case 'VOICE_CHANNEL_NOT_FOUND':
+      return '❌ Canal de voz não encontrado.';
+    case 'INVALID_VOICE_CHANNEL':
+      return '❌ Canal de voz inválido.';
+    case 'MISSING_VOICE_PERMISSIONS':
+      return '❌ Eu preciso das permissões **Ver canal (ViewChannel)**, **Conectar (Connect)** e **Falar (Speak)** no canal de voz!';
+    case 'VOICE_CONNECTION_FAILED':
+      return '❌ Não foi possível conectar ao canal de voz.';
+    case 'SONG_RESOLVE_FAILED':
+      return `❌ ${result.message}`;
+  }
 }
 
 export async function handlePlayCommand(client: Client, interaction: CachedChatInputCommandInteraction): Promise<void> {
@@ -57,7 +78,7 @@ export async function handlePlayCommand(client: Client, interaction: CachedChatI
   });
 
   if (!result.ok) {
-    await interaction.editReply(result.error);
+    await interaction.editReply(getDiscordPlayErrorMessage(result));
     return;
   }
 
