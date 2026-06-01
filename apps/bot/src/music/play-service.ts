@@ -1,8 +1,18 @@
-import { joinVoiceChannel } from '@discordjs/voice';
-import type { Client, VoiceBasedChannel } from 'discord.js';
+import type { Client } from 'discord.js';
 
-import { createQueue, getQueue, type QueueEvents, type Song } from './queue-manager';
+import type { QueueEvents, Song } from './queue-manager';
+import { connectToVoiceChannelById, VoiceConnectionServiceError } from './voice-connection-service';
 import { resolveSong } from './youtube-resolver';
+
+export type PlayErrorCode =
+  | 'EMPTY_QUERY'
+  | 'BOT_NOT_READY'
+  | 'GUILD_NOT_FOUND'
+  | 'VOICE_CHANNEL_NOT_FOUND'
+  | 'INVALID_VOICE_CHANNEL'
+  | 'MISSING_VOICE_PERMISSIONS'
+  | 'VOICE_CONNECTION_FAILED'
+  | 'SONG_RESOLVE_FAILED';
 
 export type ExecutePlayInput = {
   client: Client;
@@ -20,67 +30,41 @@ export type ExecutePlayResult =
       status: 'started' | 'queued';
       warnings: string[];
     }
-  | {
-      ok: false;
-      error: string;
-    };
+  | FailedExecutePlayResult;
 
-async function getVoiceChannel(client: Client, guildId: string, voiceChannelId: string): Promise<VoiceBasedChannel | null> {
-  const guild = client.guilds.cache.get(guildId) || await client.guilds.fetch(guildId).catch(() => null);
+export type FailedExecutePlayResult = {
+  ok: false;
+  code: PlayErrorCode;
+  message: string;
+};
 
-  if (!guild) {
-    return null;
+function getVoiceConnectionPlayError(error: VoiceConnectionServiceError): FailedExecutePlayResult {
+  switch (error.code) {
+    case 'BOT_NOT_READY':
+      return { ok: false, code: 'BOT_NOT_READY', message: error.message };
+    case 'GUILD_NOT_FOUND':
+      return { ok: false, code: 'GUILD_NOT_FOUND', message: error.message };
+    case 'VOICE_CHANNEL_NOT_FOUND':
+      return { ok: false, code: 'VOICE_CHANNEL_NOT_FOUND', message: error.message };
+    case 'INVALID_VOICE_CHANNEL':
+      return { ok: false, code: 'INVALID_VOICE_CHANNEL', message: error.message };
+    case 'MISSING_VOICE_PERMISSIONS':
+      return { ok: false, code: 'MISSING_VOICE_PERMISSIONS', message: error.message };
+    case 'VOICE_CONNECTION_FAILED':
+      return { ok: false, code: 'VOICE_CONNECTION_FAILED', message: error.message };
   }
-
-  const channel = guild.channels.cache.get(voiceChannelId) || await guild.channels.fetch(voiceChannelId).catch(() => null);
-
-  if (!channel?.isVoiceBased()) {
-    return null;
-  }
-
-  return channel;
 }
 
 export async function executePlay(input: ExecutePlayInput): Promise<ExecutePlayResult> {
   const query = input.query.trim();
 
   if (!query) {
-    return { ok: false, error: '❌ Informe um link ou termo de busca para tocar música.' };
-  }
-
-  if (!input.client.user) {
-    return { ok: false, error: '❌ O bot ainda não está pronto para entrar no canal de voz.' };
-  }
-
-  const voiceChannel = await getVoiceChannel(input.client, input.guildId, input.voiceChannelId);
-
-  if (!voiceChannel) {
-    return { ok: false, error: '❌ Canal de voz não encontrado.' };
-  }
-
-  const permissions = voiceChannel.permissionsFor(input.client.user);
-
-  if (!permissions) {
-    return { ok: false, error: '❌ Não foi possível verificar minhas permissões no canal de voz.' };
-  }
-
-  if (!permissions.has('Connect') || !permissions.has('Speak')) {
-    return { ok: false, error: '❌ Eu preciso das permissões **Conectar (Connect)** e **Falar (Speak)** no seu canal de voz!' };
+    return { ok: false, code: 'EMPTY_QUERY', message: 'Provide a link or search query to play music.' };
   }
 
   try {
-    let queue = getQueue(input.guildId);
-    const status: 'started' | 'queued' = queue?.currentSong ? 'queued' : 'started';
-
-    if (!queue) {
-      const connection = joinVoiceChannel({
-        channelId: voiceChannel.id,
-        guildId: input.guildId,
-        adapterCreator: voiceChannel.guild.voiceAdapterCreator
-      });
-
-      queue = createQueue(input.guildId, voiceChannel, connection);
-    }
+    const { queue } = await connectToVoiceChannelById(input.client, input.guildId, input.voiceChannelId);
+    const status: 'started' | 'queued' = queue.currentSong ? 'queued' : 'started';
 
     const { song, warnings } = await resolveSong(query, input.requester);
     queue.addSong(song, input.events);
@@ -88,7 +72,12 @@ export async function executePlay(input: ExecutePlayInput): Promise<ExecutePlayR
     return { ok: true, song, status, warnings };
   } catch (error) {
     console.error('[Play Service Error]', error);
-    const message = error instanceof Error ? error.message : 'Ocorreu um erro ao tentar buscar ou processar a música.';
-    return { ok: false, error: `❌ ${message}` };
+
+    if (error instanceof VoiceConnectionServiceError) {
+      return getVoiceConnectionPlayError(error);
+    }
+
+    const message = error instanceof Error ? error.message : 'Failed to resolve or process the requested song.';
+    return { ok: false, code: 'SONG_RESOLVE_FAILED', message };
   }
 }

@@ -169,20 +169,44 @@ export class GuildQueue {
       this.onPlayerIdle();
     });
 
+    this.bindVoiceConnectionEvents(this.connection);
+  }
+
+  private bindVoiceConnectionEvents(connection: VoiceConnection): void {
     // Monitora o estado da conexão para limpeza se o bot for expulso/desconectado
-    this.connection.on(VoiceConnectionStatus.Disconnected, async () => {
+    connection.on(VoiceConnectionStatus.Disconnected, async () => {
       try {
         // Aguarda 5 segundos para verificar se foi apenas uma instabilidade e se reconectou automaticamente
         await Promise.race([
-          entersState(this.connection, VoiceConnectionStatus.Signalling, 5000),
-          entersState(this.connection, VoiceConnectionStatus.Connecting, 5000)
+          entersState(connection, VoiceConnectionStatus.Signalling, 5000),
+          entersState(connection, VoiceConnectionStatus.Connecting, 5000)
         ]);
       } catch (error) {
         // Se após 5 segundos não se reconectou, limpa a fila
-        console.log(`[Voice Connection] Desconectado do servidor ${this.guildId}`);
-        this.destroy();
+        if (this.connection === connection) {
+          console.log(`[Voice Connection] Desconectado do servidor ${this.guildId}`);
+          this.destroy();
+        }
       }
     });
+  }
+
+  setVoiceConnection(voiceChannel: VoiceBasedChannel, connection: VoiceConnection): void {
+    const previousConnection = this.connection;
+
+    this.voiceChannel = voiceChannel;
+    this.connection = connection;
+    this.connection.subscribe(this.player);
+
+    if (previousConnection !== connection) {
+      this.bindVoiceConnectionEvents(this.connection);
+
+      try {
+        previousConnection.destroy();
+      } catch (e) {
+        // Ignore errors if the previous connection was already destroyed.
+      }
+    }
   }
 
   /**
