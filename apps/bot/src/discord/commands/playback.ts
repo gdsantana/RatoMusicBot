@@ -1,6 +1,7 @@
 import { MessageFlags, type ChatInputCommandInteraction } from 'discord.js';
 
 import { getQueue, type LoopMode } from '../../music/queue-manager';
+import { executeResume } from '../../music/resume-service';
 
 type CachedChatInputCommandInteraction = ChatInputCommandInteraction<'cached'>;
 
@@ -22,19 +23,12 @@ export async function handlePauseCommand(interaction: CachedChatInputCommandInte
 }
 
 export async function handleResumeCommand(interaction: CachedChatInputCommandInteraction): Promise<void> {
-  const queue = getQueue(interaction.guildId);
+  const result = executeResume({ guildId: interaction.guildId });
 
-  if (!queue) {
-    await interaction.reply({ content: '❌ Não há nenhuma música ativa no momento.', flags: MessageFlags.Ephemeral });
-    return;
-  }
-
-  const resumed = queue.resume();
-
-  if (resumed) {
-    await interaction.reply('▶️ Reprodução retomada!');
+  if (result.ok) {
+    await interaction.reply(result.message);
   } else {
-    await interaction.reply({ content: '⚠️ O reprodutor já está tocando ou não está pausado.', flags: MessageFlags.Ephemeral });
+    await interaction.reply({ content: result.message, flags: MessageFlags.Ephemeral });
   }
 }
 
