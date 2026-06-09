@@ -32,7 +32,7 @@ export async function startApiServer(client: Client): Promise<void> {
       tags: [
         { name: 'Health', description: 'API and bot status' },
         { name: 'Guilds', description: 'Guilds available to the bot' },
-        { name: 'Commands', description: 'Bot playback commands' }
+        { name: 'Commands', description: 'Music playback commands' }
       ]
     }
   });
