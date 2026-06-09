@@ -4,6 +4,7 @@ import type { ApiContext } from '../types';
 import { registerGuildServerRoutes } from './guilds';
 import { registerHealthRoutes } from './health';
 import { registerJoinChannelRoutes } from './join-channel';
+import { registerPauseRoutes } from './pause';
 import { registerPlayRoutes } from './play';
 
 export async function registerApiRoutes(app: FastifyInstance, context: ApiContext): Promise<void> {
@@ -11,4 +12,5 @@ export async function registerApiRoutes(app: FastifyInstance, context: ApiContex
   await registerGuildServerRoutes(app, context);
   await registerJoinChannelRoutes(app, context);
   await registerPlayRoutes(app, context);
+  await registerPauseRoutes(app);
 }
