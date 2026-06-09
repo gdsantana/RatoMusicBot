@@ -7,6 +7,7 @@ import { registerJoinChannelRoutes } from './join-channel';
 import { registerLoopRoutes } from './loop';
 import { registerPauseRoutes } from './pause';
 import { registerPlayRoutes } from './play';
+import { registerStopRoutes } from './stop';
 import { registerQueueRoutes } from './queue';
 import { registerResumeRoutes } from './resume';
 import { registerSkipRoutes } from './skip';
@@ -18,6 +19,7 @@ export async function registerApiRoutes(app: FastifyInstance, context: ApiContex
   await registerJoinChannelRoutes(app, context);
   await registerLoopRoutes(app);
   await registerPlayRoutes(app, context);
+  await registerStopRoutes(app);
   await registerQueueRoutes(app);
   await registerSkipRoutes(app);
   await registerPauseRoutes(app);

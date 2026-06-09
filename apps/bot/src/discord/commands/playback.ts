@@ -4,6 +4,7 @@ import { executeLoop } from '../../music/loop-service';
 import { getQueue } from '../../music/queue-manager';
 import { executePause } from '../../music/pause-service';
 import { getQueue, type LoopMode } from '../../music/queue-manager';
+import { executeStop } from '../../music/stop-service';
 import { executeSkip } from '../../music/skip-service';
 import { executeResume } from '../../music/resume-service';
 
@@ -40,15 +41,14 @@ export async function handleSkipCommand(interaction: CachedChatInputCommandInter
 }
 
 export async function handleStopCommand(interaction: CachedChatInputCommandInteraction): Promise<void> {
-  const queue = getQueue(interaction.guildId);
+  const result = executeStop({ guildId: interaction.guildId });
 
-  if (!queue) {
-    await interaction.reply({ content: '❌ Não há nenhuma fila ativa para parar.', flags: MessageFlags.Ephemeral });
+  if (!result.ok) {
+    await interaction.reply({ content: result.message, flags: MessageFlags.Ephemeral });
     return;
   }
 
-  queue.stop();
-  await interaction.reply('⏹️ Fila limpa e bot desconectado!');
+  await interaction.reply(result.message);
 }
 
 export async function handleLoopCommand(interaction: CachedChatInputCommandInteraction): Promise<void> {
