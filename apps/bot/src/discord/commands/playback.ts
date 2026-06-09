@@ -2,6 +2,7 @@ import { MessageFlags, type ChatInputCommandInteraction } from 'discord.js';
 
 import { executePause } from '../../music/pause-service';
 import { getQueue, type LoopMode } from '../../music/queue-manager';
+import { executeSkip } from '../../music/skip-service';
 import { executeResume } from '../../music/resume-service';
 
 type CachedChatInputCommandInteraction = ChatInputCommandInteraction<'cached'>;
@@ -27,19 +28,12 @@ export async function handleResumeCommand(interaction: CachedChatInputCommandInt
 }
 
 export async function handleSkipCommand(interaction: CachedChatInputCommandInteraction): Promise<void> {
-  const queue = getQueue(interaction.guildId);
+  const result = executeSkip({ guildId: interaction.guildId });
 
-  if (!queue) {
-    await interaction.reply({ content: '❌ Não há nenhuma música tocando na fila.', flags: MessageFlags.Ephemeral });
-    return;
-  }
-
-  const skipped = queue.skip();
-
-  if (skipped) {
-    await interaction.reply('⏭️ Música pulada!');
+  if (result.ok) {
+    await interaction.reply(result.message);
   } else {
-    await interaction.reply({ content: '⚠️ Não foi possível pular a música.', flags: MessageFlags.Ephemeral });
+    await interaction.reply({ content: result.message, flags: MessageFlags.Ephemeral });
   }
 }
 
