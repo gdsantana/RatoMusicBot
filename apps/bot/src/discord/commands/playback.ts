@@ -1,5 +1,7 @@
 import { MessageFlags, type ChatInputCommandInteraction } from 'discord.js';
 
+import { executeLoop } from '../../music/loop-service';
+import { getQueue } from '../../music/queue-manager';
 import { executePause } from '../../music/pause-service';
 import { getQueue, type LoopMode } from '../../music/queue-manager';
 import { executeSkip } from '../../music/skip-service';
@@ -50,27 +52,15 @@ export async function handleStopCommand(interaction: CachedChatInputCommandInter
 }
 
 export async function handleLoopCommand(interaction: CachedChatInputCommandInteraction): Promise<void> {
-  const queue = getQueue(interaction.guildId);
+  const result = executeLoop({
+    guildId: interaction.guildId,
+    mode: interaction.options.getString('modo')
+  });
 
-  if (!queue) {
-    await interaction.reply({ content: '❌ Não há nenhuma música tocando para configurar o loop.', flags: MessageFlags.Ephemeral });
+  if (!result.ok) {
+    await interaction.reply({ content: result.message, flags: MessageFlags.Ephemeral });
     return;
   }
 
-  const modo = interaction.options.getString('modo') as LoopMode | null;
-
-  if (!modo) {
-    await interaction.reply({ content: '❌ Informe um modo de repetição válido.', flags: MessageFlags.Ephemeral });
-    return;
-  }
-
-  queue.loop = modo;
-
-  const nomesModos: Record<LoopMode, string> = {
-    off: 'Desativado ❌',
-    song: 'Música Atual 🔂',
-    queue: 'Fila Inteira 🔁'
-  };
-
-  await interaction.reply(`🔄 Repetição configurada para: **${nomesModos[modo]}**`);
+  await interaction.reply(result.message);
 }
