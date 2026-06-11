@@ -6,9 +6,14 @@
   "packageManager": "pnpm@11.2.2",
   "scripts": {
     "build": "pnpm --filter @rato-music/bot build",
+    "build:web": "pnpm --filter @rato-music/web build",
     "check": "pnpm --filter @rato-music/bot check",
+    "check:web": "pnpm --filter @rato-music/web check",
     "dev": "pnpm --filter @rato-music/bot dev",
+    "dev:all": "pnpm --parallel --filter @rato-music/bot --filter @rato-music/web run dev",
+    "dev:web": "pnpm --filter @rato-music/web dev",
     "start": "pnpm --filter @rato-music/bot start",
+    "start:web": "pnpm --filter @rato-music/web start",
     "deploy": "pnpm --filter @rato-music/bot deploy"
   },
   "keywords": [

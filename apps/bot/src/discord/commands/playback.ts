@@ -1,9 +1,7 @@
 import { MessageFlags, type ChatInputCommandInteraction } from 'discord.js';
 
 import { executeLoop } from '../../music/loop-service';
-import { getQueue } from '../../music/queue-manager';
 import { executePause } from '../../music/pause-service';
-import { getQueue, type LoopMode } from '../../music/queue-manager';
 import { executeStop } from '../../music/stop-service';
 import { executeSkip } from '../../music/skip-service';
 import { executeResume } from '../../music/resume-service';

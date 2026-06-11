@@ -17,6 +17,7 @@ RatoMusicBot is a Discord music bot built with Node.js, `discord.js` v14, and `@
 - Supports looping the current song or the entire queue.
 - Registers global slash commands on Discord.
 - Exposes a minimal HTTP health check endpoint.
+- Includes an initial Next.js dashboard app prepared to call the bot HTTP API through backend routes.
 
 ## Commands
 
@@ -39,6 +40,9 @@ RatoMusicBot is a Discord music bot built with Node.js, `discord.js` v14, and `@
 - youtubei.js
 - ffmpeg-static
 - dotenv
+- Next.js
+- React
+- Tailwind CSS
 
 ## Requirements
 
@@ -62,6 +66,13 @@ pnpm check
 pnpm build
 ```
 
+To validate and build the dashboard:
+
+```bash
+pnpm check:web
+pnpm build:web
+```
+
 3. Create the `.env` file based on `.env.example`:
 
 ```env
@@ -69,6 +80,7 @@ DISCORD_TOKEN=your_token_here
 CLIENT_ID=your_client_id_here
 API_HOST=localhost
 API_PORT=5000
+BOT_INTERNAL_API_URL=http://localhost:5000
 ```
 
 4. Register the slash commands on Discord:
@@ -87,6 +99,18 @@ pnpm start
 
 ```bash
 curl http://localhost:5000/health
+```
+
+7. Start the dashboard in development:
+
+```bash
+pnpm dev:web
+```
+
+To start the bot and dashboard together in development:
+
+```bash
+pnpm dev:all
 ```
 
 ## Docker
@@ -185,7 +209,11 @@ RatoMusicBot/
 │   │       └── music/
 │   │           └── queue-manager.ts             # Queue, audio player, and YouTube streaming
 │   └── web/
-│       └── .gitkeep
+│       └── src/
+│           ├── app/                         # Next.js App Router pages and API routes
+│           ├── components/                  # Dashboard UI components
+│           ├── lib/                         # Internal service clients
+│           └── types/                       # Shared web types
 ├── packages/
 │   ├── shared/
 │   │   └── .gitkeep
