@@ -1,8 +1,36 @@
 @import "tailwindcss";
 
 :root {
-  --background: #09090b;
-  --foreground: #f4f4f5;
+  --background: #0f0f12;
+  --foreground: #e4e1e6;
+  --surface: #131316;
+  --surface-bright: #39393c;
+  --surface-container-lowest: #0e0e11;
+  --surface-container-low: #1b1b1e;
+  --surface-container: #1f1f22;
+  --surface-container-high: #2a2a2d;
+  --surface-container-highest: #353438;
+  --on-surface: #e4e1e6;
+  --on-surface-muted: #d8bfd4;
+  --on-primary: #36003c;
+  --outline: #a08a9d;
+  --outline-variant: #534152;
+  --primary: #f046ff;
+  --primary-bright: #ffa9fe;
+  --primary-glow: rgba(240, 70, 255, 0.3);
+  --primary-soft: rgba(240, 70, 255, 0.1);
+  --secondary: #7d28ff;
+  --secondary-bright: #d2bbff;
+  --secondary-soft: rgba(125, 40, 255, 0.14);
+  --surface-glass: rgba(31, 31, 34, 0.72);
+  --stone-line: rgba(255, 255, 255, 0.08);
+  --tertiary-container: #2e1a47;
+  --success: #34d399;
+  --success-soft: rgba(52, 211, 153, 0.1);
+  --warning: #f59e0b;
+  --warning-soft: rgba(245, 158, 11, 0.12);
+  --danger: #ffb4ab;
+  --danger-soft: rgba(147, 0, 10, 0.35);
 }
 
 * {
@@ -11,17 +39,60 @@
 
 html {
   background: var(--background);
+  scroll-behavior: smooth;
 }
 
 body {
   min-height: 100vh;
   margin: 0;
   background:
-    radial-gradient(circle at top left, rgba(132, 204, 22, 0.18), transparent 32rem),
-    radial-gradient(circle at bottom right, rgba(34, 211, 238, 0.12), transparent 28rem),
+    radial-gradient(circle at top left, rgba(240, 70, 255, 0.18), transparent 32rem),
+    radial-gradient(circle at bottom right, rgba(125, 40, 255, 0.14), transparent 28rem),
+    linear-gradient(135deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 18px),
     var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-body), Arial, Helvetica, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow-x: hidden;
+}
+
+::selection {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+h1,
+h2,
+h3,
+.font-display {
+  font-family: var(--font-display), Arial, Helvetica, sans-serif;
+}
+
+.font-label {
+  font-family: var(--font-label), monospace;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+@keyframes lp-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+
+  50% {
+    transform: translateY(-18px) rotate(1.5deg);
+  }
 }
 
 button,
