@@ -10,10 +10,14 @@
     "start": "next start"
   },
   "dependencies": {
+    "@next/env": "^15.5.19",
+    "@supabase/ssr": "^0.12.0",
+    "@supabase/supabase-js": "^2.108.1",
     "@tailwindcss/postcss": "^4.1.8",
     "next": "^15.3.3",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
+    "server-only": "^0.0.1",
     "tailwindcss": "^4.1.8"
   },
   "devDependencies": {
