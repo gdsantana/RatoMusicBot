@@ -42,6 +42,7 @@ const errorResponseSchema = {
 const skipRouteSchema = {
   tags: ['Commands'],
   summary: 'Skip the current song for a guild',
+  security: [{ botApiToken: [] }],
   body: {
     type: 'object',
     properties: {

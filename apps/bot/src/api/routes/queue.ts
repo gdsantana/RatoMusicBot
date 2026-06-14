@@ -56,6 +56,7 @@ const errorResponseSchema = {
 const queueRouteSchema = {
   tags: ['Guilds'],
   summary: 'Get the current music queue for a guild',
+  security: [{ botApiToken: [] }],
   params: {
     type: 'object',
     properties: {

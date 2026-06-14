@@ -1,12 +1,13 @@
+import "server-only";
+
 import type { BotHealthResponse } from "@/types/bot-api";
+import { loadRootEnv } from "@/lib/load-root-env.server";
 
 const DEFAULT_BOT_INTERNAL_API_URL = "http://localhost:5000";
 
 export async function getBotHealth(): Promise<BotHealthResponse> {
-  const baseUrl = getBotInternalApiUrl();
-
   try {
-    const response = await fetch(new URL("/health", baseUrl), { cache: "no-store" });
+    const response = await fetchBotApi("/health");
     const data = (await response.json()) as BotHealthResponse;
 
     if (!response.ok) {
@@ -27,6 +28,41 @@ export async function getBotHealth(): Promise<BotHealthResponse> {
   }
 }
 
+export async function fetchBotApi(path: string, init: RequestInit = {}): Promise<Response> {
+  const baseUrl = getBotInternalApiUrl();
+  const headers = new Headers(init.headers);
+
+  for (const [key, value] of Object.entries(getBotApiHeaders())) {
+    headers.set(key, value);
+  }
+
+  if (init.body && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+
+  return fetch(new URL(path, baseUrl), {
+    ...init,
+    cache: "no-store",
+    headers,
+  });
+}
+
 function getBotInternalApiUrl() {
+  loadRootEnv();
+
   return process.env.BOT_INTERNAL_API_URL ?? DEFAULT_BOT_INTERNAL_API_URL;
+}
+
+function getBotApiHeaders(): Record<string, string> {
+  loadRootEnv();
+
+  const token = process.env.BOT_API_TOKEN;
+
+  if (!token) {
+    throw new Error("BOT_API_TOKEN is required to call the bot API.");
+  }
+
+  return {
+    Authorization: `Bearer ${token}`,
+  };
 }

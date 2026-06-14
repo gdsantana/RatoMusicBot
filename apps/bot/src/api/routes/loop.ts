@@ -44,6 +44,7 @@ const errorResponseSchema = {
 const loopRouteSchema = {
   tags: ['Commands'],
   summary: 'Configure playback loop mode for a guild queue',
+  security: [{ botApiToken: [] }],
   body: {
     type: 'object',
     properties: {

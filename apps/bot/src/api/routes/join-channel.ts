@@ -39,6 +39,7 @@ const errorResponseSchema = {
 const joinChannelRouteSchema = {
   tags: ['Guilds'],
   summary: 'Connect the bot to a voice channel',
+  security: [{ botApiToken: [] }],
   params: {
     type: 'object',
     properties: {

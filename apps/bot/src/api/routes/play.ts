@@ -47,6 +47,7 @@ const errorResponseSchema = {
 const playRouteSchema = {
   tags: ['Commands'],
   summary: 'Play a song in a voice channel',
+  security: [{ botApiToken: [] }],
   body: {
     type: 'object',
     properties: {

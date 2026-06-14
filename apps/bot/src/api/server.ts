@@ -29,6 +29,15 @@ export async function startApiServer(client: Client): Promise<void> {
           description: 'Current API server'
         }
       ],
+      components: {
+        securitySchemes: {
+          botApiToken: {
+            type: 'http',
+            scheme: 'bearer',
+            description: 'Internal token used by the web app to call protected bot routes.'
+          }
+        }
+      },
       tags: [
         { name: 'Health', description: 'API and bot status' },
         { name: 'Guilds', description: 'Guilds available to the bot' },
@@ -37,18 +46,23 @@ export async function startApiServer(client: Client): Promise<void> {
     }
   });
 
-  await app.register(swaggerUi, {
-    routePrefix: '/docs',
-    uiConfig: {
-      docExpansion: 'list',
-      deepLinking: true,
-      tryItOutEnabled: true
-    }
-  });
+  if (process.env.NODE_ENV !== 'production') {
+    await app.register(swaggerUi, {
+      routePrefix: '/docs',
+      uiConfig: {
+        docExpansion: 'list',
+        deepLinking: true,
+        tryItOutEnabled: true,
+        persistAuthorization: true
+      }
+    });
+  }
 
   await registerApiRoutes(app, { client });
   await app.listen({ host, port });
 
   console.log(`HTTP API listening on http://${host}:${port}`);
-  console.log(`Swagger UI available on http://${host}:${port}/docs`);
+  if (process.env.NODE_ENV !== 'production') {
+    console.log(`Swagger UI available on http://${host}:${port}/docs`);
+  }
 }

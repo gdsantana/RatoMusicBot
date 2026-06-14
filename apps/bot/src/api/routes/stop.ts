@@ -42,6 +42,7 @@ const errorResponseSchema = {
 const stopRouteSchema = {
   tags: ['Commands'],
   summary: 'Stop playback and clear the queue for a guild',
+  security: [{ botApiToken: [] }],
   body: {
     type: 'object',
     properties: {

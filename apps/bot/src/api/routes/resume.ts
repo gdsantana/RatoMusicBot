@@ -42,6 +42,7 @@ const errorResponseSchema = {
 const resumeRouteSchema = {
   tags: ['Commands'],
   summary: 'Resume paused playback for a guild',
+  security: [{ botApiToken: [] }],
   body: {
     type: 'object',
     properties: {

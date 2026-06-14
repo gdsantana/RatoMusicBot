@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 
+import { registerBotApiAuth } from '../auth';
 import type { ApiContext } from '../types';
 import { registerGuildServerRoutes } from './guilds';
 import { registerHealthRoutes } from './health';
@@ -15,13 +16,17 @@ import { registerQueueRoutes } from './queue';
 
 export async function registerApiRoutes(app: FastifyInstance, context: ApiContext): Promise<void> {
   await registerHealthRoutes(app, context);
-  await registerGuildServerRoutes(app, context);
-  await registerJoinChannelRoutes(app, context);
-  await registerPlayRoutes(app, context);
-  await registerStopRoutes(app);
-  await registerLoopRoutes(app);
-  await registerResumeRoutes(app);
-  await registerPauseRoutes(app);
-  await registerSkipRoutes(app);
-  await registerQueueRoutes(app);
+
+  await app.register(async (protectedApp) => {
+    await registerBotApiAuth(protectedApp);
+    await registerGuildServerRoutes(protectedApp, context);
+    await registerJoinChannelRoutes(protectedApp, context);
+    await registerPlayRoutes(protectedApp, context);
+    await registerStopRoutes(protectedApp);
+    await registerLoopRoutes(protectedApp);
+    await registerResumeRoutes(protectedApp);
+    await registerPauseRoutes(protectedApp);
+    await registerSkipRoutes(protectedApp);
+    await registerQueueRoutes(protectedApp);
+  });
 }

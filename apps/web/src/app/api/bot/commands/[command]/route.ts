@@ -1,0 +1,65 @@
+import { NextResponse } from "next/server";
+import { getGuildIdFromBody, getJsonBody, toJsonResponse } from "@/lib/api/bot-route";
+import { logCommandAudit, requireGuildPermission } from "@/lib/auth/permissions";
+import { fetchBotApi } from "@/lib/bot-api";
+
+const ALLOWED_COMMANDS = new Set(["loop", "pause", "play", "resume", "skip", "stop"]);
+
+type RouteContext = {
+  params: Promise<{
+    command: string;
+  }>;
+};
+
+export async function POST(request: Request, context: RouteContext) {
+  const { command } = await context.params;
+
+  if (!ALLOWED_COMMANDS.has(command)) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: {
+          code: "COMMAND_NOT_FOUND",
+          message: "Command is not supported.",
+        },
+      },
+      { status: 404 },
+    );
+  }
+
+  const body = await getJsonBody(request);
+  const guildId = getGuildIdFromBody(body);
+
+  if (!guildId) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: {
+          code: "INVALID_GUILD_ID",
+          message: "A valid guildId is required.",
+        },
+      },
+      { status: 400 },
+    );
+  }
+
+  const permission = await requireGuildPermission(guildId, "control_player");
+
+  if (!permission.ok) {
+    return permission.response;
+  }
+
+  const response = await fetchBotApi(`/commands/${command}`, {
+    body: JSON.stringify(body),
+    method: "POST",
+  });
+
+  await logCommandAudit(permission.context.supabase, {
+    command,
+    guildId,
+    status: response.ok ? "success" : "failed",
+    userId: permission.context.user.id,
+  });
+
+  return toJsonResponse(response);
+}

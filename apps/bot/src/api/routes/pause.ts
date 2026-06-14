@@ -42,6 +42,7 @@ const errorResponseSchema = {
 const pauseRouteSchema = {
   tags: ['Commands'],
   summary: 'Pause playback for a guild',
+  security: [{ botApiToken: [] }],
   body: {
     type: 'object',
     properties: {

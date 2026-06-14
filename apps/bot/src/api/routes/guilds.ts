@@ -88,6 +88,7 @@ const guildNotFoundResponseSchema = {
 const guildsRouteSchema = {
   tags: ['Guilds'],
   summary: 'List guilds available to the bot',
+  security: [{ botApiToken: [] }],
   response: {
     200: {
       description: 'List of guilds where the bot is present',
@@ -125,6 +126,7 @@ const guildsRouteSchema = {
 const guildVoiceChannelsRouteSchema = {
   tags: ['Guilds'],
   summary: 'List voice channels from a guild',
+  security: [{ botApiToken: [] }],
   params: {
     type: 'object',
     properties: {
