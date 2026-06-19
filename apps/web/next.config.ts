@@ -1,5 +1,6 @@
 import { loadEnvConfig } from "@next/env";
 import type { NextConfig } from "next";
+import createNextIntlPlugin from "next-intl/plugin";
 import { findWorkspaceRoot } from "./src/lib/find-workspace-root";
 
 const workspaceRoot = findWorkspaceRoot(process.cwd());
@@ -18,4 +19,6 @@ const nextConfig: NextConfig = {
   output: "standalone",
 };
 
-export default nextConfig;
+const withNextIntl = createNextIntlPlugin();
+
+export default withNextIntl(nextConfig);

@@ -1,0 +1,102 @@
+{
+  "metadata": {
+    "title": "RatoMusicBot | Terminal Arcade de Música",
+    "description": "Landing page de RatoMusicBot, un terminal arcade neón para controlar música en Discord."
+  },
+  "language": {
+    "label": "Idioma"
+  },
+  "nav": {
+    "aria": "Navegación principal",
+    "features": "[ FUNCIONES ]",
+    "player": "[ PLAYER ]",
+    "commands": "[ COMANDOS ]",
+    "dashboard": "[ PANEL ]",
+    "discordOauth": "[ DISCORD OAUTH ]"
+  },
+  "home": {
+    "brandTagline": "Arcade Audio System",
+    "heroKicker": "./init_audio_protocol.sh",
+    "heroTitle": "Controla la banda sonora de tu servidor desde el panel",
+    "heroCopy": "RatoMusicBot convierte comandos de Discord en una máquina visual de música. Gestiona colas, controla la reproducción y monitorea streams de audio por servidor en una interfaz de terminal arcade.",
+    "dashboardCta": "[ PANEL ]",
+    "inviteCta": "[ INVITAR BOT ]",
+    "featuresEyebrow": "[ SYSTEM_FEATURES ]",
+    "featuresTitle": "Módulos de audio para servidores Discord",
+    "nowPlaying": "[ NOW_PLAYING ]",
+    "mascotAlt": "Mascota glitch de RatoMusicBot",
+    "neonRatAlt": "Rato neón",
+    "playerPrevious": "Anterior",
+    "playerPause": "Pausar",
+    "playerNext": "Siguiente",
+    "audioConsole": "[ AUDIO_CONSOLE ]",
+    "playerTitle": "Player primero. Terminal siempre.",
+    "queueBuffer": "[ QUEUE_BUFFER ]",
+    "requestedBy": "solicitado_por",
+    "signal": "[ SIGNAL ]",
+    "commandLine": "[ COMMAND_LINE ]",
+    "connectBot": "[ CONECTAR BOT ]",
+    "footerStatus": "RATO_NEON // SYSTEM_STABLE",
+    "features": {
+      "serverQueue": {
+        "title": "Cola por servidor",
+        "copy": "Colas independientes por servidor, con estado visual para la pista actual, la siguiente pista y el buffer."
+      },
+      "sessionControl": {
+        "title": "Control de sesión",
+        "copy": "Play, pause, resume, skip, stop y loop expuestos como controles arcade para sesiones en vivo."
+      },
+      "youtube": {
+        "title": "Búsqueda en YouTube",
+        "copy": "Búsqueda y metadata de YouTube convertidas en una experiencia de consola musical para Discord."
+      },
+      "dashboard": {
+        "title": "Panel conectado",
+        "copy": "Las rutas internas de Next.js protegen la comunicación entre el panel web y la API HTTP del bot."
+      },
+      "status": {
+        "title": "Estado del bot",
+        "copy": "Telemetría del bot en modo HUD para saber si la máquina está online antes de presionar play."
+      },
+      "discord": {
+        "title": "Integración Discord",
+        "copy": "Los slash commands y la interfaz web comparten la misma energía: rápida, técnica y musical."
+      }
+    }
+  },
+  "login": {
+    "terminalAuth": "[ TERMINAL_AUTH ]",
+    "mascotAlt": "Mascota RatoMusicBot",
+    "authRequired": "> AUTENTICACIÓN REQUERIDA",
+    "title": "Iniciar sesión en RatoMusicBot",
+    "copy": "Conecta tu cuenta de Discord para acceder a tus servidores autorizados y controlar sesiones de música desde el panel arcade.",
+    "authError": "[ AUTH_ERROR ]",
+    "continueWithDiscord": "[ CONTINUAR CON DISCORD ]",
+    "permissionScopes": "[ PERMISSION_SCOPES ]",
+    "oauthReady": "Conexión OAuth 2.0 lista.",
+    "providerLocked": "Proveedor fijado en Discord.",
+    "redirectTarget": "Destino de redirección:"
+  },
+  "dashboard": {
+    "fallbackUser": "Usuario Discord",
+    "authenticated": "Sesión autenticada",
+    "title": "Panel RatoMusicBot",
+    "connectedAs": "Conectado como {name}",
+    "logout": "Salir",
+    "nextStep": "Siguiente paso",
+    "protectedTitle": "Servidores y comandos protegidos",
+    "protectedCopy": "Las rutas del panel ahora requieren login. Las próximas llamadas de comando deben consultar los permisos del servidor en Supabase antes de activar la API interna del bot."
+  },
+  "status": {
+    "botUnavailable": "Bot no disponible.",
+    "fetchFailed": "Error al consultar el bot.",
+    "checking": "[ CONSULTANDO ]",
+    "botApi": "[ BOT_API ]",
+    "userUnavailable": "El usuario del bot aún no está disponible."
+  },
+  "auth": {
+    "oauthRedirectMissing": "No se creó la redirección OAuth de Discord.",
+    "unexpectedLoginError": "Error inesperado en el inicio de sesión.",
+    "discordFailed": "No se pudo autenticar con Discord."
+  }
+}

@@ -1,27 +1,38 @@
 import { type NextRequest, NextResponse } from "next/server";
+import createMiddleware from "next-intl/middleware";
+import { routing, isLocale, localizePath, stripLocalePrefix } from "./i18n/routing";
 import { updateSupabaseSession } from "./lib/supabase/middleware";
 
 const PROTECTED_PAGE_PREFIXES = ["/dashboard"];
+const handleI18nRouting = createMiddleware(routing);
 
 export async function middleware(request: NextRequest) {
+  const response = handleI18nRouting(request);
   const { pathname, search } = request.nextUrl;
+  const [, maybeLocale] = pathname.split("/");
+  const locale = isLocale(maybeLocale) ? maybeLocale : routing.defaultLocale;
+  const pathnameWithoutLocale = stripLocalePrefix(pathname);
 
-  const isProtectedPage = PROTECTED_PAGE_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+  const isProtectedPage = PROTECTED_PAGE_PREFIXES.some((prefix) => pathnameWithoutLocale.startsWith(prefix));
 
   if (isProtectedPage) {
-    const { user } = await updateSupabaseSession(request);
+    const { response: authResponse, user } = await updateSupabaseSession(request);
 
     if (!user) {
-      const loginUrl = new URL("/login", request.url);
-      loginUrl.searchParams.set("next", `${pathname}${search}`);
+      const loginUrl = new URL(localizePath("/login", locale), request.url);
+      loginUrl.searchParams.set("next", `${pathnameWithoutLocale}${search}`);
 
       return NextResponse.redirect(loginUrl);
     }
+
+    authResponse.cookies.getAll().forEach((cookie) => {
+      response.cookies.set(cookie);
+    });
   }
 
-  return NextResponse.next();
+  return response;
 }
 
 export const config = {
-  matcher: ["/dashboard/:path*"],
+  matcher: ["/((?!api|auth|_next|_vercel|.*\\..*).*)"],
 };

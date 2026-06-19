@@ -1,0 +1,102 @@
+{
+  "metadata": {
+    "title": "RatoMusicBot | Arcade Music Terminal",
+    "description": "RatoMusicBot landing page, a neon arcade terminal for controlling music on Discord."
+  },
+  "language": {
+    "label": "Language"
+  },
+  "nav": {
+    "aria": "Main navigation",
+    "features": "[ FEATURES ]",
+    "player": "[ PLAYER ]",
+    "commands": "[ COMMANDS ]",
+    "dashboard": "[ DASHBOARD ]",
+    "discordOauth": "[ DISCORD OAUTH ]"
+  },
+  "home": {
+    "brandTagline": "Arcade Audio System",
+    "heroKicker": "./init_audio_protocol.sh",
+    "heroTitle": "Control your server soundtrack from the dashboard",
+    "heroCopy": "RatoMusicBot turns Discord commands into a visual music machine. Manage queues, control playback, and monitor audio streams per guild in an arcade terminal interface.",
+    "dashboardCta": "[ DASHBOARD ]",
+    "inviteCta": "[ INVITE BOT ]",
+    "featuresEyebrow": "[ SYSTEM_FEATURES ]",
+    "featuresTitle": "Audio modules for Discord servers",
+    "nowPlaying": "[ NOW_PLAYING ]",
+    "mascotAlt": "RatoMusicBot glitch mascot",
+    "neonRatAlt": "Neon rat",
+    "playerPrevious": "Previous",
+    "playerPause": "Pause",
+    "playerNext": "Next",
+    "audioConsole": "[ AUDIO_CONSOLE ]",
+    "playerTitle": "Player first. Terminal always.",
+    "queueBuffer": "[ QUEUE_BUFFER ]",
+    "requestedBy": "requested_by",
+    "signal": "[ SIGNAL ]",
+    "commandLine": "[ COMMAND_LINE ]",
+    "connectBot": "[ CONNECT BOT ]",
+    "footerStatus": "RATO_NEON // SYSTEM_STABLE",
+    "features": {
+      "serverQueue": {
+        "title": "Server queues",
+        "copy": "Independent queues per guild, with visual state for current track, next track, and buffer."
+      },
+      "sessionControl": {
+        "title": "Session control",
+        "copy": "Play, pause, resume, skip, stop, and loop exposed as arcade controls for live sessions."
+      },
+      "youtube": {
+        "title": "YouTube search",
+        "copy": "YouTube search and metadata converted into a musical console experience for Discord."
+      },
+      "dashboard": {
+        "title": "Connected dashboard",
+        "copy": "Internal Next.js routes protect communication between the web dashboard and the bot HTTP API."
+      },
+      "status": {
+        "title": "Bot status",
+        "copy": "Bot telemetry in HUD mode so you know if the machine is online before pressing play."
+      },
+      "discord": {
+        "title": "Discord integration",
+        "copy": "Slash commands and the web interface share the same energy: fast, technical, and musical."
+      }
+    }
+  },
+  "login": {
+    "terminalAuth": "[ TERMINAL_AUTH ]",
+    "mascotAlt": "RatoMusicBot mascot",
+    "authRequired": "> AUTH REQUIRED",
+    "title": "Sign in to RatoMusicBot",
+    "copy": "Connect your Discord account to access your authorized servers and control music sessions from the arcade panel.",
+    "authError": "[ AUTH_ERROR ]",
+    "continueWithDiscord": "[ CONTINUE WITH DISCORD ]",
+    "permissionScopes": "[ PERMISSION_SCOPES ]",
+    "oauthReady": "OAuth 2.0 connection ready.",
+    "providerLocked": "Provider locked to Discord.",
+    "redirectTarget": "Redirect target:"
+  },
+  "dashboard": {
+    "fallbackUser": "Discord User",
+    "authenticated": "Authenticated session",
+    "title": "RatoMusicBot Dashboard",
+    "connectedAs": "Connected as {name}",
+    "logout": "Log out",
+    "nextStep": "Next step",
+    "protectedTitle": "Protected servers and commands",
+    "protectedCopy": "Dashboard routes now require login. The next command calls should check guild permissions in Supabase before triggering the bot internal API."
+  },
+  "status": {
+    "botUnavailable": "Bot unavailable.",
+    "fetchFailed": "Failed to query the bot.",
+    "checking": "[ CHECKING ]",
+    "botApi": "[ BOT_API ]",
+    "userUnavailable": "Bot user is not available yet."
+  },
+  "auth": {
+    "oauthRedirectMissing": "Discord OAuth redirect was not created.",
+    "unexpectedLoginError": "Unexpected login error.",
+    "discordFailed": "Unable to authenticate with Discord."
+  }
+}

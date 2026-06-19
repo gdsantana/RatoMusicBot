@@ -1,0 +1,102 @@
+{
+  "metadata": {
+    "title": "RatoMusicBot | Terminal Arcade de Música",
+    "description": "Landing page do RatoMusicBot, um terminal arcade neon para controlar música no Discord."
+  },
+  "language": {
+    "label": "Idioma"
+  },
+  "nav": {
+    "aria": "Navegação principal",
+    "features": "[ RECURSOS ]",
+    "player": "[ PLAYER ]",
+    "commands": "[ COMANDOS ]",
+    "dashboard": "[ DASHBOARD ]",
+    "discordOauth": "[ DISCORD OAUTH ]"
+  },
+  "home": {
+    "brandTagline": "Arcade Audio System",
+    "heroKicker": "./init_audio_protocol.sh",
+    "heroTitle": "Controle a trilha sonora do seu servidor pelo dashboard",
+    "heroCopy": "RatoMusicBot transforma comandos do Discord em uma máquina visual de música. Gerencie filas, controle playback e monitore streams de áudio por guilda em uma interface de terminal arcade.",
+    "dashboardCta": "[ DASHBOARD ]",
+    "inviteCta": "[ CONVIDAR BOT ]",
+    "featuresEyebrow": "[ SYSTEM_FEATURES ]",
+    "featuresTitle": "Módulos de áudio para servidores Discord",
+    "nowPlaying": "[ NOW_PLAYING ]",
+    "mascotAlt": "Mascote glitch do RatoMusicBot",
+    "neonRatAlt": "Rato neon",
+    "playerPrevious": "Anterior",
+    "playerPause": "Pausar",
+    "playerNext": "Próxima",
+    "audioConsole": "[ AUDIO_CONSOLE ]",
+    "playerTitle": "Player primeiro. Terminal sempre.",
+    "queueBuffer": "[ QUEUE_BUFFER ]",
+    "requestedBy": "solicitado_por",
+    "signal": "[ SIGNAL ]",
+    "commandLine": "[ COMMAND_LINE ]",
+    "connectBot": "[ CONECTAR BOT ]",
+    "footerStatus": "RATO_NEON // SYSTEM_STABLE",
+    "features": {
+      "serverQueue": {
+        "title": "Fila por servidor",
+        "copy": "Filas independentes por guilda, com estado visual para faixa atual, próxima faixa e buffer."
+      },
+      "sessionControl": {
+        "title": "Controle da sessão",
+        "copy": "Play, pause, resume, skip, stop e loop expostos como controles de arcade para sessões ao vivo."
+      },
+      "youtube": {
+        "title": "Busca YouTube",
+        "copy": "Busca e metadata do YouTube convertidas em uma experiência de console musical para Discord."
+      },
+      "dashboard": {
+        "title": "Dashboard conectado",
+        "copy": "Rotas internas do Next.js protegem a comunicação entre dashboard web e API HTTP do bot."
+      },
+      "status": {
+        "title": "Status do bot",
+        "copy": "Telemetria do bot em modo HUD para saber se a máquina está online antes de apertar play."
+      },
+      "discord": {
+        "title": "Integração Discord",
+        "copy": "Slash commands e interface web compartilham a mesma energia: rápido, técnico e musical."
+      }
+    }
+  },
+  "login": {
+    "terminalAuth": "[ TERMINAL_AUTH ]",
+    "mascotAlt": "Mascote RatoMusicBot",
+    "authRequired": "> AUTENTICAÇÃO NECESSÁRIA",
+    "title": "Entrar no RatoMusicBot",
+    "copy": "Conecte sua conta Discord para acessar seus servidores autorizados e controlar sessões de música pelo painel arcade.",
+    "authError": "[ AUTH_ERROR ]",
+    "continueWithDiscord": "[ CONTINUAR COM DISCORD ]",
+    "permissionScopes": "[ PERMISSION_SCOPES ]",
+    "oauthReady": "Conexão OAuth 2.0 pronta.",
+    "providerLocked": "Provedor fixado no Discord.",
+    "redirectTarget": "Destino do redirecionamento:"
+  },
+  "dashboard": {
+    "fallbackUser": "Usuário Discord",
+    "authenticated": "Sessão autenticada",
+    "title": "Dashboard RatoMusicBot",
+    "connectedAs": "Conectado como {name}",
+    "logout": "Sair",
+    "nextStep": "Próxima etapa",
+    "protectedTitle": "Servidores e comandos protegidos",
+    "protectedCopy": "As rotas do dashboard agora exigem login. As próximas chamadas de comando devem consultar as permissões de guilda no Supabase antes de acionar a API interna do bot."
+  },
+  "status": {
+    "botUnavailable": "Bot indisponível.",
+    "fetchFailed": "Falha ao consultar o bot.",
+    "checking": "[ CONSULTANDO ]",
+    "botApi": "[ BOT_API ]",
+    "userUnavailable": "Usuário do bot ainda não disponível."
+  },
+  "auth": {
+    "oauthRedirectMissing": "O redirecionamento OAuth do Discord não foi criado.",
+    "unexpectedLoginError": "Erro inesperado no login.",
+    "discordFailed": "Falha ao autenticar com Discord."
+  }
+}
