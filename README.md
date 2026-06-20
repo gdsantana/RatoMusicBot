@@ -4,241 +4,142 @@
 
 # RatoMusicBot
 
-RatoMusicBot is a Discord music bot built with Node.js, `discord.js` v14, and `@discordjs/voice`. It can play YouTube music in voice channels using slash commands (`/`), with support for per-server queues, pause, resume, skip, stop, and loop modes.
+RatoMusicBot is a pnpm workspace with a Discord music bot and a small Next.js dashboard.
 
-## Features
+## Packages
 
-- Plays YouTube audio in Discord voice channels.
-- Accepts YouTube video links and search terms.
-- Accepts playlist links by adding the first track found.
-- Keeps an independent queue for each server.
-- Shows the currently playing track and upcoming queue items.
-- Supports pause, resume, skip, and stop controls.
-- Supports looping the current song or the entire queue.
-- Registers global slash commands on Discord.
-- Exposes a minimal HTTP health check endpoint.
-- Includes an initial Next.js dashboard app prepared to call the bot HTTP API through backend routes.
+- `apps/bot`: Discord bot and internal HTTP API.
+- `apps/web`: Next.js dashboard and authenticated proxy routes.
+- `packages/*`: placeholders only.
 
-## Commands
+## Current Features
 
-| Command | Description |
-| --- | --- |
-| `/play <link>` | Plays a YouTube track by URL or search. |
-| `/pause` | Pauses the current playback. |
-| `/resume` | Resumes paused playback. |
-| `/skip` | Skips to the next track in the queue. |
-| `/stop` | Clears the queue, stops playback, and disconnects the bot. |
-| `/loop <mode>` | Sets the loop mode: `off`, `song`, or `queue`. |
-| `/queue` | Shows the current track, upcoming tracks, and loop mode. |
-
-## Technologies
-
-- Node.js
-- discord.js v14
-- @discordjs/voice
-- play-dl
-- youtubei.js
-- ffmpeg-static
-- dotenv
-- Next.js
-- React
-- Tailwind CSS
+- Discord slash commands: `/play`, `/pause`, `/resume`, `/skip`, `/stop`, `/loop`, `/queue`.
+- Per-guild in-memory music queues.
+- YouTube search and metadata via `play-dl`.
+- YouTube audio streaming via `youtubei.js`.
+- Internal bot HTTP API for dashboard integration.
+- Discord OAuth login for the dashboard through Supabase.
 
 ## Requirements
 
-- Node.js 22.12 or higher.
-- An application created in the Discord Developer Portal.
-- A bot with permissions to connect and speak in voice channels.
-- The bot token and application Client ID.
+- Node.js `22.12+`
+- `pnpm@11.2.2`
+- A Discord application and bot token
+- Supabase only if you want the dashboard auth flow
 
-## Setup
+## Environment
 
-1. Install dependencies:
+Root `.env` is used for local development.
+
+Required bot variables:
+
+```env
+DISCORD_TOKEN=your_discord_bot_token
+CLIENT_ID=your_discord_application_client_id
+API_HOST=127.0.0.1
+API_PORT=5000
+```
+
+Required dashboard variables:
+
+```env
+BOT_INTERNAL_API_URL=http://127.0.0.1:5000
+BOT_API_TOKEN=generate_a_long_random_token
+NEXT_PUBLIC_SITE_URL=http://localhost:3000
+NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your_publishable_key
+SUPABASE_SECRET_KEY=your_secret_key
+```
+
+## Local Development
+
+Install dependencies:
 
 ```bash
 pnpm install
 ```
 
-2. Validate and build the bot:
+Run checks:
 
 ```bash
 pnpm check
-pnpm build
+pnpm check:web
 ```
 
-To validate and build the dashboard:
+Build both apps:
 
 ```bash
-pnpm check:web
+pnpm build
 pnpm build:web
 ```
 
-3. Create the `.env` file based on `.env.example`:
-
-```env
-DISCORD_TOKEN=your_token_here
-CLIENT_ID=your_client_id_here
-API_HOST=localhost
-API_PORT=5000
-BOT_INTERNAL_API_URL=http://localhost:5000
-```
-
-4. Register the slash commands on Discord:
+Run locally:
 
 ```bash
+pnpm dev       # bot
+pnpm dev:web   # dashboard
+pnpm dev:all   # both
+```
+
+Register Discord commands after building the bot:
+
+```bash
+pnpm build
 pnpm deploy
-```
-
-5. Start the bot:
-
-```bash
-pnpm start
-```
-
-6. Check the bot health endpoint:
-
-```bash
-curl http://localhost:5000/health
-```
-
-7. Start the dashboard in development:
-
-```bash
-pnpm dev:web
-```
-
-To start the bot and dashboard together in development:
-
-```bash
-pnpm dev:all
 ```
 
 ## Docker
 
-1. Create the compose env file used by Docker build/runtime interpolation:
+Create the deploy env files:
 
 ```bash
 cp deploy/compose.env.example deploy/compose.env
+cp deploy/bot.env.example deploy/bot.env
+cp deploy/web.env.example deploy/web.env
 ```
 
-Fill `deploy/compose.env` with your public web values, especially `NEXT_PUBLIC_SITE_URL`.
-
-2. Create the service env files from `deploy/*.example` and fill them.
-
-3. Build the Docker image:
+Build and start:
 
 ```bash
 docker compose --env-file deploy/compose.env build
-```
-
-4. Register the slash commands on Discord:
-
-```bash
-docker compose --env-file deploy/compose.env run --rm rato-music-bot pnpm deploy
-```
-
-5. Start the bot in the background:
-
-```bash
 docker compose --env-file deploy/compose.env up -d
 ```
 
-6. Follow the logs:
+Important:
 
-```bash
-docker compose --env-file deploy/compose.env logs -f rato-music-bot
-```
+- `deploy/compose.env` is used by Docker Compose variable interpolation and Next.js build args.
+- `deploy/web.env` does not replace `deploy/compose.env` for `NEXT_PUBLIC_SITE_URL`.
+- Rebuild the web image after changing any `NEXT_PUBLIC_*` value.
 
-7. Check the bot health endpoint:
+## API Summary
 
-```bash
-curl http://localhost:5000/health
-```
+Bot API:
 
-8. Stop the bot:
+- Public: `GET /health`
+- Protected: guild listing, voice channel listing, join channel, queue read, and playback commands
 
-```bash
-docker compose --env-file deploy/compose.env down
-```
+Dashboard API:
 
-## Proxmox Deployment
+- Routes live under `apps/web/src/app/api/bot/*`
+- The browser talks to Next.js, not directly to the bot container
 
-The recommended setup is to run this container inside a Linux VM on Proxmox with Docker and Docker Compose installed. Running Docker inside an LXC container can work, but a VM is usually simpler and more reliable for long-running services.
+## Project Notes
 
-The bot needs outbound internet access for Discord and YouTube. The HTTP health check is exposed on `API_PORT`, which defaults to `5000`.
+- Queues are stored in memory and are lost on restart.
+- Slash commands are registered globally and may take a few minutes to appear.
+- The bot API should stay private behind the web app or a trusted internal network.
+- YouTube `403` errors can still happen for some videos, IPs, or environments.
 
-Suggested server flow:
+## Documentation
 
-```bash
-git clone <repository-url>
-cd RatoMusicBot
-cp .env.example .env
-nano .env
-docker compose --env-file deploy/compose.env build
-docker compose --env-file deploy/compose.env run --rm rato-music-bot pnpm deploy
-docker compose --env-file deploy/compose.env up -d
-docker compose --env-file deploy/compose.env logs -f rato-music-bot
-```
-
-The `docker-compose.yml` file uses `restart: unless-stopped`, so the bot will start again automatically after container failures or server reboots.
-
-## Usage
-
-1. Invite the bot to your server with the required permissions.
-2. Join a voice channel.
-3. Use `/play` with a YouTube link or a search term.
-4. Control playback using `/pause`, `/resume`, `/skip`, `/stop`, `/loop`, and `/queue`.
-
-## Project Structure
-
-```text
-RatoMusicBot/
-├── apps/
-│   ├── bot/
-│   │   └── src/
-│   │       ├── index.ts                         # Discord client and command handlers
-│   │       ├── api/
-│   │       │   ├── routes/
-│   │       │   │   └── health.ts                 # Health check route handler
-│   │       │   └── server.ts                     # HTTP server and route dispatcher
-│   │       ├── discord/
-│   │       │   ├── commands/
-│   │       │   │   └── .gitkeep
-│   │       │   ├── events/
-│   │       │   │   └── .gitkeep
-│   │       │   └── deploy-commands.ts           # Slash command registration
-│   │       └── music/
-│   │           └── queue-manager.ts             # Queue, audio player, and YouTube streaming
-│   └── web/
-│       └── src/
-│           ├── app/                         # Next.js App Router pages and API routes
-│           ├── components/                  # Dashboard UI components
-│           ├── lib/                         # Internal service clients
-│           └── types/                       # Shared web types
-├── packages/
-│   ├── shared/
-│   │   └── .gitkeep
-│   ├── database/
-│   │   └── .gitkeep
-│   └── config/
-│       └── .gitkeep
-├── docs/
-│   └── DEBUG_PLAY_STREAM.md
-├── Dockerfile
-├── docker-compose.yml
-├── .env.example
-├── pnpm-workspace.yaml
-├── pnpm-lock.yaml
-├── package.json
-└── logo.png
-```
-
-## Notes
-
-- Commands are registered globally, so they may take a few minutes to appear on all servers.
-- The bot needs the `Connect` and `Speak` permissions in the voice channel.
-- The `.env` file should not be committed because it contains sensitive credentials.
+- `docs/ARCHITECTURE.md`: runtime structure and module boundaries
+- `docs/API_COMMUNICATION.md`: current API layout and routes
+- `docs/SUPABASE_AUTH.md`: auth model and access rules
+- `docs/SUPABASE_DISCORD_OAUTH_SETUP.md`: OAuth setup steps
+- `docs/DOCKER_DEPLOY.md`: Docker deployment guide
+- `docs/DEBUG_PLAY_STREAM.md`: YouTube stream notes and limits
 
 ## License
 
-This project is licensed under the ISC license.
+ISC
