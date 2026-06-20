@@ -1,11 +1,13 @@
 .env
+deploy/*.env
 .git
 .gitignore
 node_modules
 apps/bot/dist
+apps/web/.next
+apps/web/tsconfig.tsbuildinfo
 npm-debug.log*
 pnpm-debug.log*
-Dockerfile
 docker-compose.yml
 docs
 logo.png

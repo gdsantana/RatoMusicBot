@@ -59,6 +59,7 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
           </Link>
 
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-end">
+            <BotStatusCard variant="inline" />
             <div className="border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] px-3 py-2">
               <p className="font-label text-[0.62rem] uppercase tracking-[0.18em] text-[var(--outline)]">{t("authenticated")}</p>
               <p className="font-label mt-1 truncate text-xs uppercase tracking-[0.14em] text-[var(--secondary-container)]">{t("connectedAs", { name: displayName })}</p>
@@ -73,16 +74,6 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
       </header>
 
       <div className="relative z-10 mx-auto flex w-full max-w-[1280px] flex-col gap-6 px-4 py-6 md:px-10 md:py-8">
-        <section className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
-          <div className="crt-panel corner-brackets p-5">
-            <p className="font-label cyan-glow-text text-xs uppercase tracking-[0.2em] text-[var(--secondary-container)]">{t("eyebrow")}</p>
-            <h1 className="font-display terminal-glow-text mt-3 text-3xl font-extrabold uppercase tracking-[-0.05em] text-[var(--secondary)] sm:text-4xl">{t("title")}</h1>
-            <p className="mt-4 max-w-3xl text-sm leading-7 text-[var(--on-surface-muted)]">{t("intro")}</p>
-          </div>
-
-          <BotStatusCard />
-        </section>
-
         <DashboardControlPanel displayName={displayName} />
       </div>
     </main>

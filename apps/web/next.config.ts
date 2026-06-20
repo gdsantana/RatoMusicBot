@@ -17,6 +17,7 @@ const publicEnv = {
 const nextConfig: NextConfig = {
   env: publicEnv,
   output: "standalone",
+  outputFileTracingRoot: workspaceRoot,
 };
 
 const withNextIntl = createNextIntlPlugin();

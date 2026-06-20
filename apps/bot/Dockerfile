@@ -1,7 +1,5 @@
 FROM node:22-bookworm-slim
 
-ENV NODE_ENV=production
-
 WORKDIR /app
 
 RUN corepack enable && corepack prepare pnpm@11.2.2 --activate
@@ -12,11 +10,12 @@ COPY apps/bot/tsconfig.json ./apps/bot/tsconfig.json
 
 RUN pnpm install --frozen-lockfile --filter @rato-music/bot...
 
-COPY apps ./apps
-COPY README.md ./
+COPY apps/bot ./apps/bot
 
 RUN pnpm --filter @rato-music/bot build
 RUN pnpm prune --prod
+
+ENV NODE_ENV=production
 
 USER node
 
