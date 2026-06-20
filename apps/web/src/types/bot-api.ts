@@ -6,3 +6,74 @@ export type BotHealthResponse = {
   };
   error?: string;
 };
+
+export type BotApiErrorResponse = {
+  ok: false;
+  message?: string;
+  error?: {
+    code?: string;
+    message?: string;
+  };
+};
+
+export type BotGuild = {
+  available: boolean;
+  iconUrl: string | null;
+  id: string;
+  memberCount: number;
+  name: string;
+};
+
+export type BotGuildsResponse = {
+  ok: true;
+  data: {
+    count: number;
+    guilds: BotGuild[];
+  };
+};
+
+export type BotVoiceChannel = {
+  canConnect: boolean;
+  canSpeak: boolean;
+  id: string;
+  memberCount: number;
+  name: string;
+  parentId: string | null;
+  position: number;
+  type: "GuildVoice";
+};
+
+export type BotVoiceChannelsResponse = {
+  ok: true;
+  data: {
+    channels: BotVoiceChannel[];
+    count: number;
+    guildId: string;
+  };
+};
+
+export type LoopMode = "off" | "song" | "queue";
+
+export type Song = {
+  duration: string;
+  requester: string;
+  title: string;
+  url: string;
+};
+
+export type BotQueueResponse = {
+  ok: true;
+  data: {
+    currentSong: Song | null;
+    guildId: string;
+    loop: LoopMode;
+    songs: Song[];
+  };
+  message: string;
+};
+
+export type BotCommandResponse<TData = unknown> = {
+  ok: true;
+  data: TData;
+  message: string;
+};

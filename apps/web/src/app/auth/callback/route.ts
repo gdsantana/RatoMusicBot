@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { isLocale, localizePath, routing } from "@/i18n/routing";
+import { syncDiscordGuildMemberships } from "@/lib/auth/sync-discord-guilds";
 import { getSafeNextPath } from "@/lib/site-url";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -12,9 +13,18 @@ export async function GET(request: NextRequest) {
 
   if (code) {
     const supabase = await createSupabaseServerClient();
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
 
     if (!error) {
+      if (data.session?.provider_token && data.user) {
+        await syncDiscordGuildMemberships({
+          providerToken: data.session.provider_token,
+          userId: data.user.id,
+        }).catch((syncError: unknown) => {
+          console.warn("[Discord Guild Sync Failed]", syncError instanceof Error ? syncError.message : syncError);
+        });
+      }
+
       return NextResponse.redirect(new URL(localizePath(next, locale), request.url));
     }
   }

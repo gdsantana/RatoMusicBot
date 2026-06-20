@@ -80,12 +80,87 @@
   "dashboard": {
     "fallbackUser": "Usuario Discord",
     "authenticated": "Sesión autenticada",
+    "brandTagline": "Arcade Audio System",
+    "eyebrow": "[ DASHBOARD_CONTROL ]",
     "title": "Panel RatoMusicBot",
     "connectedAs": "Conectado como {name}",
-    "logout": "Salir",
-    "nextStep": "Siguiente paso",
-    "protectedTitle": "Servidores y comandos protegidos",
-    "protectedCopy": "Las rutas del panel ahora requieren login. Las próximas llamadas de comando deben consultar los permisos del servidor en Supabase antes de activar la API interna del bot."
+    "logout": "[ SALIR ]",
+    "intro": "Controla sesiones de música por servidor, envía enlaces de YouTube y monitorea la pista actual en una interfaz de terminal arcade conectada a Discord.",
+    "control": {
+      "aria": "Panel de control del bot",
+      "panelEyebrow": "[ AUDIO_CONTROL_PANEL ]",
+      "panelTitle": "Consola de reproducción",
+      "panelCopy": "> selecciona el servidor y el canal de voz antes de iniciar la sesión de audio",
+      "guildLabel": "DISCORD_GUILD",
+      "guildPlaceholder": "Selecciona un servidor...",
+      "channelLabel": "VOICE_CHANNEL",
+      "channelPlaceholder": "Selecciona un canal...",
+      "youtubeLabel": "YOUTUBE_SOURCE",
+      "youtubePlaceholder": "pega el enlace de YouTube...",
+      "playbackControls": "Controles de reproducción",
+      "loopTitle": "[ LOOP_MODE ]",
+      "loopCopy": "Cambia el comportamiento de la cola activa.",
+      "nowPlaying": "[ NOW_PLAYING ]",
+      "noGuild": "ningún servidor seleccionado",
+      "noChannel": "sin canal",
+      "emptyTitle": "[ NO_TRACK_LOADED ]",
+      "emptyCopy": "> esperando enlace de audio",
+      "requestedBy": "requested_by: {user}",
+      "thumbnailAlt": "Thumbnail de la canción {title}",
+      "queueCount": "queue:{count}",
+      "buttons": {
+        "play": "[ PLAY ]",
+        "pause": "[ PAUSE ]",
+        "resume": "[ RESUME ]",
+        "stop": "[ STOP ]",
+        "skip": "[ SKIP ]",
+        "loading": "[ SYNC ]"
+      },
+      "loop": {
+        "off": "LOOP_OFF",
+        "song": "LOOP_TRACK",
+        "queue": "LOOP_QUEUE"
+      },
+      "state": {
+        "idle": "IDLE",
+        "loading": "BUFFERING",
+        "playing": "PLAYING",
+        "paused": "PAUSED",
+        "stopped": "STOPPED",
+        "error": "ERROR"
+      },
+      "status": {
+        "idle": "> esperando comando",
+        "guildsReady": "> servidores sincronizados",
+        "noGuilds": "> no se encontró servidor autorizado",
+        "botOffline": "[ BOT_API OFFLINE ]",
+        "loadingGuild": "> cargando canales y cola",
+        "queueLoaded": "> cola sincronizada",
+        "noTrack": "> ninguna canción cargada",
+        "loadFailed": "> error al cargar contexto del servidor",
+        "commandFailed": "> comando rechazado por el sistema",
+        "buffering": "[ BUFFERING ] resolviendo stream de YouTube",
+        "playing": "[ PLAYING ] audio enviado a Discord",
+        "pausing": "[ PAUSE ] pausando player",
+        "resuming": "[ RESUME ] retomando player",
+        "stopping": "[ STOP ] limpiando cola",
+        "skipping": "[ SKIP ] avanzando pista",
+        "loopChanged": "> modo de loop definido como {mode}"
+      },
+      "errors": {
+        "missingPlayContext": "Selecciona servidor, canal de voz y un enlace de YouTube.",
+        "missingGuild": "Selecciona un servidor antes de enviar comandos."
+      }
+    }
+  },
+  "accessDenied": {
+    "eyebrow": "[ ACCESS_DENIED ]",
+    "status": "> LOGIN VALIDADO / ACCESO PENDIENTE",
+    "title": "Cuenta no autorizada",
+    "copy": "Tu login con Discord se completó, pero esta cuenta aún no fue autorizada para acceder al panel RatoMusicBot. Contacta al administrador para solicitar acceso.",
+    "home": "[ VOLVER AL INICIO ]",
+    "logout": "[ SALIR ]",
+    "footer": "platform_access=false // awaiting_admin_allowlist"
   },
   "status": {
     "botUnavailable": "Bot no disponible.",

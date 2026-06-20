@@ -5,7 +5,7 @@ import { findWorkspaceRoot } from "./src/lib/find-workspace-root";
 
 const workspaceRoot = findWorkspaceRoot(process.cwd());
 
-loadEnvConfig(workspaceRoot);
+loadEnvConfig(workspaceRoot, process.env.NODE_ENV !== "production", undefined, true);
 
 const publicEnv = {
   NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,

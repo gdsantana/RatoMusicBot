@@ -31,5 +31,19 @@ export async function updateSupabaseSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  return { response, user };
+  if (!user) {
+    return { hasPlatformAccess: false, response, user };
+  }
+
+  const { data, error } = await supabase
+    .from("platform_allowed_users")
+    .select("user_id")
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (error) {
+    console.warn("[Platform Access Check Failed]", error.message);
+  }
+
+  return { hasPlatformAccess: Boolean(data) && !error, response, user };
 }

@@ -16,13 +16,23 @@ export async function middleware(request: NextRequest) {
   const isProtectedPage = PROTECTED_PAGE_PREFIXES.some((prefix) => pathnameWithoutLocale.startsWith(prefix));
 
   if (isProtectedPage) {
-    const { response: authResponse, user } = await updateSupabaseSession(request);
+    const { hasPlatformAccess, response: authResponse, user } = await updateSupabaseSession(request);
 
     if (!user) {
       const loginUrl = new URL(localizePath("/login", locale), request.url);
       loginUrl.searchParams.set("next", `${pathnameWithoutLocale}${search}`);
 
       return NextResponse.redirect(loginUrl);
+    }
+
+    if (!hasPlatformAccess) {
+      const redirectResponse = NextResponse.redirect(new URL(localizePath("/access-denied", locale), request.url));
+
+      authResponse.cookies.getAll().forEach((cookie) => {
+        redirectResponse.cookies.set(cookie);
+      });
+
+      return redirectResponse;
     }
 
     authResponse.cookies.getAll().forEach((cookie) => {

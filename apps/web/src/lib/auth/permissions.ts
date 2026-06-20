@@ -22,6 +22,10 @@ type AuthResult =
   | { ok: true; context: AuthenticatedContext }
   | { ok: false; response: NextResponse };
 
+type PlatformAccessResult =
+  | { ok: true; context: AuthenticatedContext }
+  | { ok: false; response: NextResponse };
+
 type PermissionResult =
   | { ok: true; context: AuthenticatedContext; membership: GuildMembership }
   | { ok: false; response: NextResponse };
@@ -55,6 +59,64 @@ export async function requireAuthenticatedUser(): Promise<AuthResult> {
   };
 }
 
+export async function hasPlatformAccess(supabase: SupabaseClient, userId: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from("platform_allowed_users")
+    .select("user_id")
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(`Failed to validate platform access: ${error.message}`);
+  }
+
+  return Boolean(data);
+}
+
+export async function requirePlatformAccess(): Promise<PlatformAccessResult> {
+  const auth = await requireAuthenticatedUser();
+
+  if (!auth.ok) {
+    return auth;
+  }
+
+  try {
+    if (await hasPlatformAccess(auth.context.supabase, auth.context.user.id)) {
+      return auth;
+    }
+  } catch (error) {
+    console.warn("[Platform Access Check Failed]", error instanceof Error ? error.message : error);
+
+    return {
+      ok: false,
+      response: NextResponse.json(
+        {
+          ok: false,
+          error: {
+            code: "PERMISSION_CHECK_FAILED",
+            message: "Failed to validate platform access.",
+          },
+        },
+        { status: 500 },
+      ),
+    };
+  }
+
+  return {
+    ok: false,
+    response: NextResponse.json(
+      {
+        ok: false,
+        error: {
+          code: "PLATFORM_ACCESS_REQUIRED",
+          message: "Your account is not authorized to access this platform.",
+        },
+      },
+      { status: 403 },
+    ),
+  };
+}
+
 export async function getAllowedGuildIds(supabase: SupabaseClient, userId: string): Promise<Set<string>> {
   const { data, error } = await supabase.from("guild_memberships").select("guild_id").eq("user_id", userId);
 
@@ -66,7 +128,7 @@ export async function getAllowedGuildIds(supabase: SupabaseClient, userId: strin
 }
 
 export async function requireGuildPermission(guildId: string, permission: GuildPermission): Promise<PermissionResult> {
-  const auth = await requireAuthenticatedUser();
+  const auth = await requirePlatformAccess();
 
   if (!auth.ok) {
     return auth;

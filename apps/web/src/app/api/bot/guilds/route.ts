@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { toJsonResponse } from "@/lib/api/bot-route";
-import { getAllowedGuildIds, requireAuthenticatedUser } from "@/lib/auth/permissions";
+import { getAllowedGuildIds, requirePlatformAccess } from "@/lib/auth/permissions";
 import { fetchBotApi } from "@/lib/bot-api";
 
 type BotGuild = {
@@ -17,7 +17,7 @@ type BotGuildsResponse = {
 };
 
 export async function GET() {
-  const auth = await requireAuthenticatedUser();
+  const auth = await requirePlatformAccess();
 
   if (!auth.ok) {
     return auth.response;

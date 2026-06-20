@@ -8,7 +8,9 @@ The expected flow is:
 Browser -> Next.js dashboard -> Supabase Auth/RLS -> internal bot API -> Discord
 ```
 
-The browser never calls the Discord bot API directly. The Next.js app validates the Supabase session and guild permissions, then calls the bot API with `BOT_API_TOKEN`.
+The browser never calls the Discord bot API directly. The Next.js app validates the Supabase session, global platform access, and guild permissions, then calls the bot API with `BOT_API_TOKEN`.
+
+After an allowed Discord OAuth login, the callback also uses the Discord provider token to fetch the user's guilds and auto-create missing viewer memberships for guilds where the bot is also installed.
 
 ## Prerequisites
 
@@ -164,6 +166,10 @@ The migration creates:
 - `public.guild_memberships`
 - `public.command_audit_logs`
 
+The second migration creates:
+
+- `public.platform_allowed_users`
+
 It also configures:
 
 - Row Level Security.
@@ -199,7 +205,7 @@ http://localhost:3000/login
 
 Click `Enter with Discord` and complete the OAuth flow.
 
-## 8. Grant A User Access To A Discord Guild
+## 8. Grant A User Access To The Platform
 
 After the first login, open:
 
@@ -207,11 +213,85 @@ After the first login, open:
 Supabase Dashboard > Authentication > Users
 ```
 
-Copy the Supabase user UUID.
+The Discord OAuth login creates the Supabase auth user automatically. To allow that user to access the dashboard, run this query in the Supabase SQL Editor:
+
+```sql
+with discord_user as (
+  select u.id
+  from auth.users u
+  join auth.identities i on i.user_id = u.id
+  where i.provider = 'discord'
+    and (
+      i.provider_id = 'DISCORD_USER_ID'
+      or i.identity_data->>'sub' = 'DISCORD_USER_ID'
+      or u.email = 'USER_EMAIL_FROM_DISCORD_LOGIN'
+    )
+  order by u.created_at desc
+  limit 1
+)
+insert into public.platform_allowed_users (user_id, note)
+select id, 'Approved after Discord login'
+from discord_user
+on conflict (user_id)
+do update set note = excluded.note;
+```
+
+Replace `DISCORD_USER_ID` with the user's Discord ID. If you only know the email shown in `Authentication > Users`, replace `USER_EMAIL_FROM_DISCORD_LOGIN` and remove the Discord ID predicates if preferred.
+
+Alternatively, copy the Supabase user UUID.
+
+Allow the user to access the dashboard:
+
+```sql
+insert into public.platform_allowed_users (user_id, note)
+values ('SUPABASE_USER_UUID', 'Approved by admin')
+on conflict (user_id)
+do update set note = excluded.note;
+```
+
+Without this row, Discord OAuth can authenticate the user, but the dashboard redirects them to `/access-denied` and protected `/api/bot/*` routes return `403`.
+
+## 9. Sync Discord Guild Memberships Automatically
+
+After the user has a row in `public.platform_allowed_users`, ask them to log out and log in with Discord again.
+
+During the OAuth callback, the app will:
+
+1. Read the Discord `provider_token` returned by Supabase Auth.
+2. Call Discord `/users/@me/guilds`.
+3. Call the internal bot API `/guilds`.
+4. Cross-match guild IDs present in both lists.
+5. Upsert shared guilds into `public.discord_guilds`.
+6. Insert missing memberships into `public.guild_memberships` as `viewer`.
+
+Automatic memberships use:
+
+```txt
+role = viewer
+can_read_queue = true
+can_control_player = false
+```
+
+Existing memberships are not overwritten. If you already promoted a user to `dj`, `admin`, or `owner`, later logins will not downgrade them.
+
+If the user is not in `public.platform_allowed_users`, the sync is skipped and the user is redirected to `/access-denied`.
+
+## 10. Manually Promote Or Grant A Guild Role
 
 Then get the Discord guild ID for the server where the bot is installed.
 
-Run this SQL in Supabase:
+If the automatic viewer membership already exists, promote it with:
+
+```sql
+update public.guild_memberships
+set role = 'dj',
+  can_read_queue = true,
+  can_control_player = true
+where user_id = 'SUPABASE_USER_UUID'
+  and guild_id = 'DISCORD_GUILD_ID';
+```
+
+To manually grant a guild role without waiting for the OAuth sync, run this SQL in Supabase:
 
 ```sql
 insert into public.discord_guilds (guild_id, name)
@@ -249,7 +329,7 @@ Roles currently supported by the schema:
 | `dj` | Queue read and player control when enabled |
 | `viewer` | Read-only access when enabled |
 
-## 9. Validate The Bot API Token
+## 11. Validate The Bot API Token
 
 Protected bot routes must reject requests without the internal token.
 
@@ -269,7 +349,7 @@ curl \
 
 When using Swagger at `/docs`, click `Authorize` and paste only the token value. Do not paste the `Bearer ` prefix because Swagger adds it automatically.
 
-## 10. Validate The Dashboard API
+## 12. Validate The Dashboard API
 
 After logging in, open:
 
@@ -277,7 +357,7 @@ After logging in, open:
 http://localhost:3000/api/bot/guilds
 ```
 
-The response should include only guilds where the current Supabase user has a row in `public.guild_memberships`.
+The response should include only guilds where the current Supabase user has a row in `public.guild_memberships`. If the user is not in `public.platform_allowed_users`, the response should be `403`.
 
 ## Production Notes
 
@@ -333,12 +413,23 @@ http://localhost:3000/auth/callback
 
 ### No Guilds Are Visible After Login
 
-A successful login only identifies the user. It does not automatically grant access to a guild.
+A successful login only identifies the user. Guild memberships are auto-created only when all of these are true:
+
+- The user is in `public.platform_allowed_users`.
+- The user completed a fresh Discord OAuth callback after being allowed.
+- The user and bot share at least one Discord guild.
+- `SUPABASE_SECRET_KEY`, `BOT_INTERNAL_API_URL`, and `BOT_API_TOKEN` are configured for the web app.
 
 Verify that `public.guild_memberships` contains a row for:
 
 - The current Supabase user UUID.
 - The Discord guild ID.
+
+### Redirected To Access Denied
+
+A successful Discord login does not automatically grant platform access.
+
+Verify that `public.platform_allowed_users` contains a row for the current Supabase user UUID.
 
 ### Bot API Returns Unauthorized In Swagger
 
