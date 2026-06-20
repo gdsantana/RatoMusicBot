@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import createMiddleware from "next-intl/middleware";
 import { routing, isLocale, localizePath, stripLocalePrefix } from "./i18n/routing";
+import { toSiteUrl } from "./lib/site-url";
 import { updateSupabaseSession } from "./lib/supabase/middleware";
 
 const PROTECTED_PAGE_PREFIXES = ["/dashboard"];
@@ -19,14 +20,14 @@ export async function middleware(request: NextRequest) {
     const { hasPlatformAccess, response: authResponse, user } = await updateSupabaseSession(request);
 
     if (!user) {
-      const loginUrl = new URL(localizePath("/login", locale), request.url);
+      const loginUrl = toSiteUrl(localizePath("/login", locale));
       loginUrl.searchParams.set("next", `${pathnameWithoutLocale}${search}`);
 
       return NextResponse.redirect(loginUrl);
     }
 
     if (!hasPlatformAccess) {
-      const redirectResponse = NextResponse.redirect(new URL(localizePath("/access-denied", locale), request.url));
+      const redirectResponse = NextResponse.redirect(toSiteUrl(localizePath("/access-denied", locale)));
 
       authResponse.cookies.getAll().forEach((cookie) => {
         redirectResponse.cookies.set(cookie);

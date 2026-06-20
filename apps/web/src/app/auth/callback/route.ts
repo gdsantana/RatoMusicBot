@@ -1,7 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { isLocale, localizePath, routing } from "@/i18n/routing";
 import { syncDiscordGuildMemberships } from "@/lib/auth/sync-discord-guilds";
-import { getSafeNextPath } from "@/lib/site-url";
+import { getSafeNextPath, toSiteUrl } from "@/lib/site-url";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export async function GET(request: NextRequest) {
@@ -25,11 +25,11 @@ export async function GET(request: NextRequest) {
         });
       }
 
-      return NextResponse.redirect(new URL(localizePath(next, locale), request.url));
+      return NextResponse.redirect(toSiteUrl(localizePath(next, locale)));
     }
   }
 
-  const loginUrl = new URL(localizePath("/login", locale), request.url);
+  const loginUrl = toSiteUrl(localizePath("/login", locale));
   loginUrl.searchParams.set("error", "Unable to authenticate with Discord.");
 
   return NextResponse.redirect(loginUrl);

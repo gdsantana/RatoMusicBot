@@ -50,15 +50,15 @@ RatoMusicBot/
 
 ## Passo 1: Configurar variáveis de ambiente
 
-### 1.1 Variáveis da raiz (compose)
+### 1.1 Variáveis do Compose/build
 
-Copie o exemplo e edite:
+Crie o arquivo do Compose/build:
 
 ```bash
-cp deploy/compose.env.example .env
+cp deploy/compose.env.example deploy/compose.env
 ```
 
-Edite `.env`:
+Edite `deploy/compose.env`:
 
 ```bash
 # Portas dos containers
@@ -71,8 +71,9 @@ NEXT_PUBLIC_SITE_URL=https://musica.seudominio.com
 # Supabase
 NEXT_PUBLIC_SUPABASE_URL=https://seu-projeto.supabase.co
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sua_chave_publica
-NEXT_PUBLIC_SUPABASE_ANON_KEY=sua_chave_anon
 ```
+
+> **Importante:** `deploy/compose.env` alimenta o `docker compose` e o `build.args` do Next.js. O `deploy/web.env` sozinho nao consegue definir `NEXT_PUBLIC_SITE_URL` para o build.
 
 ### 1.2 Variáveis do container Bot
 
@@ -108,7 +109,6 @@ BOT_API_TOKEN=token_forte_e_unico_aqui  # Mesmo token do bot.env
 NEXT_PUBLIC_SITE_URL=https://musica.seudominio.com
 NEXT_PUBLIC_SUPABASE_URL=https://seu-projeto.supabase.co
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sua_chave_publica
-NEXT_PUBLIC_SUPABASE_ANON_KEY=sua_chave_anon
 SUPABASE_SECRET_KEY=sua_chave_secreta
 ```
 
@@ -138,7 +138,7 @@ docker network ls | grep rato
 ```bash
 cd /caminho/para/RatoMusicBot
 
-docker compose build
+docker compose --env-file deploy/compose.env build
 ```
 
 O build é feito em duas etapas:
@@ -148,7 +148,7 @@ O build é feito em duas etapas:
 ### 3.2 Subir os containers
 
 ```bash
-docker compose up -d
+docker compose --env-file deploy/compose.env up -d
 ```
 
 ### 3.3 Verificar status
@@ -169,13 +169,13 @@ rato-music-web      Up              0.0.0.0:3000->3000/tcp
 
 ```bash
 # Todos os serviços
-docker compose logs -f
+docker compose --env-file deploy/compose.env logs -f
 
 # Apenas o bot
-docker compose logs -f rato-music-bot
+docker compose --env-file deploy/compose.env logs -f rato-music-bot
 
 # Apenas o web
-docker compose logs -f rato-music-web
+docker compose --env-file deploy/compose.env logs -f rato-music-web
 ```
 
 ## Passo 4: Testar conectividade
@@ -198,47 +198,17 @@ curl http://192.168.1.100:5000/health
 curl -I http://192.168.1.100:3000
 ```
 
-## Passo 5: Firewall da VM
-
-### Usando ufw
-
-```bash
-# Instalar
-sudo apt install ufw -y
-
-# Permitir SSH (evite se tranque fora)
-sudo ufw allow ssh
-
-# Permitir apenas o LXC acessar os containers
-sudo ufw allow from 192.168.1.101 to any port 5000 proto tcp
-sudo ufw allow from 192.168.1.101 to any port 3000 proto tcp
-
-# Ativar
-sudo ufw enable
-sudo ufw status verbose
-```
-
-### Usando iptables
-
-```bash
-# Permitir apenas o LXC
-sudo iptables -A INPUT -p tcp -s 192.168.1.101 --dport 5000 -j ACCEPT
-sudo iptables -A INPUT -p tcp -s 192.168.1.101 --dport 3000 -j ACCEPT
-sudo iptables -A INPUT -p tcp --dport 5000 -j DROP
-sudo iptables -A INPUT -p tcp --dport 3000 -j DROP
-```
-
-## Passo 6: Nginx (LXC separado)
+## Passo 5: Nginx (LXC separado)
 
 No LXC, instale e configure o Nginx como reverse proxy:
 
-### 6.1 Instalar
+### 5.1 Instalar
 
 ```bash
 sudo apt update && sudo apt install nginx -y
 ```
 
-### 6.2 Configurar
+### 5.2 Configurar
 
 ```bash
 sudo nano /etc/nginx/sites-available/rato-music
@@ -324,7 +294,7 @@ server {
 }
 ```
 
-### 6.3 Ativar
+### 5.3 Ativar
 
 ```bash
 sudo ln -s /etc/nginx/sites-available/rato-music /etc/nginx/sites-enabled/
@@ -333,17 +303,17 @@ sudo systemctl reload nginx
 sudo systemctl enable nginx
 ```
 
-### 6.4 Testar
+### 5.4 Testar
 
 ```bash
 curl http://192.168.1.101/health
 ```
 
-## Passo 7: Cloudflare Tunnel (opcional)
+## Passo 6: Cloudflare Tunnel (opcional)
 
 Para expor a aplicação na internet sem abrir portas no firewall.
 
-### 7.1 Instalar cloudflared
+### 6.1 Instalar cloudflared
 
 ```bash
 curl -fsSL https://pkg.cloudflare.com/cloudflare-main.gpg | \
@@ -356,7 +326,7 @@ echo "deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] \
 sudo apt update && sudo apt install cloudflared -y
 ```
 
-### 7.2 Autenticar
+### 6.2 Autenticar
 
 ```bash
 cloudflared tunnel login
@@ -364,7 +334,7 @@ cloudflared tunnel login
 
 Abre um URL no navegador. Faça login na Cloudflare e selecione o domínio.
 
-### 7.3 Criar tunnel
+### 6.3 Criar tunnel
 
 ```bash
 cloudflared tunnel create rato-music
@@ -372,7 +342,7 @@ cloudflared tunnel create rato-music
 
 Anote o ID do tunnel (ex: `a1b2c3d4-e5f6-7890-abcd-ef1234567890`).
 
-### 7.4 Configurar
+### 6.4 Configurar
 
 ```bash
 sudo mkdir -p /root/.cloudflared
@@ -389,13 +359,13 @@ ingress:
   - service: http_status:404
 ```
 
-### 7.5 Mapear DNS
+### 6.5 Mapear DNS
 
 ```bash
 cloudflared tunnel route dns rato-music musica.seudominio.com
 ```
 
-### 7.6 Testar
+### 6.6 Testar
 
 ```bash
 cloudflared tunnel run rato-music
@@ -403,7 +373,7 @@ cloudflared tunnel run rato-music
 
 Acesse `https://musica.seudominio.com` e verifique se funciona.
 
-### 7.7 Instalar como serviço
+### 6.7 Instalar como serviço
 
 ```bash
 sudo cloudflared service install
@@ -489,12 +459,7 @@ docker compose build --progress=plain
    # Deve mostrar: 0.0.0.0:5000->5000/tcp
    ```
 
-2. Verificar firewall:
-   ```bash
-   sudo ufw status
-   ```
-
-3. Verificar se a VM e a outra máquina estão na mesma rede:
+2. Verificar se a VM e a outra máquina estão na mesma rede:
    ```bash
    ip addr show
    ```
@@ -550,6 +515,5 @@ docker compose build --progress=plain
 
 - Nunca commite `.env`, `bot.env` ou `web.env` no git
 - Use tokens fortes e únicos (gerados com `openssl rand -hex 32`)
-- Restringe portas 5000/3000 apenas ao IP do Nginx (firewall)
 - Use HTTPS via Cloudflare para acesso externo
 - Mantenha os containers atualizados (`docker compose pull && docker compose up -d`)

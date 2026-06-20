@@ -12,6 +12,10 @@ export function getSiteUrl(): string {
   return DEFAULT_SITE_URL;
 }
 
+export function toSiteUrl(path: string): URL {
+  return new URL(path, `${getSiteUrl()}/`);
+}
+
 export function getSafeNextPath(value: string | null | undefined, fallback = "/dashboard"): string {
   if (value?.startsWith("/") && !value.startsWith("//")) {
     return value;

@@ -115,49 +115,50 @@ pnpm dev:all
 
 ## Docker
 
-1. Create the `.env` file based on `.env.example`:
-
-```env
-DISCORD_TOKEN=your_token_here
-CLIENT_ID=your_client_id_here
-API_HOST=localhost
-API_PORT=5000
-```
-
-2. Build the Docker image:
+1. Create the compose env file used by Docker build/runtime interpolation:
 
 ```bash
-docker compose build
+cp deploy/compose.env.example deploy/compose.env
 ```
 
-3. Register the slash commands on Discord:
+Fill `deploy/compose.env` with your public web values, especially `NEXT_PUBLIC_SITE_URL`.
+
+2. Create the service env files from `deploy/*.example` and fill them.
+
+3. Build the Docker image:
 
 ```bash
-docker compose run --rm rato-music-bot pnpm deploy
+docker compose --env-file deploy/compose.env build
 ```
 
-4. Start the bot in the background:
+4. Register the slash commands on Discord:
 
 ```bash
-docker compose up -d
+docker compose --env-file deploy/compose.env run --rm rato-music-bot pnpm deploy
 ```
 
-5. Follow the logs:
+5. Start the bot in the background:
 
 ```bash
-docker compose logs -f rato-music-bot
+docker compose --env-file deploy/compose.env up -d
 ```
 
-6. Check the bot health endpoint:
+6. Follow the logs:
+
+```bash
+docker compose --env-file deploy/compose.env logs -f rato-music-bot
+```
+
+7. Check the bot health endpoint:
 
 ```bash
 curl http://localhost:5000/health
 ```
 
-7. Stop the bot:
+8. Stop the bot:
 
 ```bash
-docker compose down
+docker compose --env-file deploy/compose.env down
 ```
 
 ## Proxmox Deployment
@@ -173,10 +174,10 @@ git clone <repository-url>
 cd RatoMusicBot
 cp .env.example .env
 nano .env
-docker compose build
-docker compose run --rm rato-music-bot pnpm deploy
-docker compose up -d
-docker compose logs -f rato-music-bot
+docker compose --env-file deploy/compose.env build
+docker compose --env-file deploy/compose.env run --rm rato-music-bot pnpm deploy
+docker compose --env-file deploy/compose.env up -d
+docker compose --env-file deploy/compose.env logs -f rato-music-bot
 ```
 
 The `docker-compose.yml` file uses `restart: unless-stopped`, so the bot will start again automatically after container failures or server reboots.

@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { isLocale, localizePath, routing } from "@/i18n/routing";
-import { getSafeNextPath, getSiteUrl } from "@/lib/site-url";
+import { getSafeNextPath, getSiteUrl, toSiteUrl } from "@/lib/site-url";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export async function POST(request: NextRequest) {
@@ -38,8 +38,8 @@ export async function POST(request: NextRequest) {
   }
 }
 
-function redirectToLoginError(request: NextRequest, locale: "en" | "pt" | "es", message: string) {
-  const loginUrl = new URL(localizePath("/login", locale), request.url);
+function redirectToLoginError(_request: NextRequest, locale: "en" | "pt" | "es", message: string) {
+  const loginUrl = toSiteUrl(localizePath("/login", locale));
   loginUrl.searchParams.set("error", message);
 
   return NextResponse.redirect(loginUrl, 303);

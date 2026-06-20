@@ -13,7 +13,7 @@ RUN pnpm install --frozen-lockfile --filter @rato-music/bot...
 COPY apps/bot ./apps/bot
 
 RUN pnpm --filter @rato-music/bot build
-RUN pnpm prune --prod
+RUN CI=true pnpm prune --prod
 
 ENV NODE_ENV=production
 
