@@ -22,7 +22,7 @@ export default async function LoginPage({ params, searchParams }: LoginPageProps
   const next = getSafeNextPath(resolvedSearchParams?.next);
 
   return (
-    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[var(--background)] px-4 py-10 text-[var(--on-surface)] md:px-10">
+    <main className="relative flex min-h-screen items-center justify-center overflow-x-hidden bg-[var(--background)] px-4 py-10 text-[var(--on-surface)] md:px-10">
       <div className="crt-noise" />
       <div className="crt-scanlines" />
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_20%_16%,rgba(188,19,254,0.22),transparent_30rem),radial-gradient(circle_at_78%_28%,rgba(0,251,251,0.12),transparent_28rem),linear-gradient(180deg,transparent,rgba(14,14,14,0.72)_76%)]" />

@@ -237,10 +237,10 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
 
   return (
     <section className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]" aria-label={t("aria")}> 
-      <div className="crt-panel corner-brackets neon-cyan-border p-5 sm:p-6">
+      <div className="order-1 min-w-0 crt-panel corner-brackets neon-cyan-border p-4 sm:p-6">
         <div className="flex flex-col gap-4 border-b border-[var(--outline-variant)] pb-5 md:flex-row md:items-start md:justify-between">
           <div>
-            <p className="font-label cyan-glow-text text-xs uppercase tracking-[0.2em] text-[var(--secondary-container)]">{t("panelEyebrow")}</p>
+            <p className="font-label cyan-glow-text text-xs uppercase tracking-[0.12em] text-[var(--secondary-container)] sm:tracking-[0.2em]">{t("panelEyebrow")}</p>
             <h2 className="font-display terminal-glow-text mt-3 text-2xl font-extrabold uppercase tracking-[-0.04em] text-[var(--secondary)] sm:text-3xl">{t("panelTitle")}</h2>
             <p className="mt-3 max-w-2xl text-sm leading-7 text-[var(--on-surface-muted)]">{t("panelCopy")}</p>
           </div>
@@ -249,7 +249,7 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
 
         <div className="mt-6 grid gap-4 md:grid-cols-2">
           <label className="block">
-            <span className="font-label text-xs uppercase tracking-[0.18em] text-[var(--primary)]">{t("guildLabel")}</span>
+            <span className="font-label text-xs uppercase tracking-[0.12em] text-[var(--primary)] sm:tracking-[0.18em]">{t("guildLabel")}</span>
             <select
               className="mt-2 min-h-12 w-full border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] px-3 text-sm text-[var(--on-surface)] outline-none transition-colors focus:border-[var(--secondary-container)] focus:ring-2 focus:ring-[rgba(0,251,251,0.22)]"
               onChange={(event) => setSelectedGuildId(event.target.value)}
@@ -263,7 +263,7 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
           </label>
 
           <label className="block">
-            <span className="font-label text-xs uppercase tracking-[0.18em] text-[var(--primary)]">{t("channelLabel")}</span>
+            <span className="font-label text-xs uppercase tracking-[0.12em] text-[var(--primary)] sm:tracking-[0.18em]">{t("channelLabel")}</span>
             <select
               className="mt-2 min-h-12 w-full border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] px-3 text-sm text-[var(--on-surface)] outline-none transition-colors focus:border-[var(--secondary-container)] focus:ring-2 focus:ring-[rgba(0,251,251,0.22)] disabled:opacity-50"
               disabled={!selectedGuildId || channels.length === 0}
@@ -280,7 +280,7 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
 
         <form className="mt-6" onSubmit={(event) => { event.preventDefault(); handlePlay(); }}>
           <label className="block" htmlFor="youtube-link">
-            <span className="font-label text-xs uppercase tracking-[0.18em] text-[var(--secondary-container)]">{t("youtubeLabel")}</span>
+            <span className="font-label text-xs uppercase tracking-[0.12em] text-[var(--secondary-container)] sm:tracking-[0.18em]">{t("youtubeLabel")}</span>
           </label>
           <div className="mt-2 grid gap-3 md:grid-cols-[minmax(0,1fr)_150px]">
             <div className="flex min-h-12 items-center border border-[var(--secondary-container)] bg-[var(--surface-container-lowest)] shadow-[0_0_14px_rgba(0,251,251,0.14)] focus-within:ring-2 focus-within:ring-[rgba(0,251,251,0.24)]">
@@ -310,14 +310,14 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
         <div className="mt-6 border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] p-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <p className="font-label text-xs uppercase tracking-[0.18em] text-[var(--primary)]">{t("loopTitle")}</p>
+              <p className="font-label text-xs uppercase tracking-[0.12em] text-[var(--primary)] sm:tracking-[0.18em]">{t("loopTitle")}</p>
               <p className="mt-1 text-sm text-[var(--on-surface-muted)]">{t("loopCopy")}</p>
             </div>
-            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label={t("loopTitle")}> 
+            <div className="grid grid-cols-3 gap-2 sm:min-w-72" role="radiogroup" aria-label={t("loopTitle")}> 
               {loopModes.map((mode) => (
                 <button
                   aria-checked={loop === mode}
-                  className={`font-label min-h-11 border px-3 text-[0.68rem] uppercase tracking-[0.12em] transition-colors ${loop === mode ? "border-[var(--secondary-container)] bg-[var(--secondary-soft)] text-[var(--secondary-container)] shadow-[0_0_12px_rgba(0,251,251,0.28)]" : "border-[var(--outline-variant)] bg-[var(--surface-container-low)] text-[var(--on-surface-muted)] hover:border-[var(--primary-container)] hover:text-[var(--primary)]"}`}
+                  className={`font-label min-h-11 min-w-0 border px-2 text-[0.62rem] uppercase tracking-[0.08em] transition-colors sm:px-3 sm:text-[0.68rem] sm:tracking-[0.12em] ${loop === mode ? "border-[var(--secondary-container)] bg-[var(--secondary-soft)] text-[var(--secondary-container)] shadow-[0_0_12px_rgba(0,251,251,0.28)]" : "border-[var(--outline-variant)] bg-[var(--surface-container-low)] text-[var(--on-surface-muted)] hover:border-[var(--primary-container)] hover:text-[var(--primary)]"}`}
                   disabled={!canUseQueueCommands}
                   key={mode}
                   onClick={() => handleLoopChange(mode)}
@@ -336,10 +336,10 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
         </div>
       </div>
 
-      <aside className="crt-panel corner-brackets neon-purple-border p-5 sm:p-6">
+      <aside className="order-2 min-w-0 crt-panel corner-brackets neon-purple-border p-4 sm:p-6">
         <div className="flex items-center justify-between gap-3 border-b border-[rgba(188,19,254,0.32)] pb-4">
           <div>
-            <p className="font-label text-xs uppercase tracking-[0.18em] text-[var(--secondary-container)]">{t("nowPlaying")}</p>
+            <p className="font-label text-xs uppercase tracking-[0.12em] text-[var(--secondary-container)] sm:tracking-[0.18em]">{t("nowPlaying")}</p>
             <p className="mt-1 text-xs text-[var(--on-surface-muted)]">{selectedGuild?.name ?? t("noGuild")}</p>
           </div>
           <Equalizer active={playbackState === "playing" && Boolean(currentSong)} />
@@ -371,9 +371,9 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
             <div className="h-1.5 bg-[var(--surface-container-highest)]">
               <div className={`h-full bg-[var(--secondary-container)] shadow-[0_0_12px_rgba(0,251,251,0.72)] ${currentSong ? "w-2/3" : "w-0"}`} />
             </div>
-            <div className="font-label mt-3 flex justify-between text-[0.68rem] tabular-nums text-[var(--outline)]">
-              <span>{selectedChannel?.name ?? t("noChannel")}</span>
-              <span>{t("queueCount", { count: queuedSongs.length })}</span>
+            <div className="font-label mt-3 flex min-w-0 justify-between gap-3 text-[0.68rem] tabular-nums text-[var(--outline)]">
+              <span className="min-w-0 truncate">{selectedChannel?.name ?? t("noChannel")}</span>
+              <span className="shrink-0">{t("queueCount", { count: queuedSongs.length })}</span>
             </div>
           </div>
 
@@ -401,7 +401,7 @@ function StatusPill({ label, state }: { label: string; state: PlaybackState }) {
   const stateClass = state === "error" ? "border-[rgba(255,180,171,0.55)] text-[var(--danger)]" : state === "playing" ? "border-[rgba(52,211,153,0.55)] text-emerald-100" : "border-[var(--secondary-container)] text-[var(--secondary-container)]";
 
   return (
-    <div className={`font-label inline-flex w-fit items-center gap-2 border bg-[var(--surface-container-lowest)] px-3 py-2 text-xs uppercase tracking-[0.16em] ${stateClass}`}>
+    <div className={`font-label inline-flex w-fit items-center gap-2 border bg-[var(--surface-container-lowest)] px-3 py-2 text-xs uppercase tracking-[0.1em] sm:tracking-[0.16em] ${stateClass}`}>
       <span className="h-2 w-2 bg-current shadow-[0_0_12px_currentColor]" />
       {label}
     </div>
@@ -425,7 +425,7 @@ function Equalizer({ active }: { active: boolean }) {
 function SignalStat({ label, value }: { label: string; value: string }) {
   return (
     <div className="border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] p-3">
-      <p className="font-label text-[0.62rem] uppercase tracking-[0.16em] text-[var(--outline)]">{label}</p>
+      <p className="font-label text-[0.62rem] uppercase tracking-[0.1em] text-[var(--outline)] sm:tracking-[0.16em]">{label}</p>
       <p className="font-label mt-2 truncate text-xs uppercase tracking-[0.12em] text-[var(--secondary-container)]">{value}</p>
     </div>
   );

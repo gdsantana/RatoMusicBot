@@ -41,7 +41,7 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
   const displayName = getDisplayName(user.user_metadata, user.email, t("fallbackUser"));
 
   return (
-    <main className="relative min-h-screen overflow-hidden bg-[var(--background)] text-[var(--on-surface)]">
+    <main className="relative min-h-screen overflow-x-hidden bg-[var(--background)] text-[var(--on-surface)]">
       <div className="crt-noise" />
       <div className="crt-scanlines" />
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_16%_12%,rgba(188,19,254,0.24),transparent_30rem),radial-gradient(circle_at_86%_18%,rgba(0,251,251,0.13),transparent_28rem),linear-gradient(180deg,transparent,rgba(14,14,14,0.76)_72%)]" />
@@ -58,9 +58,9 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
             </span>
           </Link>
 
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-end">
+          <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-end">
             <BotStatusCard variant="inline" />
-            <div className="border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] px-3 py-2">
+            <div className="min-w-0 border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] px-3 py-2">
               <p className="font-label text-[0.62rem] uppercase tracking-[0.18em] text-[var(--outline)]">{t("authenticated")}</p>
               <p className="font-label mt-1 truncate text-xs uppercase tracking-[0.14em] text-[var(--secondary-container)]">{t("connectedAs", { name: displayName })}</p>
             </div>

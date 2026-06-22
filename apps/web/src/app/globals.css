@@ -191,6 +191,40 @@ h3,
   color: #002020;
 }
 
+@media (max-width: 767px) {
+  body {
+    background-size: auto, auto, 100% 8px, auto;
+  }
+
+  .crt-noise {
+    opacity: 0.015;
+  }
+
+  .crt-scanlines {
+    background: linear-gradient(rgba(255, 255, 255, 0) 62%, rgba(0, 0, 0, 0.12) 62%);
+    background-size: 100% 8px;
+  }
+
+  .terminal-glow-text {
+    text-shadow: 0 0 5px rgba(188, 19, 254, 0.38);
+  }
+
+  .cyan-glow-text {
+    text-shadow: 0 0 5px rgba(0, 251, 251, 0.34);
+  }
+
+  .crt-panel {
+    background-size: 100% 8px, auto;
+  }
+
+  .neon-purple-border,
+  .neon-cyan-border,
+  .arcade-button,
+  .arcade-button-secondary {
+    box-shadow: none;
+  }
+}
+
 .corner-brackets {
   position: relative;
 }

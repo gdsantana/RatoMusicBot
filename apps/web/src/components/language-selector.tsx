@@ -6,9 +6,9 @@ import { usePathname, useRouter } from "@/i18n/navigation";
 import { type Locale, routing } from "@/i18n/routing";
 
 const labels: Record<Locale, string> = {
-  en: "English",
-  es: "Español",
-  pt: "Português",
+  en: "En",
+  es: "Es",
+  pt: "Pt",
 };
 
 export function LanguageSelector() {
@@ -25,11 +25,10 @@ export function LanguageSelector() {
   }
 
   return (
-    <label className="font-label flex items-center gap-2 border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] px-3 py-2 text-[0.68rem] uppercase tracking-[0.14em] text-[var(--on-surface-muted)]">
-      <span className="hidden sm:inline">{t("label")}</span>
+    <label className="font-label flex min-h-11 items-center bg-transparent text-[0.68rem] uppercase tracking-[0.08em] text-[var(--secondary-container)]">
       <select
         aria-label={t("label")}
-        className="bg-transparent text-[var(--secondary-container)] outline-none disabled:opacity-60"
+        className="bg-transparent px-1 py-2 text-[var(--secondary-container)] outline-none disabled:opacity-60"
         disabled={isPending}
         onChange={(event) => handleChange(event.target.value)}
         value={locale}
