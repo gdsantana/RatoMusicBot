@@ -31,6 +31,11 @@ export default function Home() {
     { href: "/dashboard", label: nav("dashboard") },
   ];
 
+  const footerLinks = [
+    { href: "https://github.com/gdsantana/RatoMusicBot", label: "GitHub", target: "_blank" },
+    { href: "https://discord.com/channels/@me", label: "Discord", target: "_blank" },
+  ];
+
   const features: Feature[] = [
     {
       copy: t("features.serverQueue.copy"),
@@ -107,6 +112,13 @@ export default function Home() {
             </Link>
           </div>
         </div>
+        <nav aria-label={nav("aria")} className="mx-auto flex max-w-[1280px] gap-2 overflow-x-auto border-t border-[var(--outline-variant)] px-3 py-2 md:px-10 lg:hidden">
+          {navItems.map((item) => (
+            <Link className="font-label inline-flex min-h-11 shrink-0 items-center border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] px-3 text-[0.62rem] uppercase tracking-[0.12em] text-[var(--on-surface-muted)] transition-colors hover:border-[var(--secondary-container)] hover:text-[var(--secondary-container)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--secondary-container)]" href={item.href} key={item.href}>
+              {item.label}
+            </Link>
+          ))}
+        </nav>
       </header>
 
       <section className="relative z-10 mx-auto grid min-h-[calc(100vh-4.5rem)] max-w-[1280px] min-w-0 items-center gap-8 px-4 py-12 md:px-10 lg:grid-cols-12 lg:py-16" id="top">
@@ -166,10 +178,11 @@ export default function Home() {
             </div>
 
             <div className="mt-6 flex justify-center gap-5 text-[var(--primary)]">
-              <PlayerIcon label={t("playerPrevious")} type="prev" />
-              <PlayerIcon label={t("playerPause")} type="pause" primary />
-              <PlayerIcon label={t("playerNext")} type="next" />
+              <PlayerIcon type="prev" />
+              <PlayerIcon type="pause" primary />
+              <PlayerIcon type="next" />
             </div>
+            <p className="font-label mt-4 text-center text-[0.62rem] uppercase tracking-[0.14em] text-[var(--outline)]">{t("playerDemoLabel")}</p>
 
             <div className="absolute -bottom-7 -right-5 hidden h-24 w-24 border border-[var(--secondary-container)] bg-[var(--surface)] p-1 shadow-[0_0_14px_rgba(0,251,251,0.5)] sm:block">
               <Image alt={t("neonRatAlt")} className="object-cover object-[50%_58%] mix-blend-screen" fill sizes="96px" src={ratLogo} />
@@ -182,7 +195,7 @@ export default function Home() {
         <SectionTitle icon="memory" eyebrow={t("featuresEyebrow")} title={t("featuresTitle")} />
         <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
           {features.map((feature) => (
-            <article className="crt-panel corner-brackets group p-5 transition-transform duration-200 hover:-translate-y-1 hover:border-[var(--primary-container)] hover:shadow-[0_0_18px_rgba(188,19,254,0.3)]" key={feature.title}>
+              <article className="crt-panel corner-brackets group p-5 transition-colors duration-200 hover:border-[var(--primary-container)] hover:bg-[rgba(188,19,254,0.06)]" key={feature.title}>
               <div className={`mb-5 flex h-12 w-12 items-center justify-center border ${feature.tone === "cyan" ? "border-[var(--secondary-container)] bg-[var(--secondary-soft)] text-[var(--secondary-container)]" : "border-[var(--primary-container)] bg-[var(--primary-soft)] text-[var(--primary)]"}`}>
                 <SystemIcon name={feature.icon} />
               </div>
@@ -258,8 +271,8 @@ export default function Home() {
         <div className="mx-auto flex max-w-[1280px] flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <p className="font-label text-xs uppercase tracking-[0.18em] text-[var(--secondary)]">{t("footerStatus")}</p>
           <div className="font-label flex flex-wrap gap-5 text-xs uppercase tracking-[0.14em]">
-            {["GitHub", "Discord", "Docs", "Privacy"].map((link) => (
-              <a className="text-[var(--on-surface-muted)] transition-colors hover:text-[var(--secondary-container)]" href="#top" key={link}>{link}</a>
+            {footerLinks.map((link) => (
+              <a className="text-[var(--on-surface-muted)] transition-colors hover:text-[var(--secondary-container)]" href={link.href} key={link.label} rel={link.target ? "noopener noreferrer" : undefined} target={link.target}>{link.label}</a>
             ))}
           </div>
         </div>
@@ -301,15 +314,15 @@ function EqualizerMini() {
   );
 }
 
-function PlayerIcon({ label, primary, type }: { label: string; primary?: boolean; type: "next" | "pause" | "prev" }) {
+function PlayerIcon({ primary, type }: { primary?: boolean; type: "next" | "pause" | "prev" }) {
   return (
-    <button aria-label={label} className={`border border-[var(--outline-variant)] p-3 transition-colors hover:border-[var(--secondary-container)] hover:text-[var(--secondary-container)] ${primary ? "text-[var(--secondary-container)] shadow-[0_0_12px_rgba(0,251,251,0.35)]" : ""}`} type="button">
+    <span aria-hidden="true" className={`border border-[var(--outline-variant)] p-3 ${primary ? "text-[var(--secondary-container)] shadow-[0_0_12px_rgba(0,251,251,0.35)]" : ""}`}>
       <svg aria-hidden="true" className={primary ? "h-7 w-7" : "h-5 w-5"} fill="none" viewBox="0 0 24 24">
         {type === "prev" ? <path d="M18 6l-8 6 8 6V6zM7 6v12" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" /> : null}
         {type === "pause" ? <path d="M9 5v14M15 5v14" stroke="currentColor" strokeLinecap="round" strokeWidth="2.4" /> : null}
         {type === "next" ? <path d="M6 6l8 6-8 6V6zM17 6v12" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" /> : null}
       </svg>
-    </button>
+    </span>
   );
 }
 

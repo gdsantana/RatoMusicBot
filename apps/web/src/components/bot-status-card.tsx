@@ -10,7 +10,7 @@ type StatusState =
   | { status: "error"; message: string };
 
 type BotStatusCardProps = {
-  variant?: "card" | "inline";
+  variant?: "card" | "compact" | "inline";
 };
 
 export function BotStatusCard({ variant = "card" }: BotStatusCardProps) {
@@ -72,7 +72,7 @@ function StatusShell({
   label: string;
   tone: "danger" | "neutral" | "success" | "warning";
   value: string;
-  variant: "card" | "inline";
+  variant: "card" | "compact" | "inline";
 }) {
   const toneClass = {
     danger: "border-[rgba(255,180,171,0.55)] bg-[var(--danger-soft)] text-[var(--danger)] shadow-[0_0_14px_rgba(255,180,171,0.16)]",
@@ -80,6 +80,26 @@ function StatusShell({
     success: "border-[rgba(52,211,153,0.55)] bg-[var(--success-soft)] text-emerald-100 shadow-[0_0_16px_rgba(52,211,153,0.16)]",
     warning: "border-[rgba(245,158,11,0.55)] bg-[var(--warning-soft)] text-amber-100 shadow-[0_0_14px_rgba(245,158,11,0.14)]",
   }[tone];
+
+  const compactToneClass = {
+    danger: "text-[var(--danger)]",
+    neutral: "text-[var(--secondary-container)]",
+    success: "text-[var(--success)]",
+    warning: "text-[var(--warning)]",
+  }[tone];
+
+  if (variant === "compact") {
+    const compactLabel = label.replaceAll("[", "").replaceAll("]", "").trim();
+
+    return (
+      <aside aria-label={`${compactLabel} ${value}`} aria-live="polite" className="flex min-h-8 items-center gap-2" role="status">
+        <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full bg-current shadow-[0_0_12px_currentColor] ${compactToneClass}`} />
+        <span className="font-label min-w-0 truncate text-[0.64rem] font-bold uppercase leading-none tracking-[0.13em] text-[var(--on-surface)] tabular-nums">
+          <span className="opacity-70">{compactLabel}</span> <span className={compactToneClass}>{value}</span>
+        </span>
+      </aside>
+    );
+  }
 
   if (variant === "inline") {
     return (
