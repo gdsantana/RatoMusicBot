@@ -74,6 +74,7 @@ select,
 summary,
 [role="button"] {
   cursor: var(--cursor-pointer);
+  touch-action: manipulation;
 }
 
 input,
@@ -225,6 +226,14 @@ h3,
   }
 }
 
+.dashboard-crt .crt-noise {
+  opacity: 0.018;
+}
+
+.dashboard-crt .crt-scanlines {
+  opacity: 0.72;
+}
+
 .corner-brackets {
   position: relative;
 }
@@ -256,6 +265,15 @@ h3,
   animation: cursor-blink 1s step-end infinite;
 }
 
+.equalizer-bar {
+  transform-origin: bottom;
+}
+
+.equalizer-bar-active {
+  animation: equalizer-wave 820ms ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,
@@ -281,6 +299,24 @@ h3,
 @keyframes cursor-blink {
   50% {
     opacity: 0;
+  }
+}
+
+@keyframes equalizer-wave {
+  0%,
+  100% {
+    opacity: 0.68;
+    transform: scaleY(0.42);
+  }
+
+  45% {
+    opacity: 1;
+    transform: scaleY(1.08);
+  }
+
+  72% {
+    opacity: 0.82;
+    transform: scaleY(0.7);
   }
 }
 

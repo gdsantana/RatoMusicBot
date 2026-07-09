@@ -65,6 +65,18 @@ Examples:
 - `GET /api/bot/guilds/[guildId]/queue`
 - `POST /api/bot/guilds/[guildId]/channels/[channelId]/join`
 - `POST /api/bot/commands/[command]`
+- `GET /api/playlists`
+- `POST /api/playlists`
+- `GET /api/playlists/[playlistId]`
+- `PATCH /api/playlists/[playlistId]`
+- `DELETE /api/playlists/[playlistId]`
+- `GET /api/playlists/[playlistId]/items`
+- `POST /api/playlists/[playlistId]/items`
+- `DELETE /api/playlists/[playlistId]/items/[itemId]`
+
+Playlist deletes are owner-only. Deleting a playlist removes its items and collaborators through database cascade, so the UI must confirm the item count before calling `DELETE /api/playlists/[playlistId]`.
+
+Playlist item deletes require owner or editor access and update the playlist `items_count` after removal.
 
 ## Auth Model
 
