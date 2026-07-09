@@ -46,15 +46,20 @@ export function PlaylistCreateForm({ error, isSubmitting, onCancel, onSubmit, t 
 
         <label className="block min-w-0">
           <span className="font-label text-[0.62rem] uppercase tracking-[0.14em] text-[var(--primary)]">{t("playlistCreateVisibilityLabel")}</span>
-          <select
-            className="mt-2 h-12 w-full border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] px-3 text-sm text-[var(--on-surface)] outline-none transition focus:border-[var(--secondary-container)] focus:ring-2 focus:ring-[rgba(0,251,251,0.22)]"
-            disabled={isSubmitting}
-            onChange={(event) => setVisibility(event.target.value as PlaylistVisibility)}
-            value={visibility}
-          >
-            <option value="private">{t("playlistCreateVisibilityPrivate")}</option>
-            <option value="shared">{t("playlistCreateVisibilityShared")}</option>
-          </select>
+          <span className="relative mt-2 block">
+            <select
+              className="h-12 w-full appearance-none border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] py-0 pl-3 pr-10 text-sm text-[var(--on-surface)] outline-none transition focus:border-[var(--secondary-container)] focus:ring-2 focus:ring-[rgba(0,251,251,0.22)]"
+              disabled={isSubmitting}
+              onChange={(event) => setVisibility(event.target.value as PlaylistVisibility)}
+              value={visibility}
+            >
+              <option value="private">{t("playlistCreateVisibilityPrivate")}</option>
+              <option value="shared">{t("playlistCreateVisibilityShared")}</option>
+            </select>
+            <svg aria-hidden="true" className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--on-surface)]" fill="none" viewBox="0 0 24 24">
+              <path d="m7 10 5 5 5-5" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" />
+            </svg>
+          </span>
         </label>
       </div>
 

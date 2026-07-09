@@ -3,7 +3,6 @@ import type { PlaylistItem, PlaylistPagination, PlaylistSummary } from "@/types/
 import { PlaylistBreadcrumb } from "./playlist-breadcrumb";
 import { PlaylistEmptyState } from "./playlist-empty-state";
 import { PlaylistErrorState } from "./playlist-error-state";
-import { PlaylistItemForm, type CreatePlaylistItemValues } from "./playlist-item-form";
 import { PlaylistItemRow } from "./playlist-item-row";
 import { PlaylistSkeleton } from "./playlist-skeleton";
 import { PlaylistToolbar } from "./playlist-toolbar";
@@ -21,9 +20,8 @@ type PlaylistDetailProps = {
   items: PlaylistItem[];
   onAddToQueue: (item: PlaylistItem) => void;
   onBack: () => void;
-  onCancelCreateItem: () => void;
   onCancelDeletePlaylist: () => void;
-  onCreateItem: (values: CreatePlaylistItemValues) => Promise<void>;
+  onCreateItem: () => void;
   onConfirmDeletePlaylist: () => void;
   onDeleteItem: (item: PlaylistItem) => void;
   onLoadMore: () => void;
@@ -31,16 +29,14 @@ type PlaylistDetailProps = {
   onRetry: () => void;
   onSearchChange: (value: string) => void;
   onShowDeletePlaylist: () => void;
-  onShowCreateItem: () => void;
   pagination: PlaylistPagination | null;
   playlist: PlaylistSummary;
   search: string;
   showDeletePlaylist: boolean;
-  showCreateItem: boolean;
   t: DashboardTranslations;
 };
 
-export function PlaylistDetail({ canControl, createItemError, deleteItemId, error, isCreatingItem, isDeletingPlaylist, isLoading, items, onAddToQueue, onBack, onCancelCreateItem, onCancelDeletePlaylist, onConfirmDeletePlaylist, onCreateItem, onDeleteItem, onLoadMore, onPlay, onRetry, onSearchChange, onShowCreateItem, onShowDeletePlaylist, pagination, playlist, search, showCreateItem, showDeletePlaylist, t }: PlaylistDetailProps) {
+export function PlaylistDetail({ canControl, createItemError, deleteItemId, error, isCreatingItem, isDeletingPlaylist, isLoading, items, onAddToQueue, onBack, onCancelDeletePlaylist, onConfirmDeletePlaylist, onCreateItem, onDeleteItem, onLoadMore, onPlay, onRetry, onSearchChange, onShowDeletePlaylist, pagination, playlist, search, showDeletePlaylist, t }: PlaylistDetailProps) {
   const hasSearch = search.trim().length > 0;
   const canEditPlaylist = playlist.access === "owner" || playlist.access === "editor";
   const canDeletePlaylist = playlist.access === "owner";
@@ -69,7 +65,7 @@ export function PlaylistDetail({ canControl, createItemError, deleteItemId, erro
         <PlaylistToolbar label={t("playlistItemsSearchLabel")} onSearchChange={onSearchChange} placeholder={t("playlistItemsSearchPlaceholder")} search={search} />
         <div className="flex flex-nowrap gap-2 overflow-x-auto">
           {canEditPlaylist ? (
-            <button className="arcade-button inline-flex h-11 w-11 shrink-0 items-center justify-center px-2 text-lg" onClick={onShowCreateItem} type="button" aria-label={t("playlistAddItemButtonAria")} title={t("playlistAddItemButtonAria")}>
+            <button className="arcade-button inline-flex h-11 w-11 shrink-0 items-center justify-center px-2 text-lg disabled:opacity-45" disabled={isCreatingItem || !search.trim()} onClick={onCreateItem} type="button" aria-label={t("playlistAddItemButtonAria")} title={t("playlistAddItemButtonAria")}>
               <PlusIcon />
             </button>
           ) : null}
@@ -82,11 +78,8 @@ export function PlaylistDetail({ canControl, createItemError, deleteItemId, erro
             <BackIcon />
           </button>
         </div>
+        {createItemError ? <p className="lg:col-span-2 text-xs text-[var(--danger)]" aria-live="polite">{createItemError}</p> : null}
       </div>
-
-      {showCreateItem && canEditPlaylist ? (
-        <PlaylistItemForm error={createItemError} isSubmitting={isCreatingItem} onCancel={onCancelCreateItem} onSubmit={onCreateItem} t={t} />
-      ) : null}
 
       <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
         {error ? <PlaylistErrorState message={error} onRetry={onRetry} retryLabel={t("playlistsRetry")} title={t("playlistsErrorTitle")} /> : null}

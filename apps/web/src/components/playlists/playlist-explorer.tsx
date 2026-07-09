@@ -1,13 +1,12 @@
 "use client";
 
-import { useDeferredValue, useEffect, useState } from "react";
+import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { usePathname, useRouter } from "@/i18n/navigation";
 import type { PlaylistApiErrorResponse, PlaylistItem, PlaylistPagination, PlaylistSummary } from "@/types/playlists";
 import { PlaylistCreateForm, type CreatePlaylistValues } from "./playlist-create-form";
 import { PlaylistDetail } from "./playlist-detail";
-import type { CreatePlaylistItemValues } from "./playlist-item-form";
 import { PlaylistEmptyState } from "./playlist-empty-state";
 import { PlaylistErrorState } from "./playlist-error-state";
 import { PlaylistFolderCard } from "./playlist-folder-card";
@@ -75,6 +74,7 @@ export function PlaylistExplorer({ canControl, onAddToQueue, onPlay }: PlaylistE
   const router = useRouter();
   const searchParams = useSearchParams();
   const requestedPlaylistId = searchParams.get("playlist");
+  const ignoredRequestedPlaylistIdRef = useRef<string | null>(null);
   const [playlistSearch, setPlaylistSearch] = useState(() => searchParams.get("q") ?? "");
   const [playlistFilter, setPlaylistFilter] = useState<PlaylistFilter>(() => getPlaylistFilter(searchParams.get("filter")));
   const [itemSearch, setItemSearch] = useState(() => searchParams.get("itemQ") ?? "");
@@ -91,7 +91,6 @@ export function PlaylistExplorer({ canControl, onAddToQueue, onPlay }: PlaylistE
   const [createItemError, setCreateItemError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [showCreatePlaylist, setShowCreatePlaylist] = useState(false);
-  const [showCreateItem, setShowCreateItem] = useState(false);
   const [isCreatingPlaylist, setIsCreatingPlaylist] = useState(false);
   const [isCreatingItem, setIsCreatingItem] = useState(false);
   const [deleteItemId, setDeleteItemId] = useState<string | null>(null);
@@ -154,7 +153,12 @@ export function PlaylistExplorer({ canControl, onAddToQueue, onPlay }: PlaylistE
   }, [itemSearch, pathname, playlistFilter, playlistSearch, router, searchParams, selectedPlaylist?.id]);
 
   useEffect(() => {
-    if (!requestedPlaylistId || selectedPlaylist?.id === requestedPlaylistId) {
+    if (!requestedPlaylistId) {
+      ignoredRequestedPlaylistIdRef.current = null;
+      return;
+    }
+
+    if (ignoredRequestedPlaylistIdRef.current === requestedPlaylistId || selectedPlaylist?.id === requestedPlaylistId) {
       return;
     }
 
@@ -241,6 +245,7 @@ export function PlaylistExplorer({ canControl, onAddToQueue, onPlay }: PlaylistE
   }
 
   function handleOpenPlaylist(playlist: PlaylistSummary) {
+    ignoredRequestedPlaylistIdRef.current = null;
     setSelectedPlaylist(playlist);
     setItemSearch("");
     setItems([]);
@@ -248,11 +253,11 @@ export function PlaylistExplorer({ canControl, onAddToQueue, onPlay }: PlaylistE
   }
 
   function handleBackToPlaylists() {
+    ignoredRequestedPlaylistIdRef.current = requestedPlaylistId;
     setSelectedPlaylist(null);
     setItemSearch("");
     setItemError(null);
     setCreateItemError(null);
-    setShowCreateItem(false);
     setShowDeletePlaylist(false);
   }
 
@@ -282,8 +287,14 @@ export function PlaylistExplorer({ canControl, onAddToQueue, onPlay }: PlaylistE
     }
   }
 
-  async function handleCreateItem(values: CreatePlaylistItemValues) {
+  async function handleCreateItem() {
     if (!selectedPlaylist) {
+      return;
+    }
+
+    const youtubeUrl = itemSearch.trim();
+
+    if (!youtubeUrl) {
       return;
     }
 
@@ -293,7 +304,7 @@ export function PlaylistExplorer({ canControl, onAddToQueue, onPlay }: PlaylistE
     try {
       const data = await fetchPlaylistJson<CreatePlaylistItemResponse>(`/api/playlists/${selectedPlaylist.id}/items`, {
         body: JSON.stringify({
-          youtubeUrl: values.youtubeUrl,
+          youtubeUrl,
         }),
         method: "POST",
       });
@@ -301,7 +312,7 @@ export function PlaylistExplorer({ canControl, onAddToQueue, onPlay }: PlaylistE
       setItems((current) => [...current, data.data.item]);
       setSelectedPlaylist((current) => (current ? { ...current, itemsCount: current.itemsCount + 1, updatedAt: new Date().toISOString() } : current));
       setPlaylists((current) => current.map((playlist) => (playlist.id === selectedPlaylist.id ? { ...playlist, itemsCount: playlist.itemsCount + 1, updatedAt: new Date().toISOString() } : playlist)));
-      setShowCreateItem(false);
+      setItemSearch("");
       setNotice(t("playlistItemCreateSuccess", { title: data.data.item.name }));
     } catch (error) {
       setCreateItemError(getErrorMessage(error));
@@ -389,10 +400,6 @@ export function PlaylistExplorer({ canControl, onAddToQueue, onPlay }: PlaylistE
               isDeletingPlaylist={isDeletingPlaylist}
               onAddToQueue={onAddToQueue}
               onBack={handleBackToPlaylists}
-              onCancelCreateItem={() => {
-                setShowCreateItem(false);
-                setCreateItemError(null);
-              }}
               onCancelDeletePlaylist={() => setShowDeletePlaylist(false)}
               onConfirmDeletePlaylist={handleDeletePlaylist}
               onCreateItem={handleCreateItem}
@@ -400,14 +407,15 @@ export function PlaylistExplorer({ canControl, onAddToQueue, onPlay }: PlaylistE
               onLoadMore={loadMoreItems}
               onPlay={onPlay}
               onRetry={() => setItemRefreshKey((current) => current + 1)}
-              onSearchChange={setItemSearch}
+              onSearchChange={(value) => {
+                setItemSearch(value);
+                setCreateItemError(null);
+              }}
               onShowDeletePlaylist={() => setShowDeletePlaylist(true)}
-              onShowCreateItem={() => setShowCreateItem(true)}
               pagination={itemPagination}
               playlist={selectedPlaylist}
               search={itemSearch}
               showDeletePlaylist={showDeletePlaylist}
-              showCreateItem={showCreateItem}
               t={t}
             />
         ) : (

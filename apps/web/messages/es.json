@@ -159,7 +159,7 @@
       "playlistAccessLabel": "access",
       "playlistVisibilityLabel": "visibility",
       "playlistItemsSearchLabel": "Buscar ítems de la playlist",
-      "playlistItemsSearchPlaceholder": "buscar dentro de la playlist...",
+      "playlistItemsSearchPlaceholder": "buscar o pegar enlace de YouTube...",
       "playlistAddItemButton": "[ + ITEM ]",
       "playlistAddItemButtonAria": "Agregar ítem a la playlist",
       "playlistItemNameLabel": "Nombre del ítem",
