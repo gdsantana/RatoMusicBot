@@ -1,0 +1,43 @@
+name: Deploy Homelab
+
+on:
+  push:
+    branches:
+      - main
+
+concurrency:
+  group: homelab-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, linux, homelab, rato-music]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          clean: false
+
+      - name: Enable pnpm
+        run: |
+          corepack enable
+          corepack prepare pnpm@11.2.2 --activate
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Type check bot
+        run: pnpm check
+
+      - name: Type check web
+        run: pnpm check:web
+
+      - name: Ensure Docker network exists
+        run: docker network create rato-network || true
+
+      - name: Deploy with Docker Compose
+        run: docker compose --env-file deploy/compose.env up -d --build
+
+      - name: Cleanup unused Docker images
+        run: docker image prune -f
