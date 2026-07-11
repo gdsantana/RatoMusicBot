@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireGuildPermission } from "@/lib/auth/permissions";
+import { requirePlatformAccess } from "@/lib/auth/permissions";
 import { fetchBotApi } from "@/lib/bot-api";
 
 export const runtime = "nodejs";
@@ -43,23 +43,7 @@ export async function GET(request: Request, context: RouteContext) {
     );
   }
 
-  const { searchParams } = new URL(request.url);
-  const guildId = searchParams.get("guildId");
-
-  if (!guildId || !/^[0-9]+$/.test(guildId)) {
-    return NextResponse.json(
-      {
-        ok: false,
-        error: {
-          code: "INVALID_GUILD_ID",
-          message: "A valid guildId is required.",
-        },
-      },
-      { status: 400 },
-    );
-  }
-
-  const permission = await requireGuildPermission(guildId, "read_queue");
+  const permission = await requirePlatformAccess();
 
   if (!permission.ok) {
     return permission.response;
@@ -69,7 +53,7 @@ export async function GET(request: Request, context: RouteContext) {
   const range = request.headers.get("range");
   if (range) headers.set("range", range);
 
-  const response = await fetchBotApi(`/browser/${sessionId}/stream/${videoId}?guildId=${encodeURIComponent(guildId)}`, {
+  const response = await fetchBotApi(`/browser/${sessionId}/stream/${videoId}`, {
     headers,
     method: "GET",
   });

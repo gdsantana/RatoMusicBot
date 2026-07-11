@@ -82,7 +82,6 @@ export type BotCommandResponse<TData = unknown> = {
 export type BotBrowserQueue = {
   currentSong: Song | null;
   currentStreamUrl: string | null;
-  guildId: string;
   loop: LoopMode;
   sessionId: string;
   songs: Song[];

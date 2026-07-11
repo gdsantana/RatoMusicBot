@@ -1,7 +1,6 @@
 import type { LoopMode, Song } from './queue-manager';
 
 export type BrowserQueueState = {
-  guildId: string;
   sessionId: string;
   currentSong: Song | null;
   songs: Song[];
@@ -9,14 +8,12 @@ export type BrowserQueueState = {
 };
 
 export class BrowserQueue {
-  guildId: string;
   sessionId: string;
   currentSong: Song | null;
   songs: Song[];
   loop: LoopMode;
 
-  constructor(guildId: string, sessionId: string) {
-    this.guildId = guildId;
+  constructor(sessionId: string) {
     this.sessionId = sessionId;
     this.currentSong = null;
     this.songs = [];
@@ -54,7 +51,6 @@ export class BrowserQueue {
 
   getState(): BrowserQueueState {
     return {
-      guildId: this.guildId,
       sessionId: this.sessionId,
       currentSong: this.currentSong,
       songs: [...this.songs],
@@ -65,26 +61,21 @@ export class BrowserQueue {
 
 const browserQueues = new Map<string, BrowserQueue>();
 
-function getBrowserQueueKey(guildId: string, sessionId: string): string {
-  return `${guildId}:${sessionId}`;
+export function getBrowserQueue(sessionId: string): BrowserQueue | undefined {
+  return browserQueues.get(sessionId);
 }
 
-export function getBrowserQueue(guildId: string, sessionId: string): BrowserQueue | undefined {
-  return browserQueues.get(getBrowserQueueKey(guildId, sessionId));
-}
-
-export function getOrCreateBrowserQueue(guildId: string, sessionId: string): BrowserQueue {
-  const key = getBrowserQueueKey(guildId, sessionId);
-  let queue = browserQueues.get(key);
+export function getOrCreateBrowserQueue(sessionId: string): BrowserQueue {
+  let queue = browserQueues.get(sessionId);
 
   if (!queue) {
-    queue = new BrowserQueue(guildId, sessionId);
-    browserQueues.set(key, queue);
+    queue = new BrowserQueue(sessionId);
+    browserQueues.set(sessionId, queue);
   }
 
   return queue;
 }
 
-export function deleteBrowserQueue(guildId: string, sessionId: string): void {
-  browserQueues.delete(getBrowserQueueKey(guildId, sessionId));
+export function deleteBrowserQueue(sessionId: string): void {
+  browserQueues.delete(sessionId);
 }

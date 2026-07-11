@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { getGuildIdFromBody, getJsonBody, toJsonResponse } from "@/lib/api/bot-route";
-import { logCommandAudit, requireGuildPermission } from "@/lib/auth/permissions";
+import { getJsonBody, toJsonResponse } from "@/lib/api/bot-route";
+import { requirePlatformAccess } from "@/lib/auth/permissions";
 import { fetchBotApi } from "@/lib/bot-api";
 
 const ALLOWED_POST_COMMANDS = new Set(["loop", "play", "skip", "stop"]);
@@ -49,29 +49,13 @@ export async function GET(request: Request, context: RouteContext) {
     return getInvalidSessionResponse();
   }
 
-  const { searchParams } = new URL(request.url);
-  const guildId = searchParams.get("guildId");
-
-  if (!guildId || !/^[0-9]+$/.test(guildId)) {
-    return NextResponse.json(
-      {
-        ok: false,
-        error: {
-          code: "INVALID_GUILD_ID",
-          message: "A valid guildId is required.",
-        },
-      },
-      { status: 400 },
-    );
-  }
-
-  const permission = await requireGuildPermission(guildId, "read_queue");
+  const permission = await requirePlatformAccess();
 
   if (!permission.ok) {
     return permission.response;
   }
 
-  return toJsonResponse(await fetchBotApi(`/browser/${sessionId}/queue?guildId=${encodeURIComponent(guildId)}`));
+  return toJsonResponse(await fetchBotApi(`/browser/${sessionId}/queue`));
 }
 
 export async function POST(request: Request, context: RouteContext) {
@@ -95,22 +79,7 @@ export async function POST(request: Request, context: RouteContext) {
   }
 
   const body = await getJsonBody(request);
-  const guildId = getGuildIdFromBody(body);
-
-  if (!guildId) {
-    return NextResponse.json(
-      {
-        ok: false,
-        error: {
-          code: "INVALID_GUILD_ID",
-          message: "A valid guildId is required.",
-        },
-      },
-      { status: 400 },
-    );
-  }
-
-  const permission = await requireGuildPermission(guildId, "control_player");
+  const permission = await requirePlatformAccess();
 
   if (!permission.ok) {
     return permission.response;
@@ -119,13 +88,6 @@ export async function POST(request: Request, context: RouteContext) {
   const response = await fetchBotApi(`/browser/${sessionId}/${command}`, {
     body: JSON.stringify(body),
     method: "POST",
-  });
-
-  await logCommandAudit(permission.context.supabase, {
-    command: `browser.${command}`,
-    guildId,
-    status: response.ok ? "success" : "failed",
-    userId: permission.context.user.id,
   });
 
   return toJsonResponse(response);

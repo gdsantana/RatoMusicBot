@@ -22,22 +22,12 @@ type BrowserStreamParams = BrowserParams & {
   videoId: string;
 };
 
-type BrowserGuildQuery = {
-  guildId: string;
-};
-
 type BrowserPlayBody = {
-  guildId: string;
   link: string;
 };
 
 type BrowserLoopBody = {
-  guildId: string;
   mode: LoopMode;
-};
-
-type BrowserCommandBody = {
-  guildId: string;
 };
 
 type BrowserQueueResponseData = BrowserQueueState & {
@@ -86,14 +76,6 @@ const streamParamsSchema = {
   required: ['sessionId', 'videoId']
 } as const;
 
-const guildQuerySchema = {
-  type: 'object',
-  properties: {
-    guildId: { type: 'string', minLength: 1, pattern: '^[0-9]+$' }
-  },
-  required: ['guildId']
-} as const;
-
 const browserPlayRouteSchema = {
   tags: ['Commands'],
   summary: 'Resolve and queue a song for browser playback',
@@ -102,10 +84,9 @@ const browserPlayRouteSchema = {
   body: {
     type: 'object',
     properties: {
-      guildId: { type: 'string', minLength: 1, pattern: '^[0-9]+$' },
       link: { type: 'string' }
     },
-    required: ['guildId', 'link'],
+    required: ['link'],
     additionalProperties: false
   }
 } as const;
@@ -114,8 +95,7 @@ const browserQueueRouteSchema = {
   tags: ['Commands'],
   summary: 'Get browser playback queue',
   security: [{ botApiToken: [] }],
-  params: sessionParamsSchema,
-  querystring: guildQuerySchema
+  params: sessionParamsSchema
 } as const;
 
 const browserCommandRouteSchema = {
@@ -125,10 +105,7 @@ const browserCommandRouteSchema = {
   params: sessionParamsSchema,
   body: {
     type: 'object',
-    properties: {
-      guildId: { type: 'string', minLength: 1, pattern: '^[0-9]+$' }
-    },
-    required: ['guildId'],
+    properties: {},
     additionalProperties: false
   }
 } as const;
@@ -141,10 +118,9 @@ const browserLoopRouteSchema = {
   body: {
     type: 'object',
     properties: {
-      guildId: { type: 'string', minLength: 1, pattern: '^[0-9]+$' },
       mode: { type: 'string', enum: LOOP_MODES }
     },
-    required: ['guildId', 'mode'],
+    required: ['mode'],
     additionalProperties: false
   }
 } as const;
@@ -153,14 +129,12 @@ const browserStreamRouteSchema = {
   tags: ['Commands'],
   summary: 'Proxy a YouTube audio stream for browser playback',
   security: [{ botApiToken: [] }],
-  params: streamParamsSchema,
-  querystring: guildQuerySchema
+  params: streamParamsSchema
 } as const;
 
 function getBrowserErrorStatusCode(code: ErrorResponse['error']['code']): number {
   switch (code) {
     case 'EMPTY_QUERY':
-    case 'INVALID_GUILD_ID':
     case 'INVALID_SESSION_ID':
     case 'INVALID_LOOP_MODE':
     case 'INVALID_VIDEO_ID':
@@ -214,7 +188,6 @@ export async function registerBrowserPlaybackRoutes(app: FastifyInstance): Promi
     { schema: browserPlayRouteSchema },
     async (request, reply) => {
       const result = await executeBrowserPlay({
-        guildId: request.body.guildId,
         sessionId: request.params.sessionId,
         query: request.body.link,
         requester: 'Browser'
@@ -239,11 +212,11 @@ export async function registerBrowserPlaybackRoutes(app: FastifyInstance): Promi
     }
   );
 
-  app.get<{ Params: BrowserParams; Querystring: BrowserGuildQuery }>(
+  app.get<{ Params: BrowserParams }>(
     '/browser/:sessionId/queue',
     { schema: browserQueueRouteSchema },
     async (request, reply) => {
-      const result = executeBrowserQueue({ guildId: request.query.guildId, sessionId: request.params.sessionId });
+      const result = executeBrowserQueue({ sessionId: request.params.sessionId });
 
       if (!result.ok) {
         return sendBrowserError(reply, result.code, result.message);
@@ -259,11 +232,11 @@ export async function registerBrowserPlaybackRoutes(app: FastifyInstance): Promi
     }
   );
 
-  app.post<{ Params: BrowserParams; Body: BrowserCommandBody }>(
+  app.post<{ Params: BrowserParams; Body: Record<string, never> }>(
     '/browser/:sessionId/skip',
     { schema: browserCommandRouteSchema },
     async (request, reply) => {
-      const result = executeBrowserSkip({ guildId: request.body.guildId, sessionId: request.params.sessionId });
+      const result = executeBrowserSkip({ sessionId: request.params.sessionId });
 
       if (!result.ok) {
         return sendBrowserError(reply, result.code, result.message);
@@ -279,11 +252,11 @@ export async function registerBrowserPlaybackRoutes(app: FastifyInstance): Promi
     }
   );
 
-  app.post<{ Params: BrowserParams; Body: BrowserCommandBody }>(
+  app.post<{ Params: BrowserParams; Body: Record<string, never> }>(
     '/browser/:sessionId/stop',
     { schema: browserCommandRouteSchema },
     async (request, reply) => {
-      const result = executeBrowserStop({ guildId: request.body.guildId, sessionId: request.params.sessionId });
+      const result = executeBrowserStop({ sessionId: request.params.sessionId });
 
       if (!result.ok) {
         return sendBrowserError(reply, result.code, result.message);
@@ -303,7 +276,7 @@ export async function registerBrowserPlaybackRoutes(app: FastifyInstance): Promi
     '/browser/:sessionId/loop',
     { schema: browserLoopRouteSchema },
     async (request, reply) => {
-      const result = executeBrowserLoop({ guildId: request.body.guildId, sessionId: request.params.sessionId, mode: request.body.mode });
+      const result = executeBrowserLoop({ sessionId: request.params.sessionId, mode: request.body.mode });
 
       if (!result.ok) {
         return sendBrowserError(reply, result.code, result.message);
@@ -319,7 +292,7 @@ export async function registerBrowserPlaybackRoutes(app: FastifyInstance): Promi
     }
   );
 
-  app.get<{ Params: BrowserStreamParams; Querystring: BrowserGuildQuery }>(
+  app.get<{ Params: BrowserStreamParams }>(
     '/browser/:sessionId/stream/:videoId',
     { schema: browserStreamRouteSchema },
     async (request, reply) => {
