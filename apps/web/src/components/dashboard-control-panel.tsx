@@ -1,10 +1,13 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { PlaylistExplorer } from "@/components/playlists/playlist-explorer";
 import type {
   BotApiErrorResponse,
+  BotBrowserPlayResponse,
+  BotBrowserQueue,
+  BotBrowserQueueResponse,
   BotCommandResponse,
   BotGuild,
   BotGuildsResponse,
@@ -12,6 +15,7 @@ import type {
   BotVoiceChannel,
   BotVoiceChannelsResponse,
   LoopMode,
+  PlaybackTarget,
   Song,
 } from "@/types/bot-api";
 import type { PlaylistItem } from "@/types/playlists";
@@ -23,6 +27,7 @@ type DashboardControlPanelProps = {
 type PlaybackState = "idle" | "loading" | "playing" | "paused" | "stopped" | "error";
 
 const loopModes: LoopMode[] = ["off", "song", "queue"];
+const playbackTargets: PlaybackTarget[] = ["discord", "browser"];
 
 export function DashboardControlPanel({ displayName }: DashboardControlPanelProps) {
   const t = useTranslations("dashboard.control");
@@ -34,16 +39,42 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
   const [currentSong, setCurrentSong] = useState<Song | null>(null);
   const [queuedSongs, setQueuedSongs] = useState<Song[]>([]);
   const [loop, setLoop] = useState<LoopMode>("off");
+  const [playbackTarget, setPlaybackTarget] = useState<PlaybackTarget>("discord");
+  const [browserSessionId] = useState(() => crypto.randomUUID());
+  const [browserAudioUrl, setBrowserAudioUrl] = useState<string | null>(null);
   const [playbackState, setPlaybackState] = useState<PlaybackState>("idle");
   const [statusMessage, setStatusMessage] = useState(t("status.idle"));
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const selectedGuild = guilds.find((guild) => guild.id === selectedGuildId) ?? null;
   const selectedChannel = channels.find((channel) => channel.id === selectedChannelId) ?? null;
+  const isBrowserPlayback = playbackTarget === "browser";
   const commandBusy = isPending || playbackState === "loading";
-  const canControl = Boolean(selectedGuildId && selectedChannelId) && !commandBusy;
+  const canControl = Boolean(selectedGuildId && (isBrowserPlayback || selectedChannelId)) && !commandBusy;
   const canUseQueueCommands = Boolean(selectedGuildId) && !commandBusy;
+
+  useEffect(() => {
+    if (!browserAudioUrl || !isBrowserPlayback) {
+      return;
+    }
+
+    const audio = audioRef.current;
+
+    if (!audio) {
+      return;
+    }
+
+    audio.play().then(() => {
+      setPlaybackState("playing");
+      setStatusMessage(t("status.browserPlaying"));
+    }).catch((error) => {
+      setPlaybackState("paused");
+      setErrorMessage(getErrorMessage(error));
+      setStatusMessage(t("status.browserAutoplayBlocked"));
+    });
+  }, [browserAudioUrl, isBrowserPlayback, t]);
 
   useEffect(() => {
     let ignore = false;
@@ -100,7 +131,9 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
 
         const [channelsData, queueData] = await Promise.all([
           fetchJson<BotVoiceChannelsResponse>(`/api/bot/guilds/${selectedGuildId}/channels`),
-          fetchJson<BotQueueResponse>(`/api/bot/guilds/${selectedGuildId}/queue`).catch(() => null),
+          isBrowserPlayback
+            ? fetchJson<BotBrowserQueueResponse>(`/api/bot/browser/${browserSessionId}/queue?guildId=${selectedGuildId}`).catch(() => null)
+            : fetchJson<BotQueueResponse>(`/api/bot/guilds/${selectedGuildId}/queue`).catch(() => null),
         ]);
 
         if (ignore) {
@@ -117,13 +150,20 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
         }
 
         if (queueData?.ok) {
-          syncQueue(queueData);
+          if (isBrowserPlayback) {
+            syncBrowserQueue((queueData as BotBrowserQueueResponse).data);
+          } else {
+            syncQueue(queueData as BotQueueResponse);
+          }
           setPlaybackState(queueData.data.currentSong ? "playing" : "idle");
           setStatusMessage(queueData.data.currentSong ? t("status.queueLoaded") : t("status.noTrack"));
         } else {
           setCurrentSong(null);
           setQueuedSongs([]);
           setLoop("off");
+          if (isBrowserPlayback) {
+            setBrowserAudioUrl(null);
+          }
           setPlaybackState("idle");
           setStatusMessage(t("status.noTrack"));
         }
@@ -141,7 +181,7 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
     return () => {
       ignore = true;
     };
-  }, [selectedGuildId, selectedChannelId, t]);
+  }, [browserSessionId, isBrowserPlayback, selectedGuildId, selectedChannelId, t]);
 
   function runCommand(action: () => Promise<void>) {
     setErrorMessage(null);
@@ -157,6 +197,22 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
 
   async function refreshQueue(nextState?: PlaybackState) {
     if (!selectedGuildId) {
+      return;
+    }
+
+    if (isBrowserPlayback) {
+      const queueData = await fetchJson<BotBrowserQueueResponse>(`/api/bot/browser/${browserSessionId}/queue?guildId=${selectedGuildId}`).catch(() => null);
+
+      if (queueData?.ok) {
+        syncBrowserQueue(queueData.data);
+        setPlaybackState(nextState ?? (queueData.data.currentSong ? "playing" : "idle"));
+      } else {
+        setCurrentSong(null);
+        setQueuedSongs([]);
+        setBrowserAudioUrl(null);
+        setPlaybackState(nextState ?? "idle");
+      }
+
       return;
     }
 
@@ -178,34 +234,61 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
     setLoop(queueData.data.loop);
   }
 
+  function syncBrowserQueue(queue: BotBrowserQueue) {
+    setCurrentSong(queue.currentSong);
+    setQueuedSongs(queue.songs);
+    setLoop(queue.loop);
+    setBrowserAudioUrl(getBrowserStreamUrl(queue));
+  }
+
   function handlePlay() {
     runCommand(async () => {
-      if (!selectedGuildId || !selectedChannelId || !youtubeLink.trim()) {
-        throw new Error(t("errors.missingPlayContext"));
+      if (!selectedGuildId || !youtubeLink.trim() || (!isBrowserPlayback && !selectedChannelId)) {
+        throw new Error(isBrowserPlayback ? t("errors.missingBrowserPlayContext") : t("errors.missingPlayContext"));
       }
 
       setStatusMessage(t("status.buffering"));
-      await fetchJson<BotCommandResponse>("/api/bot/commands/play", {
-        body: JSON.stringify({ guildId: selectedGuildId, link: youtubeLink.trim(), voiceChannelId: selectedChannelId }),
-        method: "POST",
-      });
+
+      if (isBrowserPlayback) {
+        const data = await fetchJson<BotBrowserPlayResponse>(`/api/bot/browser/${browserSessionId}/play`, {
+          body: JSON.stringify({ guildId: selectedGuildId, link: youtubeLink.trim() }),
+          method: "POST",
+        });
+        syncBrowserQueue(data.data.queue);
+      } else {
+        await fetchJson<BotCommandResponse>("/api/bot/commands/play", {
+          body: JSON.stringify({ guildId: selectedGuildId, link: youtubeLink.trim(), voiceChannelId: selectedChannelId }),
+          method: "POST",
+        });
+      }
+
       setYoutubeLink("");
-      setStatusMessage(t("status.playing"));
+      setStatusMessage(isBrowserPlayback ? t("status.browserPlaying") : t("status.playing"));
       await refreshQueue("playing");
     });
   }
 
   function handlePlaylistItemCommand(item: PlaylistItem, action: "play" | "queue") {
     runCommand(async () => {
-      if (!selectedGuildId || !selectedChannelId) {
-        throw new Error(t("errors.missingPlaylistTarget"));
+      if (!selectedGuildId || (!isBrowserPlayback && !selectedChannelId)) {
+        throw new Error(isBrowserPlayback ? t("errors.missingBrowserPlaylistTarget") : t("errors.missingPlaylistTarget"));
       }
 
       setStatusMessage(action === "play" ? t("status.playlistItemPlaying", { title: item.name }) : t("status.playlistItemQueued", { title: item.name }));
-      await fetchJson<BotCommandResponse>("/api/bot/commands/play", {
-        body: JSON.stringify({ guildId: selectedGuildId, link: item.youtubeUrl, voiceChannelId: selectedChannelId }),
-        method: "POST",
-      });
+
+      if (isBrowserPlayback) {
+        const data = await fetchJson<BotBrowserPlayResponse>(`/api/bot/browser/${browserSessionId}/play`, {
+          body: JSON.stringify({ guildId: selectedGuildId, link: item.youtubeUrl }),
+          method: "POST",
+        });
+        syncBrowserQueue(data.data.queue);
+      } else {
+        await fetchJson<BotCommandResponse>("/api/bot/commands/play", {
+          body: JSON.stringify({ guildId: selectedGuildId, link: item.youtubeUrl, voiceChannelId: selectedChannelId }),
+          method: "POST",
+        });
+      }
+
       await refreshQueue("playing");
     });
   }
@@ -217,6 +300,12 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
       }
 
       setStatusMessage(message);
+
+      if (isBrowserPlayback) {
+        await handleBrowserSimpleCommand(command, nextState);
+        return;
+      }
+
       await fetchJson<BotCommandResponse>(`/api/bot/commands/${command}`, {
         body: JSON.stringify({ guildId: selectedGuildId }),
         method: "POST",
@@ -233,6 +322,76 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
     });
   }
 
+  async function handleBrowserSimpleCommand(command: "pause" | "resume" | "skip" | "stop", nextState: PlaybackState) {
+    const audio = audioRef.current;
+
+    if (command === "pause") {
+      audio?.pause();
+      setPlaybackState("paused");
+      return;
+    }
+
+    if (command === "resume") {
+      await audio?.play();
+      setPlaybackState("playing");
+      return;
+    }
+
+    if (command === "stop") {
+      audio?.pause();
+      setBrowserAudioUrl(null);
+      const data = await fetchJson<BotBrowserQueueResponse>(`/api/bot/browser/${browserSessionId}/stop`, {
+        body: JSON.stringify({ guildId: selectedGuildId }),
+        method: "POST",
+      });
+      syncBrowserQueue(data.data);
+      setPlaybackState(nextState);
+      return;
+    }
+
+    const data = await fetchJson<BotBrowserQueueResponse>(`/api/bot/browser/${browserSessionId}/skip`, {
+      body: JSON.stringify({ guildId: selectedGuildId }),
+      method: "POST",
+    });
+    const nextUrl = getBrowserStreamUrl(data.data);
+    syncBrowserQueue(data.data);
+    if (nextUrl && nextUrl === browserAudioUrl) {
+      await replayCurrentBrowserAudio();
+    }
+    setPlaybackState(data.data.currentSong ? "playing" : "idle");
+  }
+
+  async function replayCurrentBrowserAudio() {
+    const audio = audioRef.current;
+
+    if (!audio) {
+      return;
+    }
+
+    audio.currentTime = 0;
+    await audio.play();
+  }
+
+  function handleBrowserEnded() {
+    if (!isBrowserPlayback || !selectedGuildId) {
+      return;
+    }
+
+    runCommand(async () => {
+      const data = await fetchJson<BotBrowserQueueResponse>(`/api/bot/browser/${browserSessionId}/skip`, {
+        body: JSON.stringify({ guildId: selectedGuildId }),
+        method: "POST",
+      });
+      const nextUrl = getBrowserStreamUrl(data.data);
+      syncBrowserQueue(data.data);
+      if (nextUrl && nextUrl === browserAudioUrl) {
+        await replayCurrentBrowserAudio();
+      }
+      setPlaybackState(data.data.currentSong ? "playing" : "idle");
+      setStatusMessage(data.data.currentSong ? t("status.browserPlaying") : t("status.noTrack"));
+    });
+  }
+
   function handleLoopChange(mode: LoopMode) {
     runCommand(async () => {
       if (!selectedGuildId) {
@@ -241,6 +400,17 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
 
       setLoop(mode);
       setStatusMessage(t("status.loopChanged", { mode: getLoopLabel(mode, t) }));
+
+      if (isBrowserPlayback) {
+        const data = await fetchJson<BotBrowserQueueResponse>(`/api/bot/browser/${browserSessionId}/loop`, {
+          body: JSON.stringify({ guildId: selectedGuildId, mode }),
+          method: "POST",
+        });
+        syncBrowserQueue(data.data);
+        setPlaybackState(playbackState === "paused" ? "paused" : currentSong ? "playing" : "idle");
+        return;
+      }
+
       await fetchJson<BotCommandResponse>("/api/bot/commands/loop", {
         body: JSON.stringify({ guildId: selectedGuildId, mode }),
         method: "POST",
@@ -261,6 +431,8 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
           onChannelChange={setSelectedChannelId}
           onGuildChange={setSelectedGuildId}
           onLoopChange={handleLoopChange}
+          onPlaybackTargetChange={setPlaybackTarget}
+          playbackTarget={playbackTarget}
           selectedChannel={selectedChannel}
           selectedChannelId={selectedChannelId}
           selectedGuild={selectedGuild}
@@ -291,6 +463,18 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
         youtubeLink={youtubeLink}
         onYoutubeLinkChange={setYoutubeLink}
       />
+      <audio
+        className="hidden"
+        onEnded={handleBrowserEnded}
+        onError={() => {
+          if (isBrowserPlayback && browserAudioUrl) {
+            setPlaybackState("error");
+            setErrorMessage(t("status.browserStreamFailed"));
+          }
+        }}
+        ref={audioRef}
+        src={browserAudioUrl ?? undefined}
+      />
     </section>
   );
 }
@@ -306,6 +490,8 @@ function SessionDock({
   onChannelChange,
   onGuildChange,
   onLoopChange,
+  onPlaybackTargetChange,
+  playbackTarget,
   selectedChannel,
   selectedChannelId,
   selectedGuild,
@@ -321,6 +507,8 @@ function SessionDock({
   onChannelChange: (channelId: string) => void;
   onGuildChange: (guildId: string) => void;
   onLoopChange: (mode: LoopMode) => void;
+  onPlaybackTargetChange: (target: PlaybackTarget) => void;
+  playbackTarget: PlaybackTarget;
   selectedChannel: BotVoiceChannel | null;
   selectedChannelId: string;
   selectedGuild: BotGuild | null;
@@ -375,6 +563,26 @@ function SessionDock({
         </div>
 
         <div className="min-w-0 border border-[var(--outline-variant)] bg-[rgba(14,14,14,0.72)] p-3">
+          <div className="mb-3">
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <p className="font-label text-[0.62rem] uppercase tracking-[0.14em] text-[var(--primary)]">{t("playbackTargetTitle")}</p>
+              <p className="hidden truncate text-xs text-[var(--on-surface-muted)] md:block">{t("playbackTargetCopy")}</p>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label={t("playbackTargetTitle")}>
+              {playbackTargets.map((target) => (
+                <button
+                  aria-checked={playbackTarget === target}
+                  className={`font-label inline-flex h-10 min-w-0 items-center justify-center overflow-hidden whitespace-nowrap border px-1.5 text-[0.52rem] uppercase leading-none tracking-[0.04em] transition-colors active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(0,251,251,0.35)] ${playbackTarget === target ? "border-[var(--secondary-container)] bg-[var(--secondary-soft)] text-[var(--secondary-container)] shadow-[0_0_8px_rgba(0,251,251,0.22)]" : "border-[var(--outline-variant)] bg-[var(--surface-container-low)] text-[var(--on-surface-muted)] hover:border-[var(--primary-container)] hover:text-[var(--primary)]"}`}
+                  key={target}
+                  onClick={() => onPlaybackTargetChange(target)}
+                  role="radio"
+                  type="button"
+                >
+                  {t(`playbackTarget.${target}`)}
+                </button>
+              ))}
+            </div>
+          </div>
           <div className="mb-2 flex items-center justify-between gap-3">
             <p className="font-label text-[0.62rem] uppercase tracking-[0.14em] text-[var(--primary)]">{t("loopTitle")}</p>
             <p className="hidden truncate text-xs text-[var(--on-surface-muted)] md:block">{t("loopCopy")}</p>
@@ -402,7 +610,7 @@ function SessionDock({
           <span className="font-label text-[var(--secondary-container)]">$</span> {errorMessage ?? statusMessage}
         </p>
         <p className="font-label shrink-0 truncate text-[0.62rem] uppercase tracking-[0.12em] text-[var(--outline)]">
-          guild:{selectedGuild?.name ?? t("noGuild")} // voice:{selectedChannel?.name ?? t("noChannel")}
+          guild:{selectedGuild?.name ?? t("noGuild")} // {playbackTarget === "browser" ? "browser:local" : `voice:${selectedChannel?.name ?? t("noChannel")}`}
         </p>
       </div>
     </div>
@@ -617,4 +825,12 @@ function getErrorMessage(error: unknown) {
 
 function getLoopLabel(mode: LoopMode, t: DashboardTranslations) {
   return t(`loop.${mode}`);
+}
+
+function getBrowserStreamUrl(queue: BotBrowserQueue) {
+  if (!queue.currentStreamUrl) {
+    return null;
+  }
+
+  return `/api/bot${queue.currentStreamUrl}?guildId=${encodeURIComponent(queue.guildId)}`;
 }

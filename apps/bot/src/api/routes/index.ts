@@ -12,6 +12,7 @@ import { registerPauseRoutes } from './pause';
 import { registerSkipRoutes } from './skip';
 import { registerLoopRoutes } from './loop';
 import { registerQueueRoutes } from './queue';
+import { registerBrowserPlaybackRoutes } from './browser';
 
 
 export async function registerApiRoutes(app: FastifyInstance, context: ApiContext): Promise<void> {
@@ -28,5 +29,6 @@ export async function registerApiRoutes(app: FastifyInstance, context: ApiContex
     await registerPauseRoutes(protectedApp);
     await registerSkipRoutes(protectedApp);
     await registerQueueRoutes(protectedApp);
+    await registerBrowserPlaybackRoutes(protectedApp);
   });
 }

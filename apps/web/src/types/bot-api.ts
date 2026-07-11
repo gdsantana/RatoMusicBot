@@ -53,6 +53,7 @@ export type BotVoiceChannelsResponse = {
 };
 
 export type LoopMode = "off" | "song" | "queue";
+export type PlaybackTarget = "discord" | "browser";
 
 export type Song = {
   duration: string;
@@ -75,5 +76,31 @@ export type BotQueueResponse = {
 export type BotCommandResponse<TData = unknown> = {
   ok: true;
   data: TData;
+  message: string;
+};
+
+export type BotBrowserQueue = {
+  currentSong: Song | null;
+  currentStreamUrl: string | null;
+  guildId: string;
+  loop: LoopMode;
+  sessionId: string;
+  songs: Song[];
+};
+
+export type BotBrowserQueueResponse = {
+  ok: true;
+  data: BotBrowserQueue;
+  message: string;
+};
+
+export type BotBrowserPlayResponse = {
+  ok: true;
+  data: {
+    queue: BotBrowserQueue;
+    song: Song;
+    status: "started" | "queued";
+    warnings: string[];
+  };
   message: string;
 };

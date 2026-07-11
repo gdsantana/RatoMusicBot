@@ -101,6 +101,12 @@
       "youtubePlaceholder": "paste the YouTube link...",
       "requiredIndicator": "(required)",
       "playbackControls": "Playback controls",
+      "playbackTargetTitle": "[ OUTPUT_TARGET ]",
+      "playbackTargetCopy": "Choose where audio should play.",
+      "playbackTarget": {
+        "discord": "DISCORD",
+        "browser": "BROWSER"
+      },
       "loopTitle": "[ LOOP_MODE ]",
       "loopCopy": "Change how the active queue behaves.",
       "nowPlaying": "[ NOW_PLAYING ]",
@@ -234,6 +240,9 @@
         "commandFailed": "> command rejected by system",
         "buffering": "[ BUFFERING ] resolving YouTube stream",
         "playing": "[ PLAYING ] audio sent to Discord",
+        "browserPlaying": "[ PLAYING ] local audio on dashboard",
+        "browserAutoplayBlocked": "[ BROWSER_READY ] press PLAY to start local audio",
+        "browserStreamFailed": "[ STREAM_ERROR ] failed to play browser audio",
         "pausing": "[ PAUSE ] pausing player",
         "resuming": "[ RESUME ] resuming player",
         "stopping": "[ STOP ] clearing queue",
@@ -244,8 +253,10 @@
       },
       "errors": {
         "missingPlayContext": "Select a server, voice channel, and YouTube link.",
+        "missingBrowserPlayContext": "Select a server and YouTube link.",
         "missingGuild": "Select a server before sending commands.",
-        "missingPlaylistTarget": "Select a server and voice channel before playing playlist items."
+        "missingPlaylistTarget": "Select a server and voice channel before playing playlist items.",
+        "missingBrowserPlaylistTarget": "Select a server before playing playlist items in the browser."
       }
     }
   },

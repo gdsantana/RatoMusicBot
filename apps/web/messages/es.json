@@ -101,6 +101,12 @@
       "youtubePlaceholder": "pega el enlace de YouTube...",
       "requiredIndicator": "(obligatorio)",
       "playbackControls": "Controles de reproducción",
+      "playbackTargetTitle": "[ OUTPUT_TARGET ]",
+      "playbackTargetCopy": "Elige dónde se reproducirá el audio.",
+      "playbackTarget": {
+        "discord": "DISCORD",
+        "browser": "BROWSER"
+      },
       "loopTitle": "[ LOOP_MODE ]",
       "loopCopy": "Cambia el comportamiento de la cola activa.",
       "nowPlaying": "[ NOW_PLAYING ]",
@@ -234,6 +240,9 @@
         "commandFailed": "> comando rechazado por el sistema",
         "buffering": "[ BUFFERING ] resolviendo stream de YouTube",
         "playing": "[ PLAYING ] audio enviado a Discord",
+        "browserPlaying": "[ PLAYING ] audio local en el dashboard",
+        "browserAutoplayBlocked": "[ BROWSER_READY ] presiona PLAY para iniciar el audio local",
+        "browserStreamFailed": "[ STREAM_ERROR ] error al reproducir audio en el browser",
         "pausing": "[ PAUSE ] pausando player",
         "resuming": "[ RESUME ] retomando player",
         "stopping": "[ STOP ] limpiando cola",
@@ -244,8 +253,10 @@
       },
       "errors": {
         "missingPlayContext": "Selecciona servidor, canal de voz y un enlace de YouTube.",
+        "missingBrowserPlayContext": "Selecciona servidor y un enlace de YouTube.",
         "missingGuild": "Selecciona un servidor antes de enviar comandos.",
-        "missingPlaylistTarget": "Selecciona servidor y canal de voz antes de reproducir ítems de la playlist."
+        "missingPlaylistTarget": "Selecciona servidor y canal de voz antes de reproducir ítems de la playlist.",
+        "missingBrowserPlaylistTarget": "Selecciona servidor antes de reproducir ítems de la playlist en el browser."
       }
     }
   },

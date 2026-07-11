@@ -11,7 +11,7 @@ concurrency:
 
 jobs:
   deploy:
-    runs-on: [self-hosted, linux, homelab, rato-music]
+    runs-on: [self-hosted]
 
     steps:
       - name: Checkout repository
@@ -37,7 +37,7 @@ jobs:
         run: docker network create rato-network || true
 
       - name: Deploy with Docker Compose
-        run: docker compose --env-file deploy/compose.env up -d --build
+        run: docker compose --env-file deploy/web.env up -d --build
 
       - name: Cleanup unused Docker images
         run: docker image prune -f

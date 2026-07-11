@@ -82,22 +82,7 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
         </div>
       </header>
 
-      <div className="relative z-10 mx-auto flex w-full max-w-[1536px] flex-col gap-6 px-4 py-6 md:px-10 md:py-8">
-        <section className="crt-panel corner-brackets neon-purple-border p-4 sm:p-5" aria-labelledby="dashboard-title">
-          <p className="font-label text-[0.62rem] uppercase tracking-[0.18em] text-[var(--secondary-container)]">{t("eyebrow")}</p>
-          <div className="mt-2 grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
-            <div className="min-w-0">
-              <h1 id="dashboard-title" className="font-display terminal-glow-text text-balance text-3xl font-extrabold uppercase tracking-[-0.05em] text-[var(--secondary)] sm:text-4xl">
-                {t("title")}
-              </h1>
-              <p className="mt-3 max-w-3xl text-pretty text-sm leading-7 text-[var(--on-surface-muted)] sm:text-base">{t("intro")}</p>
-            </div>
-            <div className="border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] px-3 py-2 md:hidden">
-              <p className="font-label truncate text-[0.6rem] uppercase tracking-[0.12em] text-[var(--secondary-container)]">{t("connectedAs", { name: displayName })}</p>
-              <p className="font-label mt-1 truncate text-[0.55rem] uppercase tracking-[0.16em] text-[var(--outline)]">{t("authenticated")}</p>
-            </div>
-          </div>
-        </section>
+      <div className="relative z-10 mx-auto flex w-full max-w-[1536px] flex-col gap-6 px-4 py-4 md:px-10 md:py-5">
         <DashboardControlPanel displayName={displayName} />
       </div>
     </main>
