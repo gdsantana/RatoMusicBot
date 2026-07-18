@@ -18,6 +18,7 @@ export type Song = {
   url: string;
   duration: string;
   requester: string;
+  thumbnailUrl?: string;
 };
 
 export type QueueEvents = {
@@ -175,6 +176,45 @@ export class GuildQueue {
     } else {
       void events?.onQueued?.(song);
     }
+  }
+
+  removeQueuedSong(index: number): Song | null {
+    if (!Number.isInteger(index) || index < 0 || index >= this.songs.length) {
+      return null;
+    }
+
+    return this.songs.splice(index, 1)[0] ?? null;
+  }
+
+  moveQueuedSong(fromIndex: number, toIndex: number): Song | null {
+    if (
+      !Number.isInteger(fromIndex) ||
+      !Number.isInteger(toIndex) ||
+      fromIndex < 0 ||
+      toIndex < 0 ||
+      fromIndex >= this.songs.length ||
+      toIndex >= this.songs.length ||
+      fromIndex === toIndex
+    ) {
+      return null;
+    }
+
+    const [song] = this.songs.splice(fromIndex, 1);
+    if (!song) return null;
+
+    this.songs.splice(toIndex, 0, song);
+    return song;
+  }
+
+  playQueuedSongNow(index: number): Song | null {
+    const song = this.removeQueuedSong(index);
+
+    if (!song) {
+      return null;
+    }
+
+    void this.play(song);
+    return song;
   }
 
   /**

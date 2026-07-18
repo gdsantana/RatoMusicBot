@@ -37,11 +37,17 @@ These routes require `Authorization: Bearer $BOT_API_TOKEN`:
 - `POST /commands/skip`
 - `POST /commands/stop`
 - `POST /commands/loop`
+- `POST /commands/queue-remove`
+- `POST /commands/queue-move`
+- `POST /commands/queue-play-now`
 - `POST /browser/:sessionId/play`
 - `GET /browser/:sessionId/queue?guildId=:guildId`
 - `POST /browser/:sessionId/skip`
 - `POST /browser/:sessionId/stop`
 - `POST /browser/:sessionId/loop`
+- `POST /browser/:sessionId/queue-remove`
+- `POST /browser/:sessionId/queue-move`
+- `POST /browser/:sessionId/queue-play-now`
 - `GET /browser/:sessionId/stream/:videoId?guildId=:guildId`
 
 ### Swagger
@@ -123,5 +129,6 @@ Some bot routes also return a top-level `message` for command results.
 - Keep the bot API on a private network when possible.
 - Use the web app as the public entry point.
 - Reuse the existing service layer for new routes instead of duplicating playback logic.
+- Queue manipulation uses zero-based indexes for the upcoming songs list. The currently playing song is not part of the editable list.
 - Browser playback uses a per-dashboard-session queue. The browser never receives raw YouTube stream URLs; it streams through the authenticated Next.js proxy and internal bot API.
-- Discord playback still uses `@discordjs/voice`; browser playback uses an HTML audio element and calls browser queue routes for `play`, `skip`, `stop`, and `loop`.
+- Discord playback still uses `@discordjs/voice`; browser playback uses an HTML audio element and calls browser queue routes for `play`, `skip`, `stop`, `loop`, and queue item manipulation.

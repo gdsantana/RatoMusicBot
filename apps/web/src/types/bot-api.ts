@@ -58,6 +58,7 @@ export type PlaybackTarget = "discord" | "browser";
 export type Song = {
   duration: string;
   requester: string;
+  thumbnailUrl?: string;
   title: string;
   url: string;
 };
@@ -69,6 +70,14 @@ export type BotQueueResponse = {
     guildId: string;
     loop: LoopMode;
     songs: Song[];
+  };
+  message: string;
+};
+
+export type BotQueueActionResponse = {
+  ok: true;
+  data: BotQueueResponse["data"] & {
+    song: Song;
   };
   message: string;
 };
@@ -90,6 +99,14 @@ export type BotBrowserQueue = {
 export type BotBrowserQueueResponse = {
   ok: true;
   data: BotBrowserQueue;
+  message: string;
+};
+
+export type BotBrowserQueueActionResponse = {
+  ok: true;
+  data: BotBrowserQueue & {
+    song: Song;
+  };
   message: string;
 };
 

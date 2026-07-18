@@ -3,7 +3,7 @@ import { getGuildIdFromBody, getJsonBody, toJsonResponse } from "@/lib/api/bot-r
 import { logCommandAudit, requireGuildPermission } from "@/lib/auth/permissions";
 import { fetchBotApi } from "@/lib/bot-api";
 
-const ALLOWED_COMMANDS = new Set(["loop", "pause", "play", "resume", "skip", "stop"]);
+const ALLOWED_COMMANDS = new Set(["loop", "pause", "play", "queue-move", "queue-play-now", "queue-remove", "resume", "skip", "stop"]);
 
 type RouteContext = {
   params: Promise<{

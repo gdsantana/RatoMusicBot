@@ -5,6 +5,9 @@ import {
   executeBrowserLoop,
   executeBrowserPlay,
   executeBrowserQueue,
+  executeBrowserQueueMove,
+  executeBrowserQueuePlayNow,
+  executeBrowserQueueRemove,
   executeBrowserSkip,
   executeBrowserStop,
   LOOP_MODES,
@@ -30,6 +33,15 @@ type BrowserLoopBody = {
   mode: LoopMode;
 };
 
+type BrowserQueueIndexBody = {
+  index: number;
+};
+
+type BrowserQueueMoveBody = {
+  fromIndex: number;
+  toIndex: number;
+};
+
 type BrowserQueueResponseData = BrowserQueueState & {
   currentStreamUrl: string | null;
 };
@@ -49,6 +61,14 @@ type BrowserQueueResponse = {
   ok: true;
   message: string;
   data: BrowserQueueResponseData;
+};
+
+type BrowserQueueActionResponse = {
+  ok: true;
+  message: string;
+  data: BrowserQueueResponseData & {
+    song: Song;
+  };
 };
 
 type ErrorResponse = {
@@ -125,6 +145,37 @@ const browserLoopRouteSchema = {
   }
 } as const;
 
+const browserQueueIndexRouteSchema = {
+  tags: ['Commands'],
+  summary: 'Manipulate a browser playback queue item by index',
+  security: [{ botApiToken: [] }],
+  params: sessionParamsSchema,
+  body: {
+    type: 'object',
+    properties: {
+      index: { type: 'integer', minimum: 0 }
+    },
+    required: ['index'],
+    additionalProperties: false
+  }
+} as const;
+
+const browserQueueMoveRouteSchema = {
+  tags: ['Commands'],
+  summary: 'Move a browser playback queue item',
+  security: [{ botApiToken: [] }],
+  params: sessionParamsSchema,
+  body: {
+    type: 'object',
+    properties: {
+      fromIndex: { type: 'integer', minimum: 0 },
+      toIndex: { type: 'integer', minimum: 0 }
+    },
+    required: ['fromIndex', 'toIndex'],
+    additionalProperties: false
+  }
+} as const;
+
 const browserStreamRouteSchema = {
   tags: ['Commands'],
   summary: 'Proxy a YouTube audio stream for browser playback',
@@ -138,6 +189,8 @@ function getBrowserErrorStatusCode(code: ErrorResponse['error']['code']): number
     case 'INVALID_SESSION_ID':
     case 'INVALID_LOOP_MODE':
     case 'INVALID_VIDEO_ID':
+    case 'INVALID_QUEUE_INDEX':
+    case 'INVALID_QUEUE_MOVE':
       return 400;
     case 'QUEUE_NOT_FOUND':
       return 404;
@@ -286,6 +339,79 @@ export async function registerBrowserPlaybackRoutes(app: FastifyInstance): Promi
         ok: true,
         message: 'Browser loop configured.',
         data: serializeQueue(request.params.sessionId, result.queue)
+      };
+
+      return reply.send(body);
+    }
+  );
+
+  app.post<{ Params: BrowserParams; Body: BrowserQueueIndexBody }>(
+    '/browser/:sessionId/queue-remove',
+    { schema: browserQueueIndexRouteSchema },
+    async (request, reply) => {
+      const result = executeBrowserQueueRemove({ sessionId: request.params.sessionId, index: request.body.index });
+
+      if (!result.ok) {
+        return sendBrowserError(reply, result.code, result.message);
+      }
+
+      const body: BrowserQueueActionResponse = {
+        ok: true,
+        message: 'Browser queue item removed.',
+        data: {
+          ...serializeQueue(request.params.sessionId, result.queue),
+          song: result.song
+        }
+      };
+
+      return reply.send(body);
+    }
+  );
+
+  app.post<{ Params: BrowserParams; Body: BrowserQueueMoveBody }>(
+    '/browser/:sessionId/queue-move',
+    { schema: browserQueueMoveRouteSchema },
+    async (request, reply) => {
+      const result = executeBrowserQueueMove({
+        sessionId: request.params.sessionId,
+        fromIndex: request.body.fromIndex,
+        toIndex: request.body.toIndex
+      });
+
+      if (!result.ok) {
+        return sendBrowserError(reply, result.code, result.message);
+      }
+
+      const body: BrowserQueueActionResponse = {
+        ok: true,
+        message: 'Browser queue order updated.',
+        data: {
+          ...serializeQueue(request.params.sessionId, result.queue),
+          song: result.song
+        }
+      };
+
+      return reply.send(body);
+    }
+  );
+
+  app.post<{ Params: BrowserParams; Body: BrowserQueueIndexBody }>(
+    '/browser/:sessionId/queue-play-now',
+    { schema: browserQueueIndexRouteSchema },
+    async (request, reply) => {
+      const result = executeBrowserQueuePlayNow({ sessionId: request.params.sessionId, index: request.body.index });
+
+      if (!result.ok) {
+        return sendBrowserError(reply, result.code, result.message);
+      }
+
+      const body: BrowserQueueActionResponse = {
+        ok: true,
+        message: 'Browser queue item selected for playback.',
+        data: {
+          ...serializeQueue(request.params.sessionId, result.queue),
+          song: result.song
+        }
       };
 
       return reply.send(body);

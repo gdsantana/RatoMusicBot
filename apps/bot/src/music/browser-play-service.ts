@@ -10,6 +10,8 @@ export type BrowserPlaybackErrorCode =
   | 'INVALID_SESSION_ID'
   | 'INVALID_LOOP_MODE'
   | 'QUEUE_NOT_FOUND'
+  | 'INVALID_QUEUE_INDEX'
+  | 'INVALID_QUEUE_MOVE'
   | 'SONG_RESOLVE_FAILED';
 
 export type BrowserPlayResult =
@@ -26,6 +28,14 @@ export type BrowserQueueResult =
   | {
       ok: true;
       queue: BrowserQueueState;
+    }
+  | BrowserPlaybackFailure;
+
+export type BrowserQueueActionResult =
+  | {
+      ok: true;
+      queue: BrowserQueueState;
+      song: Song;
     }
   | BrowserPlaybackFailure;
 
@@ -156,4 +166,59 @@ export function executeBrowserLoop(input: {
 
   queue.loop = input.mode as LoopMode;
   return { ok: true, queue: queue.getState() };
+}
+
+export function executeBrowserQueueRemove(input: { sessionId: string | null | undefined; index: number }): BrowserQueueActionResult {
+  const sessionId = getValidatedSessionId(input.sessionId);
+  if (typeof sessionId !== 'string') return sessionId;
+
+  const queue = getBrowserQueue(sessionId);
+  if (!queue) {
+    return { ok: false, code: 'QUEUE_NOT_FOUND', message: 'Não há fila do browser para alterar.' };
+  }
+
+  const song = queue.removeQueuedSong(input.index);
+  if (!song) {
+    return { ok: false, code: 'INVALID_QUEUE_INDEX', message: 'Informe uma posição válida da fila.' };
+  }
+
+  return { ok: true, queue: queue.getState(), song };
+}
+
+export function executeBrowserQueueMove(input: {
+  sessionId: string | null | undefined;
+  fromIndex: number;
+  toIndex: number;
+}): BrowserQueueActionResult {
+  const sessionId = getValidatedSessionId(input.sessionId);
+  if (typeof sessionId !== 'string') return sessionId;
+
+  const queue = getBrowserQueue(sessionId);
+  if (!queue) {
+    return { ok: false, code: 'QUEUE_NOT_FOUND', message: 'Não há fila do browser para alterar.' };
+  }
+
+  const song = queue.moveQueuedSong(input.fromIndex, input.toIndex);
+  if (!song) {
+    return { ok: false, code: 'INVALID_QUEUE_MOVE', message: 'Informe posições válidas para alterar a ordem da fila.' };
+  }
+
+  return { ok: true, queue: queue.getState(), song };
+}
+
+export function executeBrowserQueuePlayNow(input: { sessionId: string | null | undefined; index: number }): BrowserQueueActionResult {
+  const sessionId = getValidatedSessionId(input.sessionId);
+  if (typeof sessionId !== 'string') return sessionId;
+
+  const queue = getBrowserQueue(sessionId);
+  if (!queue) {
+    return { ok: false, code: 'QUEUE_NOT_FOUND', message: 'Não há fila do browser para alterar.' };
+  }
+
+  const song = queue.playQueuedSongNow(input.index);
+  if (!song) {
+    return { ok: false, code: 'INVALID_QUEUE_INDEX', message: 'Informe uma posição válida da fila.' };
+  }
+
+  return { ok: true, queue: queue.getState(), song };
 }

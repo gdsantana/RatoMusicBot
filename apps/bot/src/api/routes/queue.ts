@@ -32,7 +32,8 @@ const songResponseSchema = {
     title: { type: 'string' },
     url: { type: 'string' },
     duration: { type: 'string' },
-    requester: { type: 'string' }
+    requester: { type: 'string' },
+    thumbnailUrl: { type: 'string' }
   },
   required: ['title', 'url', 'duration', 'requester']
 } as const;

@@ -3,7 +3,7 @@ import { getJsonBody, toJsonResponse } from "@/lib/api/bot-route";
 import { requirePlatformAccess } from "@/lib/auth/permissions";
 import { fetchBotApi } from "@/lib/bot-api";
 
-const ALLOWED_POST_COMMANDS = new Set(["loop", "play", "skip", "stop"]);
+const ALLOWED_POST_COMMANDS = new Set(["loop", "play", "queue-move", "queue-play-now", "queue-remove", "skip", "stop"]);
 
 type RouteContext = {
   params: Promise<{

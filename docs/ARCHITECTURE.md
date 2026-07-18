@@ -50,7 +50,7 @@ Keep `index.ts` small. Business rules belong in services.
 - Stores queues in memory by `guildId`.
 - Manages voice connections and audio players.
 - Streams audio from YouTube with `youtubei.js`.
-- Supports queue, pause, resume, skip, stop, and loop operations.
+- Supports queue, pause, resume, skip, stop, loop, and queue item manipulation operations.
 
 ### `src/api`
 
@@ -81,6 +81,7 @@ The browser calls Next.js routes under `/api/bot/*`. Next.js then calls the bot 
 ## Current Limitations
 
 - Queue state is in memory only.
+- Queue item manipulation is index-based and applies only to upcoming songs, not the currently playing song.
 - Restarting the bot clears all queues.
 - YouTube playback may still fail with `403` for some videos or environments.
 - Protected bot routes are designed for trusted internal callers, not direct public access.

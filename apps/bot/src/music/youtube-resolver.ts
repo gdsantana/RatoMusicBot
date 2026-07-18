@@ -13,6 +13,16 @@ type VideoDetails = {
   durationRaw?: string;
 };
 
+function getYouTubeVideoId(url: string): string | null {
+  const match = url.match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([a-zA-Z0-9_-]{6,})/);
+  return match?.[1] ?? null;
+}
+
+function getYouTubeThumbnailUrl(url: string): string | undefined {
+  const videoId = getYouTubeVideoId(url);
+  return videoId ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : undefined;
+}
+
 function getVideoDetails(videoInfo: unknown): VideoDetails {
   const info = videoInfo as { video_details?: VideoDetails } & VideoDetails;
   return info.video_details || info;
@@ -55,7 +65,8 @@ export async function resolveSong(query: string, requester: string): Promise<Res
     title: details.title || 'Música do YouTube',
     url: details.url || resolvedUrl || '',
     duration: details.durationRaw || '00:00',
-    requester
+    requester,
+    thumbnailUrl: getYouTubeThumbnailUrl(details.url || resolvedUrl || '')
   };
 
   if (!song.url) {

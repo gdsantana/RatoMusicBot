@@ -1,16 +1,19 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { PlaylistExplorer } from "@/components/playlists/playlist-explorer";
 import type {
   BotApiErrorResponse,
   BotBrowserPlayResponse,
   BotBrowserQueue,
+  BotBrowserQueueActionResponse,
   BotBrowserQueueResponse,
   BotCommandResponse,
   BotGuild,
   BotGuildsResponse,
+  BotQueueActionResponse,
   BotQueueResponse,
   BotVoiceChannel,
   BotVoiceChannelsResponse,
@@ -40,6 +43,7 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
   const [queuedSongs, setQueuedSongs] = useState<Song[]>([]);
   const [loop, setLoop] = useState<LoopMode>("off");
   const [playbackTarget, setPlaybackTarget] = useState<PlaybackTarget>("discord");
+  const [isQueueExpanded, setIsQueueExpanded] = useState(false);
   const [browserSessionId] = useState(() => crypto.randomUUID());
   const [browserAudioUrl, setBrowserAudioUrl] = useState<string | null>(null);
   const [playbackState, setPlaybackState] = useState<PlaybackState>("idle");
@@ -445,6 +449,89 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
     });
   }
 
+  function handleQueueRemove(index: number) {
+    runCommand(async () => {
+      if (!isBrowserPlayback && !selectedGuildId) {
+        throw new Error(t("errors.missingGuild"));
+      }
+
+      setStatusMessage(t("status.queueItemRemoved"));
+
+      if (isBrowserPlayback) {
+        const data = await fetchJson<BotBrowserQueueActionResponse>(`/api/bot/browser/${browserSessionId}/queue-remove`, {
+          body: JSON.stringify({ index }),
+          method: "POST",
+        });
+        syncBrowserQueue(data.data);
+        setPlaybackState(data.data.currentSong ? "playing" : "idle");
+        return;
+      }
+
+      await fetchJson<BotQueueActionResponse>("/api/bot/commands/queue-remove", {
+        body: JSON.stringify({ guildId: selectedGuildId, index }),
+        method: "POST",
+      });
+      await refreshQueue(currentSong ? "playing" : "idle");
+    });
+  }
+
+  function handleQueueMove(fromIndex: number, toIndex: number) {
+    runCommand(async () => {
+      if (!isBrowserPlayback && !selectedGuildId) {
+        throw new Error(t("errors.missingGuild"));
+      }
+
+      setStatusMessage(t("status.queueItemMoved"));
+
+      if (isBrowserPlayback) {
+        const data = await fetchJson<BotBrowserQueueActionResponse>(`/api/bot/browser/${browserSessionId}/queue-move`, {
+          body: JSON.stringify({ fromIndex, toIndex }),
+          method: "POST",
+        });
+        syncBrowserQueue(data.data);
+        setPlaybackState(data.data.currentSong ? "playing" : "idle");
+        return;
+      }
+
+      await fetchJson<BotQueueActionResponse>("/api/bot/commands/queue-move", {
+        body: JSON.stringify({ guildId: selectedGuildId, fromIndex, toIndex }),
+        method: "POST",
+      });
+      await refreshQueue(currentSong ? "playing" : "idle");
+    });
+  }
+
+  function handleQueuePlayNow(index: number) {
+    runCommand(async () => {
+      if (!isBrowserPlayback && !selectedGuildId) {
+        throw new Error(t("errors.missingGuild"));
+      }
+
+      setStatusMessage(t("status.queueItemPlayingNow"));
+
+      if (isBrowserPlayback) {
+        const previousUrl = browserAudioUrl;
+        const data = await fetchJson<BotBrowserQueueActionResponse>(`/api/bot/browser/${browserSessionId}/queue-play-now`, {
+          body: JSON.stringify({ index }),
+          method: "POST",
+        });
+        const nextUrl = getBrowserStreamUrl(data.data);
+        syncBrowserQueue(data.data);
+        if (nextUrl && nextUrl === previousUrl) {
+          await replayCurrentBrowserAudio();
+        }
+        setPlaybackState(data.data.currentSong ? "playing" : "idle");
+        return;
+      }
+
+      await fetchJson<BotQueueActionResponse>("/api/bot/commands/queue-play-now", {
+        body: JSON.stringify({ guildId: selectedGuildId, index }),
+        method: "POST",
+      });
+      await refreshQueue("playing");
+    });
+  }
+
   return (
     <section className="pb-56 sm:pb-40 lg:pb-24" aria-label={t("aria")}>
       <div className="grid gap-5">
@@ -478,13 +565,19 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
         canUseQueueCommands={canUseQueueCommands}
         commandBusy={commandBusy}
         currentSong={currentSong}
+        isQueueExpanded={isQueueExpanded}
         isPending={isPending}
+        onMoveQueueItem={handleQueueMove}
         onPause={() => handleSimpleCommand("pause", "paused", t("status.pausing"))}
         onPlay={() => handleSimpleCommand("resume", "playing", t("status.resuming"))}
+        onPlayQueueItemNow={handleQueuePlayNow}
+        onRemoveQueueItem={handleQueueRemove}
         onSkip={() => handleSimpleCommand("skip", "playing", t("status.skipping"))}
         onStop={() => handleSimpleCommand("stop", "stopped", t("status.stopping"))}
         onSubmitTrack={handlePlay}
+        onToggleQueueExpanded={() => setIsQueueExpanded((expanded) => !expanded)}
         playbackState={playbackState}
+        queuedSongs={queuedSongs}
         t={t}
         youtubeLink={youtubeLink}
         onYoutubeLinkChange={setYoutubeLink}
@@ -648,14 +741,20 @@ function DashboardFooter({
   canUseQueueCommands,
   commandBusy,
   currentSong,
+  isQueueExpanded,
   isPending,
+  onMoveQueueItem,
   onPause,
   onPlay,
+  onPlayQueueItemNow,
+  onRemoveQueueItem,
   onSkip,
   onStop,
   onSubmitTrack,
+  onToggleQueueExpanded,
   onYoutubeLinkChange,
   playbackState,
+  queuedSongs,
   t,
   youtubeLink,
 }: {
@@ -663,34 +762,100 @@ function DashboardFooter({
   canUseQueueCommands: boolean;
   commandBusy: boolean;
   currentSong: Song | null;
+  isQueueExpanded: boolean;
   isPending: boolean;
+  onMoveQueueItem: (fromIndex: number, toIndex: number) => void;
   onPause: () => void;
   onPlay: () => void;
+  onPlayQueueItemNow: (index: number) => void;
+  onRemoveQueueItem: (index: number) => void;
   onSkip: () => void;
   onStop: () => void;
   onSubmitTrack: () => void;
+  onToggleQueueExpanded: () => void;
   onYoutubeLinkChange: (link: string) => void;
   playbackState: PlaybackState;
+  queuedSongs: Song[];
   t: DashboardTranslations;
   youtubeLink: string;
 }) {
+  const footerClassName = `fixed inset-x-0 bottom-0 z-50 border-t border-[rgba(188,19,254,0.65)] bg-[rgba(14,14,14,0.94)] px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 shadow-[0_0_18px_rgba(188,19,254,0.24)] backdrop-blur transition-[max-height,box-shadow] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${isQueueExpanded ? "max-h-[82vh] overflow-hidden shadow-[0_-18px_42px_rgba(188,19,254,0.18)]" : "max-h-44 overflow-hidden"}`;
+
   return (
-    <footer className="fixed inset-x-0 bottom-0 z-50 border-t border-[rgba(188,19,254,0.65)] bg-[rgba(14,14,14,0.94)] px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 shadow-[0_0_18px_rgba(188,19,254,0.24)] backdrop-blur" aria-label={t("footerAria")}>
-      <div className="mx-auto grid max-w-[1536px] items-center gap-3 lg:grid-cols-[minmax(280px,1fr)_minmax(430px,0.9fr)]">
-        <FooterYoutubeInput canControl={canControl} commandBusy={commandBusy} isPending={isPending} onSubmitTrack={onSubmitTrack} onYoutubeLinkChange={onYoutubeLinkChange} t={t} youtubeLink={youtubeLink} />
-        <FloatingPlayer
-          canUseQueueCommands={canUseQueueCommands}
-          commandBusy={commandBusy}
-          currentSong={currentSong}
-          onPause={onPause}
-          onPlay={onPlay}
-          onSkip={onSkip}
-          onStop={onStop}
-          playbackState={playbackState}
-          t={t}
-        />
+    <footer className={footerClassName} aria-label={t("footerAria")}>
+      <QueueToggleButton isQueueExpanded={isQueueExpanded} onToggleQueueExpanded={onToggleQueueExpanded} queuedSongs={queuedSongs} t={t} />
+      <div className={`mx-auto max-w-[1536px] pr-14 ${isQueueExpanded ? "grid h-full gap-3" : "grid items-center gap-3 lg:grid-cols-[minmax(280px,1fr)_minmax(430px,0.9fr)]"}`}>
+        {isQueueExpanded ? (
+          <>
+            <FloatingPlayer
+              canUseQueueCommands={canUseQueueCommands}
+              commandBusy={commandBusy}
+              currentSong={currentSong}
+              onPause={onPause}
+              onPlay={onPlay}
+              onSkip={onSkip}
+              onStop={onStop}
+              playbackState={playbackState}
+              t={t}
+            />
+            <QueueDrawer
+              canUseQueueCommands={canUseQueueCommands}
+              commandBusy={commandBusy}
+              isQueueExpanded={isQueueExpanded}
+              onMoveQueueItem={onMoveQueueItem}
+              onPlayQueueItemNow={onPlayQueueItemNow}
+              onRemoveQueueItem={onRemoveQueueItem}
+              queuedSongs={queuedSongs}
+              t={t}
+            />
+            <FooterYoutubeInput canControl={canControl} commandBusy={commandBusy} isPending={isPending} onSubmitTrack={onSubmitTrack} onYoutubeLinkChange={onYoutubeLinkChange} t={t} youtubeLink={youtubeLink} />
+          </>
+        ) : (
+          <>
+            <FooterYoutubeInput canControl={canControl} commandBusy={commandBusy} isPending={isPending} onSubmitTrack={onSubmitTrack} onYoutubeLinkChange={onYoutubeLinkChange} t={t} youtubeLink={youtubeLink} />
+            <FloatingPlayer
+              canUseQueueCommands={canUseQueueCommands}
+              commandBusy={commandBusy}
+              currentSong={currentSong}
+              onPause={onPause}
+              onPlay={onPlay}
+              onSkip={onSkip}
+              onStop={onStop}
+              playbackState={playbackState}
+              t={t}
+            />
+          </>
+        )}
       </div>
     </footer>
+  );
+}
+
+function QueueToggleButton({
+  isQueueExpanded,
+  onToggleQueueExpanded,
+  queuedSongs,
+  t,
+}: {
+  isQueueExpanded: boolean;
+  onToggleQueueExpanded: () => void;
+  queuedSongs: Song[];
+  t: DashboardTranslations;
+}) {
+  return (
+    <button
+      aria-expanded={isQueueExpanded}
+      aria-label={isQueueExpanded ? t("queueDrawerClose") : t("queueDrawerToggle")}
+      className={`absolute right-4 top-3 z-10 inline-flex h-12 w-12 items-center justify-center border border-[rgba(0,251,251,0.55)] bg-[rgba(14,14,14,0.92)] text-[var(--secondary-container)] shadow-[0_0_12px_rgba(0,251,251,0.18)] transition-[transform,background-color,border-color,box-shadow] duration-300 ease-out hover:border-[var(--secondary-container)] hover:bg-[var(--secondary-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(0,251,251,0.35)] ${isQueueExpanded ? "rotate-180 shadow-[0_0_18px_rgba(0,251,251,0.34)]" : "rotate-0"}`}
+      onClick={onToggleQueueExpanded}
+      type="button"
+    >
+      <span className="sr-only">{isQueueExpanded ? t("queueDrawerClose") : t("queueDrawerToggle")}</span>
+      <span aria-hidden="true" className="font-label text-lg leading-none">⌃</span>
+      <span className="font-label absolute -bottom-1.5 -right-1.5 min-w-5 border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] px-1 text-center text-[0.55rem] leading-4 text-[var(--primary)]">
+        {queuedSongs.length}
+      </span>
+    </button>
   );
 }
 
@@ -762,7 +927,7 @@ function FloatingPlayer({
   return (
     <aside aria-label={t("nowPlaying")} aria-live="polite" className="grid items-center gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
       <div className="flex h-12 min-w-0 items-center border border-[rgba(188,19,254,0.65)] bg-[rgba(14,14,14,0.88)] px-3 shadow-[0_0_10px_rgba(188,19,254,0.2)]">
-        <div className="flex min-w-0 items-center gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
           <Equalizer active={playbackState === "playing" && hasTrack} />
           <div className="min-w-0">
             <p className="font-label text-[0.55rem] uppercase leading-none tracking-[0.14em] text-[var(--secondary-container)]">{t("nowPlaying")}</p>
@@ -778,6 +943,133 @@ function FloatingPlayer({
         <PlayerIconButton disabled={!canControlTrack} label={t("buttons.skip")} icon="skip" onClick={onSkip} secondary />
       </div>
     </aside>
+  );
+}
+
+function QueueDrawer({
+  canUseQueueCommands,
+  commandBusy,
+  isQueueExpanded,
+  onMoveQueueItem,
+  onPlayQueueItemNow,
+  onRemoveQueueItem,
+  queuedSongs,
+  t,
+}: {
+  canUseQueueCommands: boolean;
+  commandBusy: boolean;
+  isQueueExpanded: boolean;
+  onMoveQueueItem: (fromIndex: number, toIndex: number) => void;
+  onPlayQueueItemNow: (index: number) => void;
+  onRemoveQueueItem: (index: number) => void;
+  queuedSongs: Song[];
+  t: DashboardTranslations;
+}) {
+  return (
+    <section className={`min-h-0 overflow-hidden border border-[var(--outline-variant)] bg-[rgba(14,14,14,0.72)] transition-[opacity,transform] delay-75 duration-300 ease-out ${isQueueExpanded ? "translate-y-0 opacity-100" : "translate-y-4 opacity-0"}`} aria-label={t("queueDrawerTitle")}>
+      <div className="flex items-center justify-between gap-3 border-b border-[var(--outline-variant)] px-3 py-2">
+        <h2 className="font-label text-[0.62rem] uppercase tracking-[0.14em] text-[var(--primary)]">{t("queueDrawerTitle")}</h2>
+        <span className="font-label text-[0.58rem] uppercase tracking-[0.12em] text-[var(--outline)]">{t("queueCount", { count: queuedSongs.length })}</span>
+      </div>
+      {queuedSongs.length === 0 ? (
+        <p className="px-3 py-6 text-sm text-[var(--on-surface-muted)]">{t("queueEmpty")}</p>
+      ) : (
+        <ol className="max-h-[42vh] overflow-y-auto px-2 py-2">
+          {queuedSongs.map((song, index) => (
+            <QueueSongRow
+              canUseQueueCommands={canUseQueueCommands}
+              commandBusy={commandBusy}
+              index={index}
+              isLast={index === queuedSongs.length - 1}
+              key={`${song.url}-${index}`}
+              onMoveQueueItem={onMoveQueueItem}
+              onPlayQueueItemNow={onPlayQueueItemNow}
+              onRemoveQueueItem={onRemoveQueueItem}
+              song={song}
+              t={t}
+            />
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
+
+function QueueSongRow({
+  canUseQueueCommands,
+  commandBusy,
+  index,
+  isLast,
+  onMoveQueueItem,
+  onPlayQueueItemNow,
+  onRemoveQueueItem,
+  song,
+  t,
+}: {
+  canUseQueueCommands: boolean;
+  commandBusy: boolean;
+  index: number;
+  isLast: boolean;
+  onMoveQueueItem: (fromIndex: number, toIndex: number) => void;
+  onPlayQueueItemNow: (index: number) => void;
+  onRemoveQueueItem: (index: number) => void;
+  song: Song;
+  t: DashboardTranslations;
+}) {
+  const controlsDisabled = !canUseQueueCommands || commandBusy;
+
+  return (
+    <li className="grid gap-2 border-b border-[rgba(255,255,255,0.08)] px-2 py-3 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+      <div className="grid min-w-0 grid-cols-[72px_minmax(0,1fr)] items-center gap-3">
+        <div className="relative h-12 w-[72px] overflow-hidden border border-[var(--outline-variant)] bg-[var(--surface-container-low)] shadow-[0_0_10px_rgba(0,251,251,0.08)]">
+          {song.thumbnailUrl ? (
+            <img
+              alt={t("thumbnailAlt", { title: song.title })}
+              className="h-full w-full object-cover"
+              loading="lazy"
+              src={song.thumbnailUrl}
+            />
+          ) : (
+            <div className="flex h-full w-full items-center justify-center text-[var(--secondary-container)]">
+              <PlaybackIcon type="play" />
+            </div>
+          )}
+        </div>
+        <div className="min-w-0">
+          <p className="font-label text-[0.56rem] uppercase tracking-[0.12em] text-[var(--secondary-container)]">#{index + 1} // {song.duration}</p>
+          <h3 className="mt-1 truncate text-sm font-bold uppercase text-[var(--on-surface)]">{song.title}</h3>
+        </div>
+      </div>
+      <div className="grid grid-cols-4 gap-1.5 sm:flex sm:shrink-0">
+        <QueueActionButton disabled={controlsDisabled} label={t("queuePlayNow")} onClick={() => onPlayQueueItemNow(index)}>
+          ▶
+        </QueueActionButton>
+        <QueueActionButton disabled={controlsDisabled || index === 0} label={t("queueMoveUp")} onClick={() => onMoveQueueItem(index, index - 1)}>
+          ↑
+        </QueueActionButton>
+        <QueueActionButton disabled={controlsDisabled || isLast} label={t("queueMoveDown")} onClick={() => onMoveQueueItem(index, index + 1)}>
+          ↓
+        </QueueActionButton>
+        <QueueActionButton disabled={controlsDisabled} label={t("queueRemove")} onClick={() => onRemoveQueueItem(index)}>
+          ×
+        </QueueActionButton>
+      </div>
+    </li>
+  );
+}
+
+function QueueActionButton({ children, disabled, label, onClick }: { children: ReactNode; disabled: boolean; label: string; onClick: () => void }) {
+  return (
+    <button
+      aria-label={label}
+      className="inline-flex h-9 min-w-9 items-center justify-center border border-[var(--outline-variant)] bg-[var(--surface-container-low)] px-2 text-xs font-bold text-[var(--secondary-container)] transition-colors hover:border-[var(--secondary-container)] hover:bg-[var(--secondary-soft)] disabled:cursor-not-allowed disabled:opacity-35"
+      disabled={disabled}
+      onClick={onClick}
+      title={label}
+      type="button"
+    >
+      {children}
+    </button>
   );
 }
 
