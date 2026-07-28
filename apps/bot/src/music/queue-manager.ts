@@ -18,6 +18,8 @@ import {
 
 export type LoopMode = 'off' | 'song' | 'queue';
 
+const INACTIVITY_DISCONNECT_TIMEOUT_MS = 5 * 60 * 1000;
+
 export type Song = {
   title: string;
   url: string;
@@ -51,6 +53,7 @@ export class GuildQueue {
   private destroyed = false;
   private advancing = false;
   private suppressNextIdle = false;
+  private inactivityTimer: NodeJS.Timeout | null = null;
 
   constructor(guildId: string, voiceChannel: VoiceBasedChannel, connection: VoiceConnection) {
     this.guildId = guildId;
@@ -82,6 +85,26 @@ export class GuildQueue {
 
     this.bindVoiceConnectionEvents(this.connection);
     this.publish('idle');
+    this.scheduleInactivityDisconnect();
+  }
+
+  private scheduleInactivityDisconnect(): void {
+    if (this.inactivityTimer || this.destroyed) return;
+
+    this.inactivityTimer = setTimeout(() => {
+      this.inactivityTimer = null;
+
+      if (this.player.state.status !== AudioPlayerStatus.Playing) {
+        console.log(`[Voice Connection] Desconectando por inatividade no servidor ${this.guildId}`);
+        this.destroy();
+      }
+    }, INACTIVITY_DISCONNECT_TIMEOUT_MS);
+  }
+
+  private clearInactivityDisconnect(): void {
+    if (!this.inactivityTimer) return;
+    clearTimeout(this.inactivityTimer);
+    this.inactivityTimer = null;
   }
 
   private bindVoiceConnectionEvents(connection: VoiceConnection): void {
@@ -146,6 +169,7 @@ export class GuildQueue {
       }
       this.currentSong = null;
       this.publish('idle');
+      this.scheduleInactivityDisconnect();
       return;
     }
 
@@ -209,6 +233,7 @@ export class GuildQueue {
       this.currentSong = null;
       this.advancing = false;
       this.publish('idle');
+      this.scheduleInactivityDisconnect();
       return;
     }
 
@@ -222,6 +247,8 @@ export class GuildQueue {
    * Adiciona uma música à fila
    */
   addSong(song: Song, events?: QueueEvents) {
+    this.clearInactivityDisconnect();
+
     if (events) {
       this.songEvents.set(song, events);
     }
@@ -297,6 +324,7 @@ export class GuildQueue {
     if (this.player.state.status === AudioPlayerStatus.Playing) {
       this.player.pause();
       this.publish('paused');
+      this.scheduleInactivityDisconnect();
       return true;
     }
     return false;
@@ -309,6 +337,7 @@ export class GuildQueue {
     if (this.player.state.status === AudioPlayerStatus.Paused) {
       this.player.unpause();
       this.publish('playing');
+      this.clearInactivityDisconnect();
       return true;
     }
     return false;
@@ -346,6 +375,7 @@ export class GuildQueue {
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.clearInactivityDisconnect();
     this.generation += 1;
     this.currentSong = null;
     this.songs = [];
