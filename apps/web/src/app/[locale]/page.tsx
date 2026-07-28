@@ -20,6 +20,11 @@ const queueRows = [
 
 const commandRows = ["/play url:https://youtube.com/...", "/queue show", "/skip", "/loop mode:track"];
 
+const creatorLinks = [
+  { href: "https://www.linkedin.com/in/gdsantana/", label: "LinkedIn" },
+  { href: "https://github.com/gdsantana/", label: "GitHub" },
+];
+
 export default function Home() {
   const t = useTranslations("home");
   const nav = useTranslations("nav");
@@ -29,11 +34,6 @@ export default function Home() {
     { href: "/#player", label: nav("player") },
     { href: "/#commands", label: nav("commands") },
     { href: "/dashboard", label: nav("dashboard") },
-  ];
-
-  const footerLinks = [
-    { href: "https://github.com/gdsantana/RatoMusicBot", label: "GitHub", target: "_blank" },
-    { href: "https://discord.com/channels/@me", label: "Discord", target: "_blank" },
   ];
 
   const features: Feature[] = [
@@ -141,6 +141,27 @@ export default function Home() {
               {t("inviteCta")}
             </Link>
           </div>
+
+          <aside aria-labelledby="access-notice-title" className="crt-panel corner-brackets neon-cyan-border mt-6 max-w-2xl p-4">
+            <div className="flex items-start gap-3">
+              <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center border border-[var(--warning)] bg-[var(--warning-soft)] text-[var(--warning)]">
+                <SystemIcon name="lock" />
+              </span>
+              <div className="min-w-0">
+                <p className="font-label text-[0.68rem] font-bold uppercase tracking-[0.14em] text-[var(--warning)]">{t("accessNotice.label")}</p>
+                <h2 className="font-display mt-2 text-xl font-bold uppercase text-[var(--secondary)]" id="access-notice-title">{t("accessNotice.title")}</h2>
+                <p className="mt-2 text-sm leading-6 text-[var(--on-surface-muted)]">{t("accessNotice.copy")}</p>
+                <p className="font-label mt-3 text-xs leading-5 text-[var(--secondary-container)]">&gt; {t("accessNotice.contact")}</p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {creatorLinks.map((link) => (
+                    <a aria-label={t("accessNotice.creatorLinkAria", { name: link.label })} className="font-label inline-flex min-h-11 items-center border border-[var(--outline-variant)] px-3 text-xs uppercase tracking-[0.1em] text-[var(--on-surface-muted)] transition-colors hover:border-[var(--secondary-container)] hover:text-[var(--secondary-container)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--secondary-container)]" href={link.href} key={link.label} rel="noopener noreferrer" target="_blank">
+                      [ {link.label} ↗ ]
+                    </a>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </aside>
 
           <div className="mt-8 grid max-w-2xl min-w-0 gap-3 sm:grid-cols-3">
             <Metric label="SYSTEM" value="ONLINE" />
@@ -271,8 +292,8 @@ export default function Home() {
         <div className="mx-auto flex max-w-[1280px] flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <p className="font-label text-xs uppercase tracking-[0.18em] text-[var(--secondary)]">{t("footerStatus")}</p>
           <div className="font-label flex flex-wrap gap-5 text-xs uppercase tracking-[0.14em]">
-            {footerLinks.map((link) => (
-              <a className="text-[var(--on-surface-muted)] transition-colors hover:text-[var(--secondary-container)]" href={link.href} key={link.label} rel={link.target ? "noopener noreferrer" : undefined} target={link.target}>{link.label}</a>
+            {creatorLinks.map((link) => (
+              <a aria-label={t("accessNotice.creatorLinkAria", { name: link.label })} className="text-[var(--on-surface-muted)] transition-colors hover:text-[var(--secondary-container)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--secondary-container)]" href={link.href} key={link.label} rel="noopener noreferrer" target="_blank">{link.label} ↗</a>
             ))}
           </div>
         </div>
@@ -348,6 +369,8 @@ function SystemIcon({ name }: { name: string }) {
       return <svg {...props}><path d="M12 6v12M6 12h12M7 7l10 10M17 7L7 17" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8" /></svg>;
     case "memory":
       return <svg {...props}><path d="M7 5h10a2 2 0 012 2v10a2 2 0 01-2 2H7a2 2 0 01-2-2V7a2 2 0 012-2zM9 9h6v6H9V9zM3 9h2M3 15h2M19 9h2M19 15h2M9 3v2M15 3v2M9 19v2M15 19v2" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" /></svg>;
+    case "lock":
+      return <svg {...props}><rect height="10" rx="1" width="14" x="5" y="11" stroke="currentColor" strokeLinejoin="round" strokeWidth="1.8" /><path d="M8 11V8a4 4 0 018 0v3M12 15v2" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8" /></svg>;
     case "monitor_heart":
       return <svg {...props}><path d="M4 5h16v11H4V5zM9 20h6M12 16v4M7 11h3l1-2 2 4 1-2h3" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.7" /></svg>;
     case "queue_music":

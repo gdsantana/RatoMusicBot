@@ -38,6 +38,13 @@
     "commandLine": "[ COMMAND_LINE ]",
     "connectBot": "[ CONECTAR BOT ]",
     "footerStatus": "Rato Music // SYSTEM_STABLE",
+    "accessNotice": {
+      "label": "[ ACESSO RESTRITO ]",
+      "title": "Plataforma de uso privado",
+      "copy": "O acesso ao RatoMusicBot é permitido somente a pessoas autorizadas explicitamente pelo criador. Entrar com Discord não concede acesso automaticamente.",
+      "contact": "Precisa de acesso? Entre em contato com o criador pelos perfis abaixo.",
+      "creatorLinkAria": "Abrir perfil do criador no {name} em uma nova aba"
+    },
     "features": {
       "serverQueue": {
         "title": "Fila por servidor",
