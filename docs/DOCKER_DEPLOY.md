@@ -108,9 +108,9 @@ curl -I http://localhost:3000
 
 ## Reverse Proxy Example
 
-If you use Nginx in front of the web app, proxy only the web container publicly.
+If you use Nginx in front of the web app, proxy only the web container publicly. The dashboard's per-guild playback event route uses SSE, so disable proxy buffering and allow a long read timeout for that route.
 
-Minimal example:
+Example:
 
 ```nginx
 server {
@@ -119,14 +119,43 @@ server {
 
     location / {
         proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location /api/bot/guilds/ {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        # Required for GET /api/bot/guilds/:guildId/playback/events.
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 3600s;
+        proxy_set_header Connection "";
+        add_header X-Accel-Buffering no;
     }
 }
 ```
 
 Keep the bot API private unless you fully trust the exposed network.
+
+The event URL remains a web route: `GET /api/bot/guilds/:guildId/playback/events`. Do not publish `GET /guilds/:guildId/playback/events` from the bot container. The web app authenticates the Supabase session and verifies platform and guild permissions before it opens the internal bearer-token-protected stream.
+
+## Playback Event Verification
+
+After deployment, verify the following with an authorized dashboard user:
+
+1. Open a guild dashboard and confirm its event request remains open with `Content-Type: text/event-stream`.
+2. Confirm the first event is a snapshot for the selected guild, then play, pause, resume, skip, change loop mode, and stop Discord playback. Each action should update that guild's dashboard without polling.
+3. Reload the dashboard or briefly disconnect the network. After reconnecting, the next snapshot must replace the displayed queue and playback state.
+4. Confirm an unauthenticated user and a user without that guild permission cannot open the web event endpoint. Confirm the bot port is not publicly routable.
+
+Run one bot process for the Discord deployment. Queue state and SSE subscriptions are in memory; multiple bot replicas do not share queues or voice connections.
 
 ## Rebuild Commands
 

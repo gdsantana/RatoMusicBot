@@ -63,7 +63,7 @@ export function executeLoop(input: LoopPlaybackInput): LoopPlaybackResult {
     };
   }
 
-  queue.loop = input.mode;
+  queue.setLoop(input.mode);
 
   return {
     ok: true,

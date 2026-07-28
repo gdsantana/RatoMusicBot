@@ -74,6 +74,24 @@ export type BotQueueResponse = {
   message: string;
 };
 
+/**
+ * Expected payload for the `snapshot` event from
+ * GET /guilds/:guildId/playback/events. The bot owns this stream contract;
+ * the dashboard accepts only complete snapshots so it never merges partial
+ * queue updates.
+ */
+export type BotPlaybackSnapshotEvent = {
+  currentSong: Song | null;
+  epoch: number;
+  guildId: string;
+  loop: LoopMode;
+  revision: number;
+  songs: Song[];
+  status: "idle" | "buffering" | "playing" | "paused";
+  updatedAt: string;
+  voiceChannelId: string | null;
+};
+
 export type BotQueueActionResponse = {
   ok: true;
   data: BotQueueResponse["data"] & {

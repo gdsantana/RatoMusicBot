@@ -13,6 +13,7 @@ import type {
   BotCommandResponse,
   BotGuild,
   BotGuildsResponse,
+  BotPlaybackSnapshotEvent,
   BotQueueActionResponse,
   BotQueueResponse,
   BotVoiceChannel,
@@ -27,7 +28,7 @@ type DashboardControlPanelProps = {
   displayName: string;
 };
 
-type PlaybackState = "idle" | "loading" | "playing" | "paused" | "stopped" | "error";
+type PlaybackState = "idle" | "loading" | "buffering" | "playing" | "paused" | "stopped" | "error";
 
 const loopModes: LoopMode[] = ["off", "song", "queue"];
 const playbackTargets: PlaybackTarget[] = ["discord", "browser"];
@@ -51,6 +52,7 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const playbackEventEpochRef = useRef(0);
 
   const selectedGuild = guilds.find((guild) => guild.id === selectedGuildId) ?? null;
   const selectedChannel = channels.find((channel) => channel.id === selectedChannelId) ?? null;
@@ -116,6 +118,56 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
       ignore = true;
     };
   }, [t]);
+
+  useEffect(() => {
+    const epoch = ++playbackEventEpochRef.current;
+
+    if (isBrowserPlayback || !selectedGuildId) {
+      return;
+    }
+
+    let latestEpoch = -1;
+    let latestRevision = -1;
+    const events = new EventSource(`/api/bot/guilds/${encodeURIComponent(selectedGuildId)}/playback/events`);
+    events.addEventListener("open", () => {
+      // A reconnect may target a restarted bot whose in-memory epoch restarted.
+      latestEpoch = -1;
+      latestRevision = -1;
+    });
+    const handleSnapshot = (event: MessageEvent<string>) => {
+      const snapshot = parsePlaybackSnapshot(event.data);
+
+      if (
+        !snapshot ||
+        snapshot.guildId !== selectedGuildId ||
+        epoch !== playbackEventEpochRef.current ||
+        (snapshot.epoch === latestEpoch && snapshot.revision <= latestRevision) ||
+        snapshot.epoch < latestEpoch
+      ) {
+        return;
+      }
+
+      latestEpoch = snapshot.epoch;
+      latestRevision = snapshot.revision;
+      setCurrentSong(snapshot.currentSong);
+      setQueuedSongs(snapshot.songs);
+      setLoop(snapshot.loop);
+      setPlaybackState(snapshot.status);
+      setErrorMessage(null);
+      setStatusMessage(snapshot.currentSong ? t("status.queueLoaded") : t("status.noTrack"));
+    };
+
+    events.addEventListener("snapshot", handleSnapshot);
+
+    return () => {
+      events.removeEventListener("snapshot", handleSnapshot);
+      events.close();
+
+      if (epoch === playbackEventEpochRef.current) {
+        playbackEventEpochRef.current += 1;
+      }
+    };
+  }, [isBrowserPlayback, selectedGuildId, t]);
 
   useEffect(() => {
     if (isBrowserPlayback) {
@@ -190,12 +242,6 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
           syncQueue(queueData as BotQueueResponse);
           setPlaybackState(queueData.data.currentSong ? "playing" : "idle");
           setStatusMessage(queueData.data.currentSong ? t("status.queueLoaded") : t("status.noTrack"));
-        } else {
-          setCurrentSong(null);
-          setQueuedSongs([]);
-          setLoop("off");
-          setPlaybackState("idle");
-          setStatusMessage(t("status.noTrack"));
         }
       } catch (error) {
         if (!ignore) {
@@ -251,10 +297,6 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
     if (queueData?.ok) {
       syncQueue(queueData);
       setPlaybackState(nextState ?? (queueData.data.currentSong ? "playing" : "idle"));
-    } else {
-      setCurrentSong(null);
-      setQueuedSongs([]);
-      setPlaybackState(nextState ?? "idle");
     }
   }
 
@@ -294,7 +336,9 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
 
       setYoutubeLink("");
       setStatusMessage(isBrowserPlayback ? t("status.browserPlaying") : t("status.playing"));
-      await refreshQueue("playing");
+       if (isBrowserPlayback) {
+         await refreshQueue("playing");
+       }
     });
   }
 
@@ -319,7 +363,9 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
         });
       }
 
-      await refreshQueue("playing");
+       if (isBrowserPlayback) {
+         await refreshQueue("playing");
+       }
     });
   }
 
@@ -341,14 +387,7 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
         method: "POST",
       });
 
-      if (command === "stop") {
-        setCurrentSong(null);
-        setQueuedSongs([]);
-      } else {
-        await refreshQueue(nextState);
-      }
-
-      setPlaybackState(nextState);
+      // Discord playback state is reconciled by its authoritative SSE snapshot.
     });
   }
 
@@ -445,7 +484,7 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
         body: JSON.stringify({ guildId: selectedGuildId, mode }),
         method: "POST",
       });
-      await refreshQueue(playbackState === "paused" ? "paused" : currentSong ? "playing" : "idle");
+       // Discord queue state is reconciled by its authoritative SSE snapshot.
     });
   }
 
@@ -471,7 +510,7 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
         body: JSON.stringify({ guildId: selectedGuildId, index }),
         method: "POST",
       });
-      await refreshQueue(currentSong ? "playing" : "idle");
+       // Discord queue state is reconciled by its authoritative SSE snapshot.
     });
   }
 
@@ -497,7 +536,7 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
         body: JSON.stringify({ guildId: selectedGuildId, fromIndex, toIndex }),
         method: "POST",
       });
-      await refreshQueue(currentSong ? "playing" : "idle");
+       // Discord queue state is reconciled by its authoritative SSE snapshot.
     });
   }
 
@@ -528,7 +567,7 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
         body: JSON.stringify({ guildId: selectedGuildId, index }),
         method: "POST",
       });
-      await refreshQueue("playing");
+       // Discord queue state is reconciled by its authoritative SSE snapshot.
     });
   }
 
@@ -1151,4 +1190,53 @@ function getBrowserStreamUrl(queue: BotBrowserQueue) {
   }
 
   return `/api/bot${queue.currentStreamUrl}`;
+}
+
+function parsePlaybackSnapshot(value: string): BotPlaybackSnapshotEvent | null {
+  try {
+    const data: unknown = JSON.parse(value);
+
+    if (!data || typeof data !== "object") {
+      return null;
+    }
+
+    const snapshot = data as Partial<BotPlaybackSnapshotEvent>;
+    const validStatus = snapshot.status === "idle" || snapshot.status === "buffering" || snapshot.status === "playing" || snapshot.status === "paused";
+    const validLoop = snapshot.loop === "off" || snapshot.loop === "song" || snapshot.loop === "queue";
+
+    if (
+      typeof snapshot.guildId !== "string" ||
+      typeof snapshot.epoch !== "number" ||
+      !Number.isSafeInteger(snapshot.epoch) ||
+      snapshot.epoch < 0 ||
+      typeof snapshot.revision !== "number" ||
+      !Number.isSafeInteger(snapshot.revision) ||
+      snapshot.revision < 0 ||
+      typeof snapshot.updatedAt !== "string" ||
+      (snapshot.voiceChannelId !== null && typeof snapshot.voiceChannelId !== "string") ||
+      !validStatus ||
+      !validLoop ||
+      !Array.isArray(snapshot.songs) ||
+      !isSong(snapshot.currentSong)
+    ) {
+      return null;
+    }
+
+    return snapshot.songs.every(isSong) ? snapshot as BotPlaybackSnapshotEvent : null;
+  } catch {
+    return null;
+  }
+}
+
+function isSong(value: unknown): value is Song | null {
+  if (value === null) {
+    return true;
+  }
+
+  if (!value || typeof value !== "object") {
+    return false;
+  }
+
+  const song = value as Partial<Song>;
+  return typeof song.duration === "string" && typeof song.requester === "string" && typeof song.title === "string" && typeof song.url === "string" && (song.thumbnailUrl === undefined || typeof song.thumbnailUrl === "string");
 }

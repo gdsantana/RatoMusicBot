@@ -10,6 +10,11 @@ import {
 import type { VoiceBasedChannel } from 'discord.js';
 
 import { createDiscordYouTubeStream } from './youtube-stream';
+import {
+  beginGuildPlaybackEpoch,
+  publishGuildPlayback,
+  type PlaybackStatus
+} from './playback-sync';
 
 export type LoopMode = 'off' | 'song' | 'queue';
 
@@ -40,6 +45,12 @@ export class GuildQueue {
   loop: LoopMode;
   currentSong: Song | null;
   private songEvents: WeakMap<Song, QueueEvents>;
+  private readonly epoch: number;
+  private status: PlaybackStatus = 'idle';
+  private generation = 0;
+  private destroyed = false;
+  private advancing = false;
+  private suppressNextIdle = false;
 
   constructor(guildId: string, voiceChannel: VoiceBasedChannel, connection: VoiceConnection) {
     this.guildId = guildId;
@@ -50,6 +61,7 @@ export class GuildQueue {
     this.loop = 'off'; // 'off' | 'song' | 'queue'
     this.currentSong = null;
     this.songEvents = new WeakMap();
+    this.epoch = beginGuildPlaybackEpoch(guildId);
 
     // Subscreve a conexão ao reprodutor de áudio
     this.connection.subscribe(this.player);
@@ -64,10 +76,12 @@ export class GuildQueue {
       if (this.currentSong) {
         void this.songEvents.get(this.currentSong)?.onPlaybackError?.(this.currentSong, error);
       }
+      this.publish();
       this.onPlayerIdle();
     });
 
     this.bindVoiceConnectionEvents(this.connection);
+    this.publish('idle');
   }
 
   private bindVoiceConnectionEvents(connection: VoiceConnection): void {
@@ -105,22 +119,39 @@ export class GuildQueue {
         // Ignore errors if the previous connection was already destroyed.
       }
     }
+
+    this.publish();
+  }
+
+  private publish(status: PlaybackStatus = this.status): void {
+    this.status = status;
+    publishGuildPlayback({
+      guildId: this.guildId,
+      epoch: this.epoch,
+      status,
+      currentSong: this.currentSong,
+      songs: this.songs,
+      loop: this.loop,
+      voiceChannelId: this.destroyed ? null : this.voiceChannel.id
+    });
   }
 
   /**
    * Toca ou avança para a música fornecida
    */
-  async play(song: Song | undefined) {
+  async play(song: Song | undefined): Promise<void> {
     if (!song) {
       if (this.currentSong) {
         void this.songEvents.get(this.currentSong)?.onFinished?.();
       }
       this.currentSong = null;
-      this.destroy();
+      this.publish('idle');
       return;
     }
 
+    const generation = ++this.generation;
     this.currentSong = song;
+    this.publish('buffering');
 
     try {
       // Extrai o stream de áudio do YouTube
@@ -130,33 +161,61 @@ export class GuildQueue {
         inputType: streamInfo.type
       });
 
+      if (this.destroyed || generation !== this.generation || this.currentSong !== song) return;
+
       this.player.play(resource);
+      this.publish('playing');
       void this.songEvents.get(song)?.onNowPlaying?.(song);
     } catch (error) {
+      if (this.destroyed || generation !== this.generation || this.currentSong !== song) return;
       console.error(`[Play Stream Error] Servidor ${this.guildId}:`, error);
       const playbackError = error instanceof Error ? error : new Error(String(error));
       void this.songEvents.get(song)?.onPlaybackError?.(song, playbackError);
-      this.skip();
+      this.publish();
+      // A failed automatic transition still needs to advance to the next song.
+      this.advancing = false;
+      this.onPlayerIdle();
     }
   }
 
   /**
    * Lógica executada quando o player fica ocioso (Idle)
    */
-  onPlayerIdle() {
+  onPlayerIdle(): void {
+    if (this.destroyed || this.suppressNextIdle) {
+      this.suppressNextIdle = false;
+      return;
+    }
+    if (this.advancing) return;
+    this.advancing = true;
+
+    let nextSong: Song | undefined;
     if (this.loop === 'song' && this.currentSong) {
       // Modo repetir música atual
-      this.play(this.currentSong);
+      nextSong = this.currentSong;
     } else if (this.loop === 'queue' && this.currentSong) {
       // Modo repetir fila: re-insere a música atual no final da fila
       this.songs.push(this.currentSong);
-      const nextSong = this.songs.shift();
-      this.play(nextSong);
+      nextSong = this.songs.shift();
     } else {
       // Sem repetição: toca a próxima música da fila
-      const nextSong = this.songs.shift();
-      this.play(nextSong);
+      nextSong = this.songs.shift();
     }
+
+    if (!nextSong) {
+      if (this.currentSong) {
+        void this.songEvents.get(this.currentSong)?.onFinished?.();
+      }
+      this.currentSong = null;
+      this.advancing = false;
+      this.publish('idle');
+      return;
+    }
+
+    this.publish('idle');
+    void this.play(nextSong).finally(() => {
+      this.advancing = false;
+    });
   }
 
   /**
@@ -168,7 +227,8 @@ export class GuildQueue {
     }
 
     this.songs.push(song);
-    
+    this.publish();
+
     // Se não há nada tocando no momento, inicia a reprodução imediatamente
     if (!this.currentSong) {
       const nextSong = this.songs.shift();
@@ -183,7 +243,9 @@ export class GuildQueue {
       return null;
     }
 
-    return this.songs.splice(index, 1)[0] ?? null;
+    const song = this.songs.splice(index, 1)[0] ?? null;
+    if (song) this.publish();
+    return song;
   }
 
   moveQueuedSong(fromIndex: number, toIndex: number): Song | null {
@@ -203,7 +265,14 @@ export class GuildQueue {
     if (!song) return null;
 
     this.songs.splice(toIndex, 0, song);
+    this.publish();
     return song;
+  }
+
+  setLoop(mode: LoopMode): void {
+    if (this.loop === mode) return;
+    this.loop = mode;
+    this.publish();
   }
 
   playQueuedSongNow(index: number): Song | null {
@@ -213,6 +282,10 @@ export class GuildQueue {
       return null;
     }
 
+    if (this.player.state.status !== AudioPlayerStatus.Idle) {
+      this.suppressNextIdle = true;
+      this.player.stop();
+    }
     void this.play(song);
     return song;
   }
@@ -223,6 +296,7 @@ export class GuildQueue {
   pause(): boolean {
     if (this.player.state.status === AudioPlayerStatus.Playing) {
       this.player.pause();
+      this.publish('paused');
       return true;
     }
     return false;
@@ -234,6 +308,7 @@ export class GuildQueue {
   resume(): boolean {
     if (this.player.state.status === AudioPlayerStatus.Paused) {
       this.player.unpause();
+      this.publish('playing');
       return true;
     }
     return false;
@@ -255,9 +330,12 @@ export class GuildQueue {
    * Para a música, limpa a fila e desconecta do canal de voz
    */
   stop(): void {
+    if (this.destroyed) return;
+    this.generation += 1;
     this.songs = [];
     this.currentSong = null;
     this.loop = 'off';
+    this.suppressNextIdle = true;
     this.player.stop();
     this.destroy();
   }
@@ -266,12 +344,20 @@ export class GuildQueue {
    * Destrói a conexão de voz e remove a fila do Map
    */
   destroy(): void {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    this.generation += 1;
+    this.currentSong = null;
+    this.songs = [];
+    this.publish('idle');
     try {
       this.connection.destroy();
     } catch (e) {
       // Ignorar erros caso a conexão já esteja destruída
     }
-    queues.delete(this.guildId);
+    if (queues.get(this.guildId) === this) {
+      queues.delete(this.guildId);
+    }
   }
 }
 
