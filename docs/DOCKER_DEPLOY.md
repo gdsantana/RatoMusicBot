@@ -53,6 +53,10 @@ API_PORT=5000
 BOT_API_TOKEN=shared_internal_token
 ```
 
+YouTube playback uses `yt-dlp` from the bot image. The Compose stack also starts the internal `youtube-pot-provider` service as a fallback for videos that cannot be resolved with the tokenless primary client. Port 4416 is not published to the host.
+
+Do not configure `YOUTUBE_POT_PROVIDER_URL` in `deploy/bot.env`; Compose sets it to `http://youtube-pot-provider:4416`. Authenticated YouTube content and cookie files are intentionally not supported by the stream endpoint.
+
 ### `deploy/web.env`
 
 Used by the web container at runtime.
@@ -89,6 +93,7 @@ Follow logs:
 ```bash
 docker compose --env-file deploy/compose.env logs -f rato-music-bot
 docker compose --env-file deploy/compose.env logs -f rato-music-web
+docker compose --env-file deploy/compose.env logs -f youtube-pot-provider
 ```
 
 ## Important Notes
@@ -96,6 +101,8 @@ docker compose --env-file deploy/compose.env logs -f rato-music-web
 - Rebuild the web image after changing any `NEXT_PUBLIC_*` value.
 - `deploy/web.env` alone does not control Next.js build-time public variables.
 - The bot API is meant for internal use.
+- The PO Token provider exposes a `/ping` health check for observability. An unhealthy fallback does not block the bot's tokenless `visionos` route.
+- The bot and PO Token provider must use the same outbound IP or proxy context.
 
 ## Basic Checks
 

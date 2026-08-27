@@ -24,5 +24,5 @@
 - Slash command handlers live in `apps/bot/src/discord/commands`; `/play` delegates to `apps/bot/src/music/play-service.ts` and `youtube-resolver.ts` before queue playback.
 - The only implemented HTTP route is `GET /health`; `docs/API_COMMUNICATION.md` contains proposed future endpoints, not current behavior.
 - Music queues are in-memory per Discord guild in `apps/bot/src/music/queue-manager.ts`; queues are lost on process restart and there is no persistence layer yet.
-- `play-dl` is used for YouTube validation/search/metadata, but streaming is intentionally handled through `youtubei.js` + `fetch` + `demuxProbe` because `play-dl@1.9.7` broke on current YouTube stream formats.
+- `play-dl` is used for YouTube validation/search/metadata. Streaming uses `yt-dlp` with `visionos` and `mweb` + bgutil PO Token fallback; Discord consumes yt-dlp stdout, while browser playback uses ranged `fetch` responses. See `docs/DEBUG_PLAY_STREAM.md`.
 - YouTube `HTTP 403` stream failures may be caused by video/IP/client blocking rather than local code; see `docs/DEBUG_PLAY_STREAM.md` before changing the stream fallback logic.

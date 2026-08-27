@@ -17,7 +17,7 @@ RatoMusicBot is a pnpm workspace with a Discord music bot and a small Next.js da
 - Discord slash commands: `/play`, `/pause`, `/resume`, `/skip`, `/stop`, `/loop`, `/queue`.
 - Per-guild in-memory music queues.
 - YouTube search and metadata via `play-dl`.
-- YouTube audio streaming via `youtubei.js`.
+- YouTube audio streaming via `yt-dlp`, with a PO Token provider fallback.
 - Internal bot HTTP API for dashboard integration.
 - Discord OAuth login for the dashboard through Supabase.
 
@@ -25,6 +25,7 @@ RatoMusicBot is a pnpm workspace with a Discord music bot and a small Next.js da
 
 - Node.js `22.12+`
 - `pnpm@11.2.2`
+- `yt-dlp 2026.08.19` with the default EJS components for local playback
 - A Discord application and bot token
 - Supabase only if you want the dashboard auth flow
 

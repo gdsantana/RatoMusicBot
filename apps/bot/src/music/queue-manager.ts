@@ -54,6 +54,7 @@ export class GuildQueue {
   private advancing = false;
   private suppressNextIdle = false;
   private inactivityTimer: NodeJS.Timeout | null = null;
+  private streamAbortController: AbortController | null = null;
 
   constructor(guildId: string, voiceChannel: VoiceBasedChannel, connection: VoiceConnection) {
     this.guildId = guildId;
@@ -174,23 +175,34 @@ export class GuildQueue {
     }
 
     const generation = ++this.generation;
+    this.streamAbortController?.abort();
+    const streamAbortController = new AbortController();
+    this.streamAbortController = streamAbortController;
     this.currentSong = song;
     this.publish('buffering');
 
     try {
       // Extrai o stream de áudio do YouTube
-      const streamInfo = await createDiscordYouTubeStream(song);
+      const streamInfo = await createDiscordYouTubeStream(song, streamAbortController.signal);
+
+      if (this.destroyed || generation !== this.generation || this.currentSong !== song) {
+        streamInfo.stream.destroy();
+        return;
+      }
 
       const resource = createAudioResource(streamInfo.stream, {
         inputType: streamInfo.type
       });
 
-      if (this.destroyed || generation !== this.generation || this.currentSong !== song) return;
+      streamInfo.stream.once('close', () => {
+        if (this.streamAbortController === streamAbortController) this.streamAbortController = null;
+      });
 
       this.player.play(resource);
       this.publish('playing');
       void this.songEvents.get(song)?.onNowPlaying?.(song);
     } catch (error) {
+      if (this.streamAbortController === streamAbortController) this.streamAbortController = null;
       if (this.destroyed || generation !== this.generation || this.currentSong !== song) return;
       console.error(`[Play Stream Error] Servidor ${this.guildId}:`, error);
       const playbackError = error instanceof Error ? error : new Error(String(error));
@@ -364,6 +376,8 @@ export class GuildQueue {
     this.songs = [];
     this.currentSong = null;
     this.loop = 'off';
+    this.streamAbortController?.abort();
+    this.streamAbortController = null;
     this.suppressNextIdle = true;
     this.player.stop();
     this.destroy();
@@ -376,6 +390,8 @@ export class GuildQueue {
     if (this.destroyed) return;
     this.destroyed = true;
     this.clearInactivityDisconnect();
+    this.streamAbortController?.abort();
+    this.streamAbortController = null;
     this.generation += 1;
     this.currentSong = null;
     this.songs = [];

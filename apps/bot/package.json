@@ -5,7 +5,7 @@
   "description": "Bot de musica para Discord do projeto RatoMusicBot.",
   "main": "dist/index.js",
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.json",
     "check": "tsc -p tsconfig.json --noEmit",
     "dev": "tsx src/index.ts",
     "start": "node dist/index.js",
@@ -18,11 +18,9 @@
     "discord.js": "^14.18.0",
     "dotenv": "^16.4.5",
     "fastify": "^5.8.5",
-    "ffmpeg-static": "^5.2.0",
     "libsodium-wrappers": "^0.7.15",
     "opusscript": "^0.0.8",
-    "play-dl": "^1.9.7",
-    "youtubei.js": "^17.0.1"
+    "play-dl": "^1.9.7"
   },
   "devDependencies": {
     "@types/node": "^22.15.21",

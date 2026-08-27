@@ -56,7 +56,15 @@ export async function GET(request: Request, context: RouteContext) {
   const response = await fetchBotApi(`/browser/${sessionId}/stream/${videoId}`, {
     headers,
     method: "GET",
+    signal: request.signal,
   });
+
+  if (response.status === 416) {
+    return new Response(response.body, {
+      headers: copyAudioHeaders(response),
+      status: response.status,
+    });
+  }
 
   if (!response.ok || !response.body) {
     const data = await response.json().catch(() => ({

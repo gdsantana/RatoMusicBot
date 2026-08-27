@@ -13,7 +13,7 @@ import {
   LOOP_MODES,
   type BrowserPlaybackErrorCode
 } from '../../music/browser-play-service';
-import type { BrowserQueueState } from '../../music/browser-queue-manager';
+import { getBrowserQueue, type BrowserQueueState } from '../../music/browser-queue-manager';
 import type { LoopMode, Song } from '../../music/queue-manager';
 import { getYouTubeVideoId, openYouTubeAudioResponse } from '../../music/youtube-stream';
 
@@ -422,13 +422,24 @@ export async function registerBrowserPlaybackRoutes(app: FastifyInstance): Promi
     '/browser/:sessionId/stream/:videoId',
     { schema: browserStreamRouteSchema },
     async (request, reply) => {
+      const abortController = new AbortController();
+      reply.raw.once('close', () => abortController.abort());
+
       try {
+        const queue = getBrowserQueue(request.params.sessionId);
+        const currentVideoId = queue?.currentSong ? getYouTubeVideoId(queue.currentSong.url) : null;
+
+        if (currentVideoId !== request.params.videoId) {
+          return sendBrowserError(reply, 'INVALID_VIDEO_ID', 'Video is not active in this browser session.');
+        }
+
         const rangeHeader = request.headers.range;
         const range = Array.isArray(rangeHeader) ? rangeHeader[0] : rangeHeader;
-        const { response } = await openYouTubeAudioResponse(request.params.videoId, range);
+        const { response } = await openYouTubeAudioResponse(request.params.videoId, range, abortController.signal);
 
         forwardAudioHeaders(reply, response);
-        return reply.code(response.status).send(Readable.fromWeb(response.body as any));
+        const body = response.body ? Readable.fromWeb(response.body as any) : null;
+        return reply.code(response.status).send(body);
       } catch (error) {
         console.error('[Browser Stream API Error]', error);
         const message = error instanceof Error ? error.message : 'Failed to open browser audio stream.';

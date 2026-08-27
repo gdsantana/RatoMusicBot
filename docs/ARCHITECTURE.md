@@ -49,7 +49,7 @@ Keep `index.ts` small. Business rules belong in services.
 
 - Stores queues in memory by `guildId`.
 - Manages voice connections and audio players.
-- Streams audio from YouTube with `youtubei.js`.
+- Streams Discord audio from `yt-dlp` stdout and serves ranged browser audio, using `visionos` first and PO-token-backed `mweb` as fallback.
 - Supports queue, pause, resume, skip, stop, loop, and queue item manipulation operations.
 
 ### `src/api`
