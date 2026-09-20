@@ -8,6 +8,8 @@ import { Link } from "@/i18n/navigation";
 import { type Locale, isLocale, localizePath } from "@/i18n/routing";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import ratLogo from "../../../../rato branco enhanced.png";
+import { PowerIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
 
 type DashboardPageProps = {
   params: Promise<{ locale: string }>;
@@ -41,42 +43,36 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
   const displayName = getDisplayName(user.user_metadata, user.email, t("fallbackUser"));
 
   return (
-    <main className="dashboard-crt relative min-h-screen overflow-x-hidden bg-[var(--background)] text-[var(--on-surface)]">
-      <div className="crt-noise" />
-      <div className="crt-scanlines" />
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_16%_12%,rgba(188,19,254,0.24),transparent_30rem),radial-gradient(circle_at_86%_18%,rgba(0,251,251,0.13),transparent_28rem),linear-gradient(180deg,transparent,rgba(14,14,14,0.76)_72%)]" />
-
-      <header className="relative z-50 border-b border-[var(--primary-container)] bg-[rgba(19,19,19,0.94)] shadow-[0_0_10px_rgba(188,19,254,0.28)]">
+    <main className="relative min-h-screen overflow-x-hidden bg-transparent text-foreground">
+      <header className="relative z-50 border-b bg-card/95 backdrop-blur">
         <div className="mx-auto flex min-h-14 max-w-[1536px] items-center justify-between gap-3 px-3 py-2 md:px-10">
-          <Link className="group flex min-w-0 items-center gap-3 outline-none focus-visible:ring-2 focus-visible:ring-[var(--secondary-container)]" href="/">
-            <span className="relative h-9 w-9 shrink-0 overflow-hidden border border-[var(--secondary-container)] bg-black shadow-[0_0_12px_rgba(0,251,251,0.38)] md:h-10 md:w-10">
+          <Link className="group flex min-w-0 items-center gap-3 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring" href="/">
+            <span className="relative size-9 shrink-0 overflow-hidden rounded-lg border bg-black md:size-10">
               <Image alt="RatoMusicBot" className="object-cover object-[50%_58%] transition-transform duration-200 group-hover:scale-105" fill priority sizes="40px" src={ratLogo} />
             </span>
             <span className="min-w-0">
-              <span className="font-display terminal-glow-text block truncate text-sm font-extrabold uppercase tracking-[-0.04em] text-[var(--primary)] md:text-lg">RatoMusicBot</span>
-              <span className="font-label block truncate text-[0.56rem] uppercase tracking-[0.18em] text-[var(--secondary-container)] md:text-[0.6rem]">{t("brandTagline")}</span>
+              <span className="terminal-glow-text font-display block truncate text-sm font-semibold text-primary md:text-lg">RatoMusicBot</span>
+              <span className="cyan-glow-text block truncate font-mono text-xs text-secondary">{t("brandTagline")}</span>
             </span>
           </Link>
 
           <div className="flex min-w-0 shrink-0 items-center justify-end gap-2 md:gap-4">
             <BotStatusCard variant="compact" />
-            <div className="hidden min-w-0 max-w-[220px] border-l border-[var(--outline-variant)] pl-4 md:block">
-              <p className="font-label truncate text-[0.64rem] uppercase leading-none tracking-[0.12em] text-[var(--secondary-container)]">{t("connectedAs", { name: displayName })}</p>
-              <p className="font-label mt-1 truncate text-[0.55rem] uppercase leading-none tracking-[0.16em] text-[var(--outline)]">{t("authenticated")}</p>
+            <div className="hidden min-w-0 max-w-[220px] border-l pl-4 md:block">
+              <p className="truncate text-xs text-secondary">{t("connectedAs", { name: displayName })}</p>
+              <p className="mt-1 truncate text-xs text-muted-foreground">{t("authenticated")}</p>
             </div>
             <form action={`/auth/logout?locale=${locale}`} method="post">
-              <button
+              <Button
                 aria-label={t("logoutAria")}
-                className="flex h-10 w-10 items-center justify-center border border-[var(--primary-container)] bg-[var(--surface)] text-[var(--primary)] shadow-[0_0_8px_rgba(188,19,254,0.26)] transition duration-150 hover:border-[var(--danger)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)] hover:shadow-[0_0_12px_rgba(255,180,171,0.28)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--secondary-container)] active:scale-95"
+                size="icon"
                 title={t("logout")}
                 type="submit"
+                variant="destructive"
               >
                 <span className="sr-only">{t("logout")}</span>
-                <svg aria-hidden="true" className="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                  <path d="M12 3v8" stroke="currentColor" strokeLinecap="round" strokeWidth="2" />
-                  <path d="M7.05 6.75a8 8 0 1 0 9.9 0" stroke="currentColor" strokeLinecap="round" strokeWidth="2" />
-                </svg>
-              </button>
+                <PowerIcon aria-hidden="true" />
+              </Button>
             </form>
           </div>
         </div>

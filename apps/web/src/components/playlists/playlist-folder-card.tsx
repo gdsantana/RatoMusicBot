@@ -1,4 +1,7 @@
 import type { PlaylistSummary } from "@/types/playlists";
+import { FolderIcon } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 
 type PlaylistFolderCardProps = {
   itemsLabel: string;
@@ -9,53 +12,39 @@ type PlaylistFolderCardProps = {
 
 export function PlaylistFolderCard({ itemsLabel, onOpen, playlist, updatedLabel }: PlaylistFolderCardProps) {
   return (
-    <button
-      className="group min-h-48 min-w-0 border border-[var(--outline-variant)] bg-[rgba(14,14,14,0.72)] p-4 text-left transition hover:border-[var(--primary-container)] hover:bg-[rgba(188,19,254,0.08)] focus:outline-none focus:ring-2 focus:ring-[rgba(188,19,254,0.34)] active:scale-[0.99]"
+    <Card
+      className="min-h-48 cursor-pointer transition-colors hover:bg-muted/50 focus-within:ring-2 focus-within:ring-ring"
       onClick={() => onOpen(playlist)}
-      type="button"
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") onOpen(playlist);
+      }}
+      role="button"
+      tabIndex={0}
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="grid h-12 w-16 place-items-center border border-[rgba(188,19,254,0.42)] bg-[rgba(188,19,254,0.12)] text-3xl text-[var(--primary)] shadow-[0_0_16px_rgba(188,19,254,0.14)]" aria-hidden="true">
-          <FolderIcon />
-        </div>
+      <CardHeader>
+        <div className="flex items-start justify-between gap-3">
+          <div className="grid size-10 place-items-center rounded-lg bg-primary/10 text-primary" aria-hidden="true">
+            <FolderIcon className="size-5" />
+          </div>
         <div className="flex shrink-0 gap-2">
-          <Badge>{playlist.access}</Badge>
-          <Badge>{playlist.visibility}</Badge>
+            <Badge variant="secondary">{playlist.access}</Badge>
+            <Badge variant="outline">{playlist.visibility}</Badge>
         </div>
-      </div>
-
-      <h4 className="font-display terminal-glow-text mt-5 line-clamp-2 text-2xl font-extrabold uppercase tracking-[-0.04em] text-[var(--primary)] group-hover:text-[var(--secondary)]">
-        {playlist.name}
-      </h4>
-      <p className="mt-2 line-clamp-2 min-h-10 text-xs leading-5 text-[var(--on-surface-muted)]">
+        </div>
+        <CardTitle className="line-clamp-2 text-xl">{playlist.name}</CardTitle>
+      </CardHeader>
+      <CardContent className="line-clamp-2 min-h-10 text-sm text-muted-foreground">
         {playlist.description || updatedLabel}
-      </p>
-      <div className="mt-5 flex items-center justify-between gap-3 border-t border-[var(--outline-variant)] pt-3">
-        <span className="font-label text-[0.62rem] uppercase tracking-[0.14em] text-[var(--secondary-container)]">
+      </CardContent>
+      <CardFooter className="mt-auto justify-between gap-3 text-xs">
+        <span className="font-mono text-secondary">
           {itemsLabel}: {playlist.itemsCount}
         </span>
-        <span className="font-label truncate text-[0.58rem] uppercase tracking-[0.12em] text-[var(--outline)]">
+        <span className="truncate font-mono text-muted-foreground">
           {formatDate(playlist.updatedAt)}
         </span>
-      </div>
-    </button>
-  );
-}
-
-function Badge({ children }: { children: string }) {
-  return (
-    <span className="font-label border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] px-2 py-1 text-[0.54rem] uppercase tracking-[0.12em] text-[var(--on-surface-muted)]">
-      {children}
-    </span>
-  );
-}
-
-function FolderIcon() {
-  return (
-    <svg aria-hidden="true" className="h-7 w-7" fill="none" viewBox="0 0 24 24">
-      <path d="M3.5 7.5h6l1.8 2h9.2v7.8a2.2 2.2 0 01-2.2 2.2H5.7a2.2 2.2 0 01-2.2-2.2V7.5z" stroke="currentColor" strokeLinejoin="round" strokeWidth="1.7" />
-      <path d="M3.5 7.5V6.7a2.2 2.2 0 012.2-2.2h3.7l2 2.2h5.9a2.2 2.2 0 012.2 2.2v.6" stroke="currentColor" strokeLinejoin="round" strokeWidth="1.7" />
-    </svg>
+      </CardFooter>
+    </Card>
   );
 }
 

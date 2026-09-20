@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import type { BotHealthResponse } from "@/types/bot-api";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 type StatusState =
   | { status: "loading" }
@@ -75,17 +76,17 @@ function StatusShell({
   variant: "card" | "compact" | "inline";
 }) {
   const toneClass = {
-    danger: "border-[rgba(255,180,171,0.55)] bg-[var(--danger-soft)] text-[var(--danger)] shadow-[0_0_14px_rgba(255,180,171,0.16)]",
-    neutral: "border-[var(--outline-variant)] bg-[var(--surface-container-high)] text-[var(--on-surface)]",
-    success: "border-[rgba(52,211,153,0.55)] bg-[var(--success-soft)] text-emerald-100 shadow-[0_0_16px_rgba(52,211,153,0.16)]",
-    warning: "border-[rgba(245,158,11,0.55)] bg-[var(--warning-soft)] text-amber-100 shadow-[0_0_14px_rgba(245,158,11,0.14)]",
+    danger: "border-destructive/50 bg-destructive/10 text-destructive-foreground",
+    neutral: "text-foreground",
+    success: "border-success/50 bg-success/10 text-success",
+    warning: "border-warning/50 bg-warning/10 text-warning",
   }[tone];
 
   const compactToneClass = {
-    danger: "text-[var(--danger)]",
-    neutral: "text-[var(--secondary-container)]",
-    success: "text-[var(--success)]",
-    warning: "text-[var(--warning)]",
+    danger: "text-destructive-foreground",
+    neutral: "text-secondary",
+    success: "text-success",
+    warning: "text-warning",
   }[tone];
 
   if (variant === "compact") {
@@ -93,8 +94,8 @@ function StatusShell({
 
     return (
       <aside aria-label={`${compactLabel} ${value}`} aria-live="polite" className="flex min-h-8 items-center gap-2" role="status">
-        <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full bg-current shadow-[0_0_12px_currentColor] ${compactToneClass}`} />
-        <span className="font-label min-w-0 truncate text-[0.64rem] font-bold uppercase leading-none tracking-[0.13em] text-[var(--on-surface)] tabular-nums">
+        <span aria-hidden="true" className={`size-2 shrink-0 rounded-full bg-current ${compactToneClass}`} />
+        <span className="min-w-0 truncate font-mono text-xs font-medium tabular-nums">
           <span className="opacity-70">{compactLabel}</span> <span className={compactToneClass}>{value}</span>
         </span>
       </aside>
@@ -103,12 +104,12 @@ function StatusShell({
 
   if (variant === "inline") {
     return (
-      <aside className={`min-h-[52px] border px-3 py-2 ${toneClass}`}>
+      <aside className={`min-h-[52px] rounded-lg border px-3 py-2 ${toneClass}`}>
         <div className="flex h-full min-h-9 items-center gap-2">
-          <span className="h-2 w-2 shrink-0 rounded-full bg-current shadow-[0_0_14px_currentColor]" />
+          <span className="size-2 shrink-0 rounded-full bg-current" />
           <div className="min-w-0">
-            <p className="font-label text-[0.62rem] font-semibold uppercase leading-none tracking-[0.18em] opacity-75">{label}</p>
-            <p className="font-label mt-1 truncate text-xs font-bold uppercase leading-none tracking-[0.14em] tabular-nums">{value}</p>
+            <p className="text-xs opacity-75">{label}</p>
+            <p className="mt-1 truncate font-mono text-xs font-medium tabular-nums">{value}</p>
           </div>
         </div>
       </aside>
@@ -116,13 +117,12 @@ function StatusShell({
   }
 
   return (
-    <aside className={`crt-panel w-full border p-4 ${toneClass}`}>
-      <div className="flex items-center justify-between gap-3">
-        <p className="font-label text-[0.65rem] font-semibold uppercase tracking-[0.2em] opacity-80">{label}</p>
-        <span className="h-2.5 w-2.5 rounded-full bg-current shadow-[0_0_16px_currentColor]" />
-      </div>
-      <p className="font-display mt-3 text-2xl font-extrabold uppercase tracking-[-0.03em] tabular-nums">{value}</p>
-      {detail ? <p className="mt-2 break-words text-pretty text-sm opacity-80">{detail}</p> : null}
-    </aside>
+    <Card className={`w-full ${toneClass}`}>
+      <CardHeader>
+        <div className="flex items-center justify-between gap-3"><CardDescription>{label}</CardDescription><span className="size-2.5 rounded-full bg-current" /></div>
+        <CardTitle className="text-2xl tabular-nums">{value}</CardTitle>
+      </CardHeader>
+      {detail ? <CardContent className="break-words text-pretty text-sm opacity-80">{detail}</CardContent> : null}
+    </Card>
   );
 }

@@ -12,6 +12,10 @@ import { PlaylistErrorState } from "./playlist-error-state";
 import { PlaylistFolderCard } from "./playlist-folder-card";
 import { PlaylistSkeleton } from "./playlist-skeleton";
 import { PlaylistToolbar } from "./playlist-toolbar";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 type PlaylistExplorerProps = {
   canControl: boolean;
@@ -381,12 +385,10 @@ export function PlaylistExplorer({ canControl, onAddToQueue, onPlay }: PlaylistE
   ];
 
   return (
-    <section className="min-h-[620px] min-w-0 crt-panel corner-brackets neon-purple-border p-3 sm:p-5 lg:min-h-[calc(100dvh-260px)]" aria-label={t("playlistsAria")}>
-      <div className="flex h-full min-h-[580px] flex-col overflow-hidden border border-[rgba(188,19,254,0.28)] bg-[radial-gradient(circle_at_20%_12%,rgba(188,19,254,0.16),transparent_24rem),radial-gradient(circle_at_88%_30%,rgba(0,251,251,0.1),transparent_22rem),var(--surface-container-lowest)]">
+    <Card className="neon-purple-border min-h-[620px] min-w-0 p-3 sm:p-5 lg:min-h-[calc(100dvh-260px)]" aria-label={t("playlistsAria")}>
+      <div className="flex h-full min-h-[580px] flex-col overflow-hidden rounded-xl border bg-background">
         {notice ? (
-          <div aria-live="polite" className="border-b border-[rgba(52,211,153,0.4)] bg-[var(--success-soft)] px-4 py-2 text-sm text-[var(--success)]">
-            <span className="font-label">$</span> {notice}
-          </div>
+          <Alert aria-live="polite" className="rounded-none border-x-0 border-t-0 border-success/40 text-success"><AlertDescription>{notice}</AlertDescription></Alert>
         ) : null}
         {selectedPlaylist ? (
             <PlaylistDetail
@@ -420,18 +422,18 @@ export function PlaylistExplorer({ canControl, onAddToQueue, onPlay }: PlaylistE
             />
         ) : (
           <>
-            <div className="flex flex-col gap-3 border-b border-[var(--outline-variant)] p-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-col gap-3 border-b p-4 lg:flex-row lg:items-center lg:justify-between">
               <div className="min-w-0 max-w-3xl">
-                <p className="font-label text-[0.62rem] uppercase tracking-[0.18em] text-[var(--secondary-container)]">{t("playlistsEyebrow")}</p>
-                <h3 className="font-display terminal-glow-text mt-1 text-balance text-2xl font-extrabold uppercase tracking-[-0.04em] text-[var(--secondary)] sm:text-3xl">
+                <p className="font-mono text-xs text-secondary">{t("playlistsEyebrow")}</p>
+                <h3 className="mt-1 text-balance text-2xl font-semibold sm:text-3xl">
                   {t("playlistsTitle")}
                 </h3>
-                <p className="mt-2 max-w-2xl text-pretty text-xs leading-5 text-[var(--on-surface-muted)] sm:text-sm">{t("playlistsCopy")}</p>
+                <p className="mt-2 max-w-2xl text-pretty text-sm text-muted-foreground">{t("playlistsCopy")}</p>
               </div>
               <div className="flex shrink-0 flex-wrap gap-2">
-                <button className="arcade-button h-10 px-3 text-[0.62rem]" onClick={() => setShowCreatePlaylist(true)} type="button">
+                <Button onClick={() => setShowCreatePlaylist(true)} type="button">
                   {t("playlistCreateButton")}
-                </button>
+                </Button>
               </div>
             </div>
 
@@ -448,21 +450,18 @@ export function PlaylistExplorer({ canControl, onAddToQueue, onPlay }: PlaylistE
               />
             ) : null}
 
-            <div className="grid gap-3 border-b border-[var(--outline-variant)] p-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
+            <div className="grid gap-3 border-b p-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
               <PlaylistToolbar label={t("playlistsSearchLabel")} onSearchChange={setPlaylistSearch} placeholder={t("playlistsSearchPlaceholder")} search={playlistSearch} />
-              <div className="flex gap-2 overflow-x-auto" aria-label={t("playlistsFiltersAria")} role="group">
+              <ToggleGroup aria-label={t("playlistsFiltersAria")} className="overflow-x-auto" onValueChange={(value) => { if (value) setPlaylistFilter(value as PlaylistFilter); }} type="single" value={playlistFilter} variant="outline">
                 {playlistFilters.map((filter) => (
-                  <button
-                    aria-pressed={playlistFilter === filter.value}
-                    className={`font-label inline-flex h-11 shrink-0 items-center border px-4 text-[0.62rem] uppercase tracking-[0.12em] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(0,251,251,0.35)] ${playlistFilter === filter.value ? "border-[var(--secondary-container)] bg-[var(--secondary-soft)] text-[var(--secondary-container)]" : "border-[var(--outline-variant)] bg-[var(--surface-container-low)] text-[var(--on-surface-muted)] hover:border-[var(--primary-container)] hover:text-[var(--primary)]"}`}
+                  <ToggleGroupItem
                     key={filter.value}
-                    onClick={() => setPlaylistFilter(filter.value)}
-                    type="button"
+                    value={filter.value}
                   >
                     {filter.label}
-                  </button>
+                  </ToggleGroupItem>
                 ))}
-              </div>
+              </ToggleGroup>
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
@@ -489,9 +488,9 @@ export function PlaylistExplorer({ canControl, onAddToQueue, onPlay }: PlaylistE
                   </div>
                   {playlistPagination?.hasMore ? (
                     <div className="mt-5 flex justify-center">
-                      <button className="arcade-button h-11 px-5 text-xs" onClick={loadMorePlaylists} type="button">
+                      <Button onClick={loadMorePlaylists} type="button">
                         {t("playlistLoadMore")}
-                      </button>
+                      </Button>
                     </div>
                   ) : null}
                 </>
@@ -500,7 +499,7 @@ export function PlaylistExplorer({ canControl, onAddToQueue, onPlay }: PlaylistE
           </>
         )}
       </div>
-    </section>
+    </Card>
   );
 }
 

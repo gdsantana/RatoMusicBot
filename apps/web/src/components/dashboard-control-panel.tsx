@@ -23,6 +23,15 @@ import type {
   Song,
 } from "@/types/bot-api";
 import type { PlaylistItem } from "@/types/playlists";
+import { ChevronUpIcon, SearchIcon } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 type DashboardControlPanelProps = {
   displayName: string;
@@ -675,103 +684,83 @@ function SessionDock({
   t: DashboardTranslations;
 }) {
   return (
-    <div className="min-w-0 crt-panel corner-brackets neon-cyan-border p-3 sm:p-4">
+    <Card className="neon-cyan-border min-w-0">
+      <CardContent>
       <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(360px,0.52fr)] xl:items-start">
         <div className="min-w-0">
           <div className="grid gap-3 md:grid-cols-2">
-            <label className="block min-w-0">
-              <span className="font-label text-[0.62rem] uppercase tracking-[0.14em] text-[var(--primary)]">{t("guildLabel")}</span>
-              <div className="relative mt-2">
-                <select
-                  className="h-12 w-full appearance-none border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] py-0 pl-3 pr-10 text-sm text-[var(--on-surface)] outline-none transition-colors focus:border-[var(--secondary-container)] focus:ring-2 focus:ring-[rgba(0,251,251,0.22)]"
-                  onChange={(event) => onGuildChange(event.target.value)}
-                  value={selectedGuildId}
-                >
-                  <option value="">{t("guildPlaceholder")}</option>
+            <Field>
+              <FieldLabel>{t("guildLabel")}</FieldLabel>
+              <Select onValueChange={onGuildChange} value={selectedGuildId}>
+                <SelectTrigger className="w-full"><SelectValue placeholder={t("guildPlaceholder")} /></SelectTrigger>
+                <SelectContent>
                   {guilds.map((guild) => (
-                    <option key={guild.id} value={guild.id}>{guild.name}</option>
+                    <SelectItem key={guild.id} value={guild.id}>{guild.name}</SelectItem>
                   ))}
-                </select>
-                <svg aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--secondary-container)]" fill="none" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                  <path d="M7 10l5 5 5-5" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" />
-                </svg>
-              </div>
-            </label>
+                </SelectContent>
+              </Select>
+            </Field>
 
-            <label className="block min-w-0">
-              <span className="font-label text-[0.62rem] uppercase tracking-[0.14em] text-[var(--primary)]">{t("channelLabel")}</span>
-              <div className="relative mt-2">
-                <select
-                  className="h-12 w-full appearance-none border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] py-0 pl-3 pr-10 text-sm text-[var(--on-surface)] outline-none transition-colors focus:border-[var(--secondary-container)] focus:ring-2 focus:ring-[rgba(0,251,251,0.22)] disabled:opacity-50"
-                  disabled={!selectedGuildId || channels.length === 0}
-                  onChange={(event) => onChannelChange(event.target.value)}
-                  value={selectedChannelId}
-                >
-                  <option value="">{t("channelPlaceholder")}</option>
+            <Field>
+              <FieldLabel>{t("channelLabel")}</FieldLabel>
+              <Select disabled={!selectedGuildId || channels.length === 0} onValueChange={onChannelChange} value={selectedChannelId}>
+                <SelectTrigger className="w-full"><SelectValue placeholder={t("channelPlaceholder")} /></SelectTrigger>
+                <SelectContent>
                   {channels.map((channel) => (
-                    <option key={channel.id} value={channel.id}>{channel.name}</option>
+                    <SelectItem key={channel.id} value={channel.id}>{channel.name}</SelectItem>
                   ))}
-                </select>
-                <svg aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--secondary-container)]" fill="none" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                  <path d="M7 10l5 5 5-5" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" />
-                </svg>
-              </div>
-            </label>
+                </SelectContent>
+              </Select>
+            </Field>
           </div>
         </div>
 
-        <div className="min-w-0 border border-[var(--outline-variant)] bg-[rgba(14,14,14,0.72)] p-3">
+        <div className="min-w-0 rounded-lg border bg-muted/20 p-3">
           <div className="mb-3">
             <div className="mb-2 flex items-center justify-between gap-3">
-              <p className="font-label text-[0.62rem] uppercase tracking-[0.14em] text-[var(--primary)]">{t("playbackTargetTitle")}</p>
-              <p className="hidden truncate text-xs text-[var(--on-surface-muted)] md:block">{t("playbackTargetCopy")}</p>
+              <p className="text-sm font-medium">{t("playbackTargetTitle")}</p>
+              <p className="hidden truncate text-xs text-muted-foreground md:block">{t("playbackTargetCopy")}</p>
             </div>
-            <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label={t("playbackTargetTitle")}>
+            <ToggleGroup aria-label={t("playbackTargetTitle")} className="grid w-full grid-cols-2" onValueChange={(value) => { if (value) onPlaybackTargetChange(value as PlaybackTarget); }} type="single" value={playbackTarget} variant="outline">
               {playbackTargets.map((target) => (
-                <button
-                  aria-checked={playbackTarget === target}
-                  className={`font-label inline-flex h-10 min-w-0 items-center justify-center overflow-hidden whitespace-nowrap border px-1.5 text-[0.52rem] uppercase leading-none tracking-[0.04em] transition-colors active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(0,251,251,0.35)] ${playbackTarget === target ? "border-[var(--secondary-container)] bg-[var(--secondary-soft)] text-[var(--secondary-container)] shadow-[0_0_8px_rgba(0,251,251,0.22)]" : "border-[var(--outline-variant)] bg-[var(--surface-container-low)] text-[var(--on-surface-muted)] hover:border-[var(--primary-container)] hover:text-[var(--primary)]"}`}
+                <ToggleGroupItem
                   key={target}
-                  onClick={() => onPlaybackTargetChange(target)}
-                  role="radio"
-                  type="button"
+                  value={target}
                 >
                   {t(`playbackTarget.${target}`)}
-                </button>
+                </ToggleGroupItem>
               ))}
-            </div>
+            </ToggleGroup>
           </div>
           <div className="mb-2 flex items-center justify-between gap-3">
-            <p className="font-label text-[0.62rem] uppercase tracking-[0.14em] text-[var(--primary)]">{t("loopTitle")}</p>
-            <p className="hidden truncate text-xs text-[var(--on-surface-muted)] md:block">{t("loopCopy")}</p>
+            <p className="text-sm font-medium">{t("loopTitle")}</p>
+            <p className="hidden truncate text-xs text-muted-foreground md:block">{t("loopCopy")}</p>
           </div>
-          <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label={t("loopTitle")}>
+          <ToggleGroup aria-label={t("loopTitle")} className="grid w-full grid-cols-3" disabled={!canUseQueueCommands} onValueChange={(value) => { if (value) onLoopChange(value as LoopMode); }} type="single" value={loop} variant="outline">
             {loopModes.map((mode) => (
-              <button
-                aria-checked={loop === mode}
-                className={`font-label inline-flex h-10 min-w-0 items-center justify-center overflow-hidden whitespace-nowrap border px-1.5 text-[0.5rem] uppercase leading-none tracking-[0.03em] transition-colors active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(0,251,251,0.35)] disabled:cursor-not-allowed disabled:opacity-45 sm:text-[0.52rem] ${loop === mode ? "border-[var(--secondary-container)] bg-[var(--secondary-soft)] text-[var(--secondary-container)] shadow-[0_0_8px_rgba(0,251,251,0.22)]" : "border-[var(--outline-variant)] bg-[var(--surface-container-low)] text-[var(--on-surface-muted)] hover:border-[var(--primary-container)] hover:text-[var(--primary)]"}`}
-                disabled={!canUseQueueCommands}
+              <ToggleGroupItem
                 key={mode}
-                onClick={() => onLoopChange(mode)}
-                role="radio"
-                type="button"
+                value={mode}
               >
                 {getLoopLabel(mode, t)}
-              </button>
+              </ToggleGroupItem>
             ))}
-          </div>
+          </ToggleGroup>
         </div>
       </div>
 
-      <div aria-live="polite" className="mt-3 flex min-w-0 flex-col gap-2 border-l-2 border-[var(--secondary-container)] bg-[var(--surface-container-lowest)] px-3 py-2 text-sm text-[var(--on-surface-muted)] sm:flex-row sm:items-center sm:justify-between">
+      <Alert aria-live="polite" className="mt-3">
+        <AlertDescription className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <p className="min-w-0 break-words" role={errorMessage ? "alert" : undefined}>
-          <span className="font-label text-[var(--secondary-container)]">$</span> {errorMessage ?? statusMessage}
+          {errorMessage ?? statusMessage}
         </p>
-        <p className="font-label shrink-0 truncate text-[0.62rem] uppercase tracking-[0.12em] text-[var(--outline)]">
+        <p className="shrink-0 truncate font-mono text-xs text-muted-foreground">
           guild:{selectedGuild?.name ?? t("noGuild")} // {playbackTarget === "browser" ? "browser:local" : `voice:${selectedChannel?.name ?? t("noChannel")}`}
         </p>
-      </div>
-    </div>
+        </AlertDescription>
+      </Alert>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -818,7 +807,7 @@ function DashboardFooter({
   t: DashboardTranslations;
   youtubeLink: string;
 }) {
-  const footerClassName = `fixed inset-x-0 bottom-0 z-50 border-t border-[rgba(188,19,254,0.65)] bg-[rgba(14,14,14,0.94)] px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 shadow-[0_0_18px_rgba(188,19,254,0.24)] backdrop-blur transition-[max-height,box-shadow] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${isQueueExpanded ? "max-h-[82vh] overflow-hidden shadow-[0_-18px_42px_rgba(188,19,254,0.18)]" : "max-h-44 overflow-hidden"}`;
+  const footerClassName = `fixed inset-x-0 bottom-0 z-50 border-t bg-card/95 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur transition-[max-height] duration-300 ${isQueueExpanded ? "max-h-[82vh] overflow-hidden" : "max-h-44 overflow-hidden"}`;
 
   return (
     <footer className={footerClassName} aria-label={t("footerAria")}>
@@ -882,19 +871,19 @@ function QueueToggleButton({
   t: DashboardTranslations;
 }) {
   return (
-    <button
+    <Button
       aria-expanded={isQueueExpanded}
       aria-label={isQueueExpanded ? t("queueDrawerClose") : t("queueDrawerToggle")}
-      className={`absolute right-4 top-3 z-10 inline-flex h-12 w-12 items-center justify-center border border-[rgba(0,251,251,0.55)] bg-[rgba(14,14,14,0.92)] text-[var(--secondary-container)] shadow-[0_0_12px_rgba(0,251,251,0.18)] transition-[transform,background-color,border-color,box-shadow] duration-300 ease-out hover:border-[var(--secondary-container)] hover:bg-[var(--secondary-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(0,251,251,0.35)] ${isQueueExpanded ? "rotate-180 shadow-[0_0_18px_rgba(0,251,251,0.34)]" : "rotate-0"}`}
+      className="absolute right-4 top-3 z-10"
       onClick={onToggleQueueExpanded}
+      size="icon-lg"
       type="button"
+      variant="secondary"
     >
       <span className="sr-only">{isQueueExpanded ? t("queueDrawerClose") : t("queueDrawerToggle")}</span>
-      <span aria-hidden="true" className="font-label text-lg leading-none">⌃</span>
-      <span className="font-label absolute -bottom-1.5 -right-1.5 min-w-5 border border-[var(--outline-variant)] bg-[var(--surface-container-lowest)] px-1 text-center text-[0.55rem] leading-4 text-[var(--primary)]">
-        {queuedSongs.length}
-      </span>
-    </button>
+      <ChevronUpIcon aria-hidden="true" className={`transition-transform ${isQueueExpanded ? "rotate-180" : ""}`} />
+      <Badge className="absolute -bottom-2 -right-2 min-w-5 justify-center px-1" variant="outline">{queuedSongs.length}</Badge>
+    </Button>
   );
 }
 
@@ -917,11 +906,11 @@ function FooterYoutubeInput({
 }) {
   return (
     <form className="self-center" onSubmit={(event) => { event.preventDefault(); onSubmitTrack(); }}>
-      <div className="grid grid-cols-[minmax(0,1fr)_112px] items-center gap-2">
-        <div className="flex h-12 items-center border border-[var(--secondary-container)] bg-[rgba(14,14,14,0.88)] shadow-[0_0_8px_rgba(0,251,251,0.1)] transition focus-within:ring-2 focus-within:ring-[rgba(0,251,251,0.22)]">
-          <span className="font-label px-3 text-[var(--secondary-container)]">&gt;</span>
-          <input
-            className="h-full w-full bg-transparent pr-3 text-sm text-[var(--on-surface)] outline-none placeholder:text-[var(--outline)]"
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+        <div className="relative">
+          <SearchIcon aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 z-10 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            className="pl-8"
             id="youtube-footer-link"
             aria-label={t("youtubeLabel")}
             onChange={(event) => onYoutubeLinkChange(event.target.value)}
@@ -930,9 +919,9 @@ function FooterYoutubeInput({
             value={youtubeLink}
           />
         </div>
-        <button className="arcade-button h-12 whitespace-nowrap px-3 text-xs disabled:opacity-45" disabled={!canControl || !youtubeLink.trim()} type="submit">
+        <Button className="whitespace-nowrap" disabled={!canControl || !youtubeLink.trim()} type="submit">
           {isPending || commandBusy ? t("buttons.loading") : t("buttons.addTrack")}
-        </button>
+        </Button>
       </div>
     </form>
   );
@@ -965,12 +954,12 @@ function FloatingPlayer({
 
   return (
     <aside aria-label={t("nowPlaying")} aria-live="polite" className="grid items-center gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
-      <div className="flex h-12 min-w-0 items-center border border-[rgba(188,19,254,0.65)] bg-[rgba(14,14,14,0.88)] px-3 shadow-[0_0_10px_rgba(188,19,254,0.2)]">
+      <div className="flex min-h-10 min-w-0 items-center rounded-lg border bg-background px-3">
         <div className="flex min-w-0 flex-1 items-center gap-3">
           <Equalizer active={playbackState === "playing" && hasTrack} />
           <div className="min-w-0">
-            <p className="font-label text-[0.55rem] uppercase leading-none tracking-[0.14em] text-[var(--secondary-container)]">{t("nowPlaying")}</p>
-            <h3 className="mt-1 truncate text-xs font-bold uppercase leading-tight text-[var(--secondary)]">{currentSong?.title ?? t("playerEmpty")}</h3>
+            <p className="font-mono text-xs leading-none text-secondary">{t("nowPlaying")}</p>
+            <h3 className="mt-1 truncate text-xs font-medium leading-tight">{currentSong?.title ?? t("playerEmpty")}</h3>
           </div>
         </div>
       </div>
@@ -1005,13 +994,13 @@ function QueueDrawer({
   t: DashboardTranslations;
 }) {
   return (
-    <section className={`min-h-0 overflow-hidden border border-[var(--outline-variant)] bg-[rgba(14,14,14,0.72)] transition-[opacity,transform] delay-75 duration-300 ease-out ${isQueueExpanded ? "translate-y-0 opacity-100" : "translate-y-4 opacity-0"}`} aria-label={t("queueDrawerTitle")}>
-      <div className="flex items-center justify-between gap-3 border-b border-[var(--outline-variant)] px-3 py-2">
-        <h2 className="font-label text-[0.62rem] uppercase tracking-[0.14em] text-[var(--primary)]">{t("queueDrawerTitle")}</h2>
-        <span className="font-label text-[0.58rem] uppercase tracking-[0.12em] text-[var(--outline)]">{t("queueCount", { count: queuedSongs.length })}</span>
+    <section className={`min-h-0 overflow-hidden rounded-xl border bg-background transition-[opacity,transform] delay-75 duration-300 ${isQueueExpanded ? "translate-y-0 opacity-100" : "translate-y-4 opacity-0"}`} aria-label={t("queueDrawerTitle")}>
+      <div className="flex items-center justify-between gap-3 border-b px-3 py-2">
+        <h2 className="text-sm font-medium">{t("queueDrawerTitle")}</h2>
+        <Badge variant="secondary">{t("queueCount", { count: queuedSongs.length })}</Badge>
       </div>
       {queuedSongs.length === 0 ? (
-        <p className="px-3 py-6 text-sm text-[var(--on-surface-muted)]">{t("queueEmpty")}</p>
+        <p className="px-3 py-6 text-sm text-muted-foreground">{t("queueEmpty")}</p>
       ) : (
         <ol className="max-h-[42vh] overflow-y-auto px-2 py-2">
           {queuedSongs.map((song, index) => (
@@ -1058,9 +1047,9 @@ function QueueSongRow({
   const controlsDisabled = !canUseQueueCommands || commandBusy;
 
   return (
-    <li className="grid gap-2 border-b border-[rgba(255,255,255,0.08)] px-2 py-3 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+    <li className="grid gap-2 border-b px-2 py-3 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
       <div className="grid min-w-0 grid-cols-[72px_minmax(0,1fr)] items-center gap-3">
-        <div className="relative h-12 w-[72px] overflow-hidden border border-[var(--outline-variant)] bg-[var(--surface-container-low)] shadow-[0_0_10px_rgba(0,251,251,0.08)]">
+        <div className="relative h-12 w-[72px] overflow-hidden rounded-md border bg-muted">
           {song.thumbnailUrl ? (
             <img
               alt={t("thumbnailAlt", { title: song.title })}
@@ -1069,14 +1058,14 @@ function QueueSongRow({
               src={song.thumbnailUrl}
             />
           ) : (
-            <div className="flex h-full w-full items-center justify-center text-[var(--secondary-container)]">
+            <div className="flex h-full w-full items-center justify-center text-secondary">
               <PlaybackIcon type="play" />
             </div>
           )}
         </div>
         <div className="min-w-0">
-          <p className="font-label text-[0.56rem] uppercase tracking-[0.12em] text-[var(--secondary-container)]">#{index + 1} // {song.duration}</p>
-          <h3 className="mt-1 truncate text-sm font-bold uppercase text-[var(--on-surface)]">{song.title}</h3>
+          <p className="font-mono text-xs text-secondary">#{index + 1} // {song.duration}</p>
+          <h3 className="mt-1 truncate text-sm font-medium">{song.title}</h3>
         </div>
       </div>
       <div className="grid grid-cols-4 gap-1.5 sm:flex sm:shrink-0">
@@ -1099,31 +1088,33 @@ function QueueSongRow({
 
 function QueueActionButton({ children, disabled, label, onClick }: { children: ReactNode; disabled: boolean; label: string; onClick: () => void }) {
   return (
-    <button
+    <Button
       aria-label={label}
-      className="inline-flex h-9 min-w-9 items-center justify-center border border-[var(--outline-variant)] bg-[var(--surface-container-low)] px-2 text-xs font-bold text-[var(--secondary-container)] transition-colors hover:border-[var(--secondary-container)] hover:bg-[var(--secondary-soft)] disabled:cursor-not-allowed disabled:opacity-35"
       disabled={disabled}
       onClick={onClick}
+      size="icon"
       title={label}
       type="button"
+      variant="outline"
     >
       {children}
-    </button>
+    </Button>
   );
 }
 
 function PlayerIconButton({ disabled, icon, label, onClick, secondary = false }: { disabled: boolean; icon: "pause" | "play" | "skip" | "stop"; label: string; onClick: () => void; secondary?: boolean }) {
   return (
-    <button
+    <Button
       aria-label={label}
-      className={`arcade-button inline-flex h-12 w-12 items-center justify-center px-2.5 text-xs disabled:opacity-35 ${secondary ? "arcade-button-secondary" : ""}`}
       disabled={disabled}
       onClick={onClick}
+      size="icon"
       title={label}
       type="button"
+      variant={secondary ? "secondary" : "default"}
     >
       <PlaybackIcon type={icon} />
-    </button>
+    </Button>
   );
 }
 
@@ -1145,7 +1136,7 @@ function Equalizer({ active }: { active: boolean }) {
     <div className="flex h-6 items-end gap-1" aria-hidden="true">
       {bars.map((height, index) => (
         <span
-          className={`equalizer-bar w-1.5 bg-[var(--secondary-container)] shadow-[0_0_10px_rgba(0,251,251,0.42)] ${active ? "equalizer-bar-active" : "opacity-35"}`}
+          className={`equalizer-bar w-1.5 rounded-sm bg-secondary ${active ? "equalizer-bar-active" : "opacity-35"}`}
           key={`${height}-${index}`}
           style={{ animationDelay: `${index * -120}ms`, height: `${active ? height : 28}%` }}
         />

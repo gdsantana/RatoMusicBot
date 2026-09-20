@@ -1,4 +1,6 @@
 import type { PlaylistSummary } from "@/types/playlists";
+import { ChevronRightIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
 
 type PlaylistBreadcrumbProps = {
   onBack: () => void;
@@ -8,18 +10,14 @@ type PlaylistBreadcrumbProps = {
 
 export function PlaylistBreadcrumb({ onBack, playlist, rootLabel }: PlaylistBreadcrumbProps) {
   return (
-    <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-xs text-[var(--on-surface-muted)]">
-      <button
-        className="font-label shrink-0 uppercase tracking-[0.14em] text-[var(--secondary-container)] transition hover:text-[var(--secondary)] focus:outline-none focus:ring-2 focus:ring-[rgba(0,251,251,0.28)]"
-        onClick={onBack}
-        type="button"
-      >
+    <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1 text-sm text-muted-foreground">
+      <Button onClick={onBack} size="sm" type="button" variant="ghost">
         {rootLabel}
-      </button>
+      </Button>
       {playlist ? (
         <>
-          <span aria-hidden="true" className="text-[var(--outline)]">/</span>
-          <span aria-current="page" className="font-label min-w-0 truncate uppercase tracking-[0.12em] text-[var(--primary)]">
+          <ChevronRightIcon aria-hidden="true" className="size-4 shrink-0" />
+          <span aria-current="page" className="min-w-0 truncate font-mono text-primary">
             {playlist.name}
           </span>
         </>

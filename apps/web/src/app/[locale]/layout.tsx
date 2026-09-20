@@ -4,6 +4,7 @@ import { hasLocale, NextIntlClientProvider } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { routing } from "@/i18n/routing";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import "../globals.css";
 
 const displayFont = JetBrains_Mono({
@@ -53,9 +54,11 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
   setRequestLocale(locale);
 
   return (
-    <html className={`${displayFont.variable} ${bodyFont.variable} ${labelFont.variable}`} lang={locale}>
+    <html className={`dark ${displayFont.variable} ${bodyFont.variable} ${labelFont.variable}`} lang={locale}>
       <body>
-        <NextIntlClientProvider>{children}</NextIntlClientProvider>
+        <NextIntlClientProvider>
+          <TooltipProvider>{children}</TooltipProvider>
+        </NextIntlClientProvider>
       </body>
     </html>
   );

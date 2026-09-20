@@ -4,6 +4,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useTransition } from "react";
 import { usePathname, useRouter } from "@/i18n/navigation";
 import { type Locale, routing } from "@/i18n/routing";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 const labels: Record<Locale, string> = {
   en: "En",
@@ -25,20 +26,17 @@ export function LanguageSelector() {
   }
 
   return (
-    <label className="font-label flex min-h-11 items-center bg-transparent text-[0.68rem] uppercase tracking-[0.08em] text-[var(--secondary-container)]">
-      <select
-        aria-label={t("label")}
-        className="bg-transparent px-1 py-2 text-[var(--secondary-container)] outline-none disabled:opacity-60"
-        disabled={isPending}
-        onChange={(event) => handleChange(event.target.value)}
-        value={locale}
-      >
+    <Select disabled={isPending} onValueChange={handleChange} value={locale}>
+      <SelectTrigger aria-label={t("label")} className="w-20 font-mono uppercase" size="sm">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent position="popper">
         {routing.locales.map((item) => (
-          <option className="bg-[var(--surface)] text-[var(--on-surface)]" key={item} value={item}>
+          <SelectItem className="uppercase" key={item} value={item}>
             {labels[item]}
-          </option>
+          </SelectItem>
         ))}
-      </select>
-    </label>
+      </SelectContent>
+    </Select>
   );
 }
