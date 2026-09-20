@@ -4,6 +4,7 @@ import { hasLocale, NextIntlClientProvider } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { routing } from "@/i18n/routing";
+import { NavigationLoader } from "@/components/navigation-loader";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import "../globals.css";
 
@@ -57,7 +58,10 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
     <html className={`dark ${displayFont.variable} ${bodyFont.variable} ${labelFont.variable}`} lang={locale}>
       <body>
         <NextIntlClientProvider>
-          <TooltipProvider>{children}</TooltipProvider>
+          <TooltipProvider>
+            <NavigationLoader />
+            {children}
+          </TooltipProvider>
         </NextIntlClientProvider>
       </body>
     </html>
