@@ -36,7 +36,7 @@
     "requestedBy": "requested_by",
     "signal": "[ SIGNAL ]",
     "commandLine": "[ COMMAND_LINE ]",
-    "connectBot": "[ CONNECT BOT ]",
+    "connectBot": "[ OPEN DASHBOARD ]",
     "footerStatus": "Rato Music // SYSTEM_STABLE",
     "accessNotice": {
       "label": "[ RESTRICTED ACCESS ]",

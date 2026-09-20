@@ -385,7 +385,7 @@ export function PlaylistExplorer({ canControl, onAddToQueue, onPlay }: PlaylistE
   ];
 
   return (
-    <Card className="neon-purple-border min-h-[620px] min-w-0 p-3 sm:p-5 lg:min-h-[calc(100dvh-260px)]" aria-label={t("playlistsAria")}>
+    <Card className="neon-purple-border min-h-[620px] min-w-0 rounded-[22px] p-3 sm:rounded-[30px] sm:p-5 lg:min-h-[calc(100dvh-260px)]" aria-label={t("playlistsAria")}>
       <div className="flex h-full min-h-[580px] flex-col overflow-hidden rounded-xl border bg-background">
         {notice ? (
           <Alert aria-live="polite" className="rounded-none border-x-0 border-t-0 border-success/40 text-success"><AlertDescription>{notice}</AlertDescription></Alert>

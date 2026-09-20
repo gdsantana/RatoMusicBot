@@ -48,7 +48,7 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
         <div className="mx-auto flex min-h-14 max-w-[1536px] items-center justify-between gap-3 px-3 py-2 md:px-10">
           <Link className="group flex min-w-0 items-center gap-3 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring" href="/">
             <span className="relative size-9 shrink-0 overflow-hidden rounded-lg border bg-black md:size-10">
-              <Image alt="RatoMusicBot" className="object-cover object-[50%_58%] transition-transform duration-200 group-hover:scale-105" fill priority sizes="40px" src={ratLogo} />
+              <Image alt="RatoMusicBot" className="-outline-offset-1 object-cover object-[50%_58%] outline outline-1 outline-white/10 transition-transform duration-200 group-hover:scale-105" fill priority sizes="40px" src={ratLogo} />
             </span>
             <span className="min-w-0">
               <span className="terminal-glow-text font-display block truncate text-sm font-semibold text-primary md:text-lg">RatoMusicBot</span>

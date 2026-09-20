@@ -27,7 +27,7 @@ export default async function LoginPage({ params, searchParams }: LoginPageProps
       <Card className="neon-purple-border w-full max-w-lg">
         <CardHeader className="items-center text-center">
           <div className="relative mb-4 size-28 overflow-hidden rounded-xl border bg-black">
-            <Image alt={t("mascotAlt")} className="object-cover object-[50%_58%]" fill priority sizes="112px" src={ratLogo} />
+            <Image alt={t("mascotAlt")} className="-outline-offset-1 object-cover object-[50%_58%] outline outline-1 outline-white/10" fill priority sizes="112px" src={ratLogo} />
           </div>
           <CardDescription className="font-mono text-secondary">{t("authRequired")}</CardDescription>
           <CardTitle className="terminal-glow-text text-3xl sm:text-4xl">{t("title")}<span className="cursor-blink text-primary">_</span></CardTitle>

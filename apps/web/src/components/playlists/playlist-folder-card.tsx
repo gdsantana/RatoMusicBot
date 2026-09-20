@@ -13,7 +13,7 @@ type PlaylistFolderCardProps = {
 export function PlaylistFolderCard({ itemsLabel, onOpen, playlist, updatedLabel }: PlaylistFolderCardProps) {
   return (
     <Card
-      className="min-h-48 cursor-pointer transition-colors hover:bg-muted/50 focus-within:ring-2 focus-within:ring-ring"
+      className="interactive-card min-h-48 cursor-pointer hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
       onClick={() => onOpen(playlist)}
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") onOpen(playlist);

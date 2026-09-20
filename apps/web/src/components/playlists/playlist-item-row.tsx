@@ -26,7 +26,7 @@ export function PlaylistItemRow({ canControl, canDelete, isDeleting, item, label
   return (
     <li className="grid min-w-0 gap-3 rounded-xl border bg-card p-3 transition-colors hover:bg-muted/30 sm:grid-cols-[92px_minmax(0,1fr)_auto] sm:items-center">
       <div className="aspect-video overflow-hidden rounded-lg border bg-muted sm:aspect-auto sm:h-16">
-        <img className="h-full w-full object-cover" src={item.thumbnailUrl} alt={labels.thumbnailAlt} loading="lazy" />
+        <img className="h-full w-full -outline-offset-1 object-cover outline outline-1 outline-white/10" src={item.thumbnailUrl} alt={labels.thumbnailAlt} loading="lazy" />
       </div>
       <div className="min-w-0">
         <p className="font-mono text-xs text-muted-foreground">#{String(item.position + 1).padStart(2, "0")}</p>

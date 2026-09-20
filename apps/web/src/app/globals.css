@@ -190,7 +190,11 @@ body::after {
   box-shadow: 0 0 12px rgba(188, 19, 254, 0.18);
 }
 
-[data-slot="card"]:hover {
+.interactive-card {
+  transition: box-shadow 150ms ease-out, background-color 150ms ease-out;
+}
+
+.interactive-card:hover {
   box-shadow: 0 0 14px rgba(188, 19, 254, 0.28), 0 0 20px rgba(0, 251, 251, 0.1);
 }
 

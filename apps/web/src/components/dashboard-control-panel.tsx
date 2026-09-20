@@ -1053,7 +1053,7 @@ function QueueSongRow({
           {song.thumbnailUrl ? (
             <img
               alt={t("thumbnailAlt", { title: song.title })}
-              className="h-full w-full object-cover"
+              className="h-full w-full -outline-offset-1 object-cover outline outline-1 outline-white/10"
               loading="lazy"
               src={song.thumbnailUrl}
             />
