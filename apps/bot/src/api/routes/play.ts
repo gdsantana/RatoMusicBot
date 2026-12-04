@@ -121,7 +121,8 @@ export async function registerPlayRoutes(app: FastifyInstance, context: ApiConte
       guildId: request.body.guildId,
       voiceChannelId: request.body.voiceChannelId,
       query: request.body.link,
-      requester: 'API'
+      requester: 'API',
+      playRequestId: typeof request.headers['x-play-request-id'] === 'string' ? request.headers['x-play-request-id'] : undefined
     });
 
     if (!result.ok) {

@@ -73,6 +73,15 @@ export async function hasPlatformAccess(supabase: SupabaseClient, userId: string
   return Boolean(data);
 }
 
+export async function canViewOperationalLogs(supabase: SupabaseClient, userId: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from("platform_allowed_users")
+    .select("can_view_logs")
+    .eq("user_id", userId)
+    .maybeSingle();
+  return !error && data?.can_view_logs === true;
+}
+
 export async function requirePlatformAccess(): Promise<PlatformAccessResult> {
   const auth = await requireAuthenticatedUser();
 

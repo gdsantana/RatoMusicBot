@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { PlaylistExplorer } from "@/components/playlists/playlist-explorer";
@@ -61,6 +61,7 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const browserTelemetry = useRef(new Map<string, { proof: string; sent: Set<string> }>());
   const playbackEventEpochRef = useRef(0);
 
   const selectedGuild = guilds.find((guild) => guild.id === selectedGuildId) ?? null;
@@ -70,6 +71,22 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
   const hasBrowserQueue = Boolean(currentSong || queuedSongs.length > 0);
   const canControl = (isBrowserPlayback || Boolean(selectedGuildId && selectedChannelId)) && !commandBusy;
   const canUseQueueCommands = (isBrowserPlayback ? hasBrowserQueue : Boolean(selectedGuildId)) && !commandBusy;
+
+  const reportBrowserEvent = useCallback((url: string, code: string) => {
+    const playRequestId = new URL(url, window.location.origin).searchParams.get("play");
+    if (!playRequestId) return;
+    const telemetry = browserTelemetry.current.get(playRequestId);
+    if (!telemetry || telemetry.sent.has(code)) return;
+    telemetry.sent.add(code);
+    void fetch("/api/logs/browser", {
+      method: "POST",
+      body: JSON.stringify({ playRequestId, proof: telemetry.proof, code }),
+      headers: { "Content-Type": "application/json" },
+      keepalive: true,
+    }).then((response) => {
+      if (!response.ok) telemetry.sent.delete(code);
+    }).catch(() => telemetry.sent.delete(code));
+  }, []);
 
   useEffect(() => {
     if (!browserAudioUrl || !isBrowserPlayback) {
@@ -82,15 +99,21 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
       return;
     }
 
+    let active = true;
     audio.play().then(() => {
+      if (!active) return;
       setPlaybackState("playing");
       setStatusMessage(t("status.browserPlaying"));
     }).catch((error) => {
-      setPlaybackState("paused");
+      if (!active || error?.name === "AbortError") return;
+      const blocked = error?.name === "NotAllowedError";
+      if (blocked || !audio.error) reportBrowserEvent(browserAudioUrl, blocked ? "AUTOPLAY_BLOCKED" : "MEDIA_PLAY_ERROR");
+      setPlaybackState(blocked ? "paused" : "error");
       setErrorMessage(getErrorMessage(error));
-      setStatusMessage(t("status.browserAutoplayBlocked"));
+      setStatusMessage(t(blocked ? "status.browserAutoplayBlocked" : "status.browserStreamFailed"));
     });
-  }, [browserAudioUrl, isBrowserPlayback, t]);
+    return () => { active = false; };
+  }, [browserAudioUrl, isBrowserPlayback, reportBrowserEvent, t]);
 
   useEffect(() => {
     let ignore = false;
@@ -315,6 +338,13 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
     setLoop(queueData.data.loop);
   }
 
+  function syncBrowserPlay(data: BotBrowserPlayResponse["data"]) {
+    if (data.telemetry) {
+      browserTelemetry.current.set(data.telemetry.playRequestId, { proof: data.telemetry.proof, sent: new Set() });
+    }
+    syncBrowserQueue(data.queue);
+  }
+
   function syncBrowserQueue(queue: BotBrowserQueue) {
     setCurrentSong(queue.currentSong);
     setQueuedSongs(queue.songs);
@@ -335,7 +365,7 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
           body: JSON.stringify({ link: youtubeLink.trim() }),
           method: "POST",
         });
-        syncBrowserQueue(data.data.queue);
+        syncBrowserPlay(data.data);
       } else {
         await fetchJson<BotCommandResponse>("/api/bot/commands/play", {
           body: JSON.stringify({ guildId: selectedGuildId, link: youtubeLink.trim(), voiceChannelId: selectedChannelId }),
@@ -364,7 +394,7 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
           body: JSON.stringify({ link: item.youtubeUrl }),
           method: "POST",
         });
-        syncBrowserQueue(data.data.queue);
+        syncBrowserPlay(data.data);
       } else {
         await fetchJson<BotCommandResponse>("/api/bot/commands/play", {
           body: JSON.stringify({ guildId: selectedGuildId, link: item.youtubeUrl, voiceChannelId: selectedChannelId }),
@@ -633,11 +663,18 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
       <audio
         className="hidden"
         onEnded={handleBrowserEnded}
-        onError={() => {
-          if (isBrowserPlayback && browserAudioUrl) {
-            setPlaybackState("error");
-            setErrorMessage(t("status.browserStreamFailed"));
+        onPlaying={(event) => {
+          if (isBrowserPlayback && browserAudioUrl && event.currentTarget.currentSrc === new URL(browserAudioUrl, window.location.origin).href) {
+            reportBrowserEvent(browserAudioUrl, "PLAYBACK_STARTED");
           }
+        }}
+        onError={(event) => {
+          const code = event.currentTarget.error?.code;
+          if (!isBrowserPlayback || !browserAudioUrl || !code || code === 1) return;
+          if (event.currentTarget.currentSrc !== new URL(browserAudioUrl, window.location.origin).href) return;
+          reportBrowserEvent(browserAudioUrl, code === 2 ? "MEDIA_NETWORK_ERROR" : code === 3 ? "MEDIA_DECODE_ERROR" : "MEDIA_UNSUPPORTED");
+          setPlaybackState("error");
+          setErrorMessage(t("status.browserStreamFailed"));
         }}
         ref={audioRef}
         src={browserAudioUrl ?? undefined}
@@ -1180,7 +1217,8 @@ function getBrowserStreamUrl(queue: BotBrowserQueue) {
     return null;
   }
 
-  return `/api/bot${queue.currentStreamUrl}`;
+  const url = `/api/bot${queue.currentStreamUrl}`;
+  return queue.currentPlayRequestId ? `${url}?play=${encodeURIComponent(queue.currentPlayRequestId)}` : url;
 }
 
 function parsePlaybackSnapshot(value: string): BotPlaybackSnapshotEvent | null {

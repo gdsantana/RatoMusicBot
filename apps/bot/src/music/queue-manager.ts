@@ -9,7 +9,8 @@ import {
 } from '@discordjs/voice';
 import type { VoiceBasedChannel } from 'discord.js';
 
-import { createDiscordYouTubeStream } from './youtube-stream';
+import { getSongLogContext, logOperational } from '../logs/operational-log';
+import { createDiscordYouTubeStream, getStreamHttpStatus } from './youtube-stream';
 import {
   beginGuildPlaybackEpoch,
   publishGuildPlayback,
@@ -19,6 +20,7 @@ import {
 export type LoopMode = 'off' | 'song' | 'queue';
 
 const INACTIVITY_DISCONNECT_TIMEOUT_MS = 5 * 60 * 1000;
+type LoggedResource = { song: Song; generation: number };
 
 export type Song = {
   title: string;
@@ -52,6 +54,7 @@ export class GuildQueue {
   private generation = 0;
   private destroyed = false;
   private advancing = false;
+  private loggedGeneration = -1;
   private suppressNextIdle = false;
   private inactivityTimer: NodeJS.Timeout | null = null;
   private streamAbortController: AbortController | null = null;
@@ -75,10 +78,23 @@ export class GuildQueue {
       this.onPlayerIdle();
     });
 
+    this.player.on(AudioPlayerStatus.Playing, (_previous, next) => {
+      const metadata = next.resource.metadata as LoggedResource | null;
+      if (!metadata || metadata.generation !== this.generation || metadata.generation === this.loggedGeneration) return;
+      this.loggedGeneration = metadata.generation;
+      logOperational({ ...getSongLogContext(metadata.song), guildId: this.guildId, level: 'info', stage: 'player',
+        code: 'PLAYBACK_STARTED', message: 'Discord audio player started' });
+    });
+
     this.player.on('error', (error) => {
-      console.error(`[Player Error] Servidor ${this.guildId}:`, error);
-      if (this.currentSong) {
-        void this.songEvents.get(this.currentSong)?.onPlaybackError?.(this.currentSong, error);
+      const metadata = error.resource.metadata as LoggedResource | null;
+      if (this.destroyed || (metadata && metadata.generation !== this.generation) || this.streamAbortController?.signal.aborted) return;
+      const song = metadata?.song ?? this.currentSong;
+      logOperational({ ...getSongLogContext(song), guildId: this.guildId, level: 'error', stage: 'player',
+        code: 'DISCORD_PLAYER_ERROR', message: error.message, httpStatus: getStreamHttpStatus(error) });
+      if (song) {
+        const callback = this.songEvents.get(song)?.onPlaybackError;
+        if (callback) void this.notifySongEvent(song, () => callback(song, error));
       }
       this.publish();
       this.onPlayerIdle();
@@ -109,6 +125,12 @@ export class GuildQueue {
   }
 
   private bindVoiceConnectionEvents(connection: VoiceConnection): void {
+    connection.on('error', (error) => {
+      if (this.destroyed || this.connection !== connection) return;
+      logOperational({ ...getSongLogContext(this.currentSong), guildId: this.guildId, level: 'error', stage: 'voice',
+        code: 'VOICE_CONNECTION_ERROR', message: error.message });
+    });
+
     // Monitora o estado da conexão para limpeza se o bot for expulso/desconectado
     connection.on(VoiceConnectionStatus.Disconnected, async () => {
       try {
@@ -120,7 +142,8 @@ export class GuildQueue {
       } catch (error) {
         // Se após 5 segundos não se reconectou, limpa a fila
         if (this.connection === connection) {
-          console.log(`[Voice Connection] Desconectado do servidor ${this.guildId}`);
+          logOperational({ ...getSongLogContext(this.currentSong), guildId: this.guildId, level: 'warn', stage: 'voice',
+            code: 'VOICE_DISCONNECTED', message: 'Discord voice connection did not recover' });
           this.destroy();
         }
       }
@@ -166,7 +189,8 @@ export class GuildQueue {
   async play(song: Song | undefined): Promise<void> {
     if (!song) {
       if (this.currentSong) {
-        void this.songEvents.get(this.currentSong)?.onFinished?.();
+        const finished = this.songEvents.get(this.currentSong)?.onFinished;
+        if (finished) void this.notifySongEvent(this.currentSong, finished);
       }
       this.currentSong = null;
       this.publish('idle');
@@ -191,6 +215,7 @@ export class GuildQueue {
       }
 
       const resource = createAudioResource(streamInfo.stream, {
+        metadata: { song, generation } satisfies LoggedResource,
         inputType: streamInfo.type
       });
 
@@ -198,15 +223,23 @@ export class GuildQueue {
         if (this.streamAbortController === streamAbortController) this.streamAbortController = null;
       });
 
+      logOperational({ ...getSongLogContext(song), guildId: this.guildId, level: 'info', stage: 'stream',
+        code: 'STREAM_OPENED', message: 'Discord audio stream opened' });
       this.player.play(resource);
       this.publish('playing');
-      void this.songEvents.get(song)?.onNowPlaying?.(song);
+      const callback = this.songEvents.get(song)?.onNowPlaying;
+      if (callback) void this.notifySongEvent(song, () => callback(song));
     } catch (error) {
       if (this.streamAbortController === streamAbortController) this.streamAbortController = null;
       if (this.destroyed || generation !== this.generation || this.currentSong !== song) return;
-      console.error(`[Play Stream Error] Servidor ${this.guildId}:`, error);
+      if (!streamAbortController.signal.aborted) {
+        logOperational({ ...getSongLogContext(song), guildId: this.guildId, level: 'error', stage: 'stream',
+          code: 'STREAM_OPEN_FAILED', message: error instanceof Error ? error.message : 'Discord audio stream failed',
+          httpStatus: getStreamHttpStatus(error) });
+      }
       const playbackError = error instanceof Error ? error : new Error(String(error));
-      void this.songEvents.get(song)?.onPlaybackError?.(song, playbackError);
+      const callback = this.songEvents.get(song)?.onPlaybackError;
+      if (callback) void this.notifySongEvent(song, () => callback(song, playbackError));
       this.publish();
       // A failed automatic transition still needs to advance to the next song.
       this.advancing = false;
@@ -240,7 +273,8 @@ export class GuildQueue {
 
     if (!nextSong) {
       if (this.currentSong) {
-        void this.songEvents.get(this.currentSong)?.onFinished?.();
+        const finished = this.songEvents.get(this.currentSong)?.onFinished;
+        if (finished) void this.notifySongEvent(this.currentSong, finished);
       }
       this.currentSong = null;
       this.advancing = false;
@@ -272,8 +306,18 @@ export class GuildQueue {
     if (!this.currentSong) {
       const nextSong = this.songs.shift();
       this.play(nextSong);
-    } else {
-      void events?.onQueued?.(song);
+    } else if (events?.onQueued) {
+      const { onQueued } = events;
+      void this.notifySongEvent(song, () => onQueued(song));
+    }
+  }
+
+  private async notifySongEvent(song: Song, callback: () => void | Promise<void>): Promise<void> {
+    try {
+      await callback();
+    } catch {
+      logOperational({ ...getSongLogContext(song), guildId: this.guildId, level: 'warn', stage: 'discord',
+        code: 'PLAYBACK_NOTIFICATION_FAILED', message: 'Could not send the Discord playback notification' });
     }
   }
 

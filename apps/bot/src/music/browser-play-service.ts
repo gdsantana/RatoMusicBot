@@ -1,3 +1,5 @@
+import { getPlayRequestId, logOperational, setSongLogContext } from '../logs/operational-log';
+import { getYouTubeVideoId } from './youtube-stream';
 import { getBrowserQueue, getOrCreateBrowserQueue, deleteBrowserQueue, type BrowserQueueState } from './browser-queue-manager';
 import { LOOP_MODES, isLoopMode } from './loop-service';
 import type { LoopMode, Song } from './queue-manager';
@@ -64,23 +66,30 @@ export async function executeBrowserPlay(input: {
   sessionId: string | null | undefined;
   query: string | null | undefined;
   requester: string;
+  playRequestId?: string;
 }): Promise<BrowserPlayResult> {
   const sessionId = getValidatedSessionId(input.sessionId);
   if (typeof sessionId !== 'string') return sessionId;
 
+  const context = { playRequestId: getPlayRequestId(input.playRequestId) };
+  logOperational({ ...context, level: 'info', stage: 'request', code: 'PLAY_REQUESTED', message: 'Browser playback requested' });
   const query = input.query?.trim() ?? '';
   if (!query) {
+    logOperational({ ...context, level: 'warn', stage: 'request', code: 'EMPTY_QUERY', message: 'No track was provided' });
     return { ok: false, code: 'EMPTY_QUERY', message: 'Provide a link or search query to play music.' };
   }
 
   try {
     const { song, warnings } = await resolveSong(query, input.requester);
     const queue = getOrCreateBrowserQueue(sessionId);
+    const songContext = { ...context, videoId: getYouTubeVideoId(song.url) ?? undefined };
+    setSongLogContext(song, songContext);
     const status = queue.addSong(song);
+    logOperational({ ...songContext, level: 'info', stage: 'queue', code: 'PLAY_ACCEPTED', message: 'Track resolved and accepted by the browser queue' });
 
     return { ok: true, status, song, queue: queue.getState(), warnings };
   } catch (error) {
-    console.error('[Browser Play Service Error]', error);
+    logOperational({ ...context, level: 'error', stage: 'resolve', code: 'SONG_RESOLVE_FAILED', message: 'Could not resolve the requested track' });
     const message = error instanceof Error ? error.message : 'Failed to resolve or process the requested song.';
     return { ok: false, code: 'SONG_RESOLVE_FAILED', message };
   }

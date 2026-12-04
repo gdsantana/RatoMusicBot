@@ -1,5 +1,6 @@
 import './config/load-env';
 
+import { logFatal, logOperational } from './logs/operational-log';
 import { startApiServer } from './api/server';
 import { createDiscordClient } from './discord/client';
 import { registerDiscordEvents } from './discord/events';
@@ -10,14 +11,17 @@ async function main(): Promise<void> {
   registerDiscordEvents(client);
   await startApiServer(client);
   await client.login(process.env.DISCORD_TOKEN);
+  logOperational({ level: 'info', stage: 'process', code: 'BOT_STARTED', message: 'Bot initialized' });
 }
 
-process.on('unhandledRejection', (reason, promise) => {
-  console.error('⚠️ [Unhandled Rejection] em:', promise, 'razão:', reason);
-});
+let exiting = false;
+function exitAfterFatal(code: string, reason: unknown): void {
+  if (exiting) return;
+  exiting = true;
+  void logFatal(code, reason);
+}
 
-process.on('uncaughtException', (error) => {
-  console.error('⚠️ [Uncaught Exception]:', error);
-});
+process.on('unhandledRejection', (reason) => exitAfterFatal('UNHANDLED_REJECTION', reason));
+process.on('uncaughtException', (error) => exitAfterFatal('UNCAUGHT_EXCEPTION', error));
 
-void main();
+void main().catch((error) => exitAfterFatal('BOT_START_FAILED', error));

@@ -1,5 +1,6 @@
 import { MessageFlags, type ChatInputCommandInteraction, type Client, type Interaction } from 'discord.js';
 
+import { logOperational } from '../logs/operational-log';
 import { handlePlayCommand, replyGuildOnly } from './commands/play';
 import { handleLoopCommand, handlePauseCommand, handleResumeCommand, handleSkipCommand, handleStopCommand } from './commands/playback';
 import { handleQueueCommand } from './commands/queue';
@@ -54,7 +55,8 @@ async function handleInteractionCreate(client: Client, interaction: Interaction)
   try {
     await handleChatInputCommand(client, interaction);
   } catch (error) {
-    console.error(`[Command Error] /${interaction.commandName}:`, error);
+    logOperational({ guildId: interaction.guildId, level: 'error', stage: 'discord',
+      code: 'DISCORD_COMMAND_FAILED', message: error instanceof Error ? error.message : 'Discord command failed' });
     await replyCommandError(interaction, '❌ Ocorreu um erro inesperado ao executar este comando.');
   }
 }
@@ -71,6 +73,13 @@ export function registerDiscordEvents(client: Client): void {
   });
 
   client.on('interactionCreate', (interaction) => {
-    void handleInteractionCreate(client, interaction);
+    void handleInteractionCreate(client, interaction).catch(() => {
+      logOperational({ level: 'warn', stage: 'discord', code: 'DISCORD_REPLY_FAILED',
+        message: 'Could not send the Discord interaction reply' });
+    });
+  });
+
+  client.on('error', (error) => {
+    logOperational({ level: 'error', stage: 'discord', code: 'DISCORD_CLIENT_ERROR', message: error.message });
   });
 }

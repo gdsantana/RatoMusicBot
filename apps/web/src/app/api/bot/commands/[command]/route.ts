@@ -1,7 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getGuildIdFromBody, getJsonBody, toJsonResponse } from "@/lib/api/bot-route";
 import { logCommandAudit, requireGuildPermission } from "@/lib/auth/permissions";
 import { fetchBotApi } from "@/lib/bot-api";
+import { fetchPlaybackCommand } from "@/lib/operational-logs.server";
 
 const ALLOWED_COMMANDS = new Set(["loop", "pause", "play", "queue-move", "queue-play-now", "queue-remove", "resume", "skip", "stop"]);
 
@@ -49,10 +51,9 @@ export async function POST(request: Request, context: RouteContext) {
     return permission.response;
   }
 
-  const response = await fetchBotApi(`/commands/${command}`, {
-    body: JSON.stringify(body),
-    method: "POST",
-  });
+  const response = command === "play"
+    ? await fetchPlaybackCommand("/commands/play", body, { playRequestId: randomUUID(), guildId, signal: request.signal })
+    : await fetchBotApi(`/commands/${command}`, { body: JSON.stringify(body), method: "POST" });
 
   await logCommandAudit(permission.context.supabase, {
     command,
@@ -61,5 +62,5 @@ export async function POST(request: Request, context: RouteContext) {
     userId: permission.context.user.id,
   });
 
-  return toJsonResponse(response);
+  return command === "play" ? response : toJsonResponse(response);
 }

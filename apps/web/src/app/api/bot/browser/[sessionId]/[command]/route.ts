@@ -1,7 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getJsonBody, toJsonResponse } from "@/lib/api/bot-route";
 import { requirePlatformAccess } from "@/lib/auth/permissions";
 import { fetchBotApi } from "@/lib/bot-api";
+import { fetchPlaybackCommand, signBrowserPlayback } from "@/lib/operational-logs.server";
 
 const ALLOWED_POST_COMMANDS = new Set(["loop", "play", "queue-move", "queue-play-now", "queue-remove", "skip", "stop"]);
 
@@ -83,6 +85,22 @@ export async function POST(request: Request, context: RouteContext) {
 
   if (!permission.ok) {
     return permission.response;
+  }
+
+  if (command === "play") {
+    const playRequestId = randomUUID();
+    const response = await fetchPlaybackCommand(`/browser/${sessionId}/play`, body, {
+      playRequestId,
+      signal: request.signal,
+    });
+    if (!response.ok) return response;
+
+    const payload = await response.json();
+    const proof = signBrowserPlayback(playRequestId, permission.context.user.id);
+    return NextResponse.json({
+      ...payload,
+      data: { ...payload.data, telemetry: proof ? { playRequestId, proof } : undefined },
+    });
   }
 
   const response = await fetchBotApi(`/browser/${sessionId}/${command}`, {
