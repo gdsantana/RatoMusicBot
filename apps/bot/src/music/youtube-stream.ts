@@ -1,3 +1,4 @@
+import { getSongLogContext, logOperational, type PlayLogContext } from '../logs/operational-log';
 import { demuxProbe } from '@discordjs/voice';
 import { execFile, spawn } from 'node:child_process';
 import { PassThrough, Readable } from 'node:stream';
@@ -409,10 +410,17 @@ export function getYouTubeVideoId(url: string): string | null {
   }
 }
 
+export function getStreamHttpStatus(error: unknown): number | undefined {
+  if (!(error instanceof Error)) return undefined;
+  const status = error.message.match(/HTTP(?: Error)?\s+([45][0-9]{2})\b/i)?.[1];
+  return status ? Number(status) : undefined;
+}
+
 export async function openYouTubeAudioResponse(
   videoId: string,
   range?: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  context?: PlayLogContext
 ): Promise<YouTubeAudioResponse> {
   if (!/^[a-zA-Z0-9_-]{6,}$/.test(videoId)) {
     throw new Error(`ID de vídeo do YouTube inválido para stream: ${videoId}`);
@@ -434,6 +442,10 @@ export async function openYouTubeAudioResponse(
         const response = await fetch(resolved.info.url, { headers, signal });
 
         if (response.ok && response.body) {
+          if (errors.length || forceRefresh) {
+            logOperational({ ...context, videoId, level: 'warn', stage: 'stream', code: 'STREAM_FALLBACK_RECOVERED',
+              strategy: strategy.client, message: errors.join(' | ') || 'Refreshed cached media information' });
+          }
           return { response, headers: Object.fromEntries(headers.entries()) };
         }
 
@@ -496,13 +508,17 @@ export async function createDiscordYouTubeStream(song: Song, signal?: AbortSigna
     try {
       stream = await createYtDlpDownloadStream(videoId, strategy, signal);
       const streamInfo = await demuxProbe(stream);
+      if (errors.length) {
+        logOperational({ ...getSongLogContext(song), videoId, level: 'warn', stage: 'stream',
+          code: 'STREAM_FALLBACK_RECOVERED', strategy: strategy.client, message: errors.join(' | ') });
+      }
       streamInfo.stream.once('close', () => stream?.destroy());
       return streamInfo;
     } catch (error) {
       stream?.destroy();
       if (signal?.aborted) throw new Error('Abertura do stream do YouTube cancelada');
       const message = error instanceof Error ? error.message : String(error);
-      errors.push(sanitizeDiagnostic(message));
+      errors.push(`${strategy.client}: ${sanitizeDiagnostic(message)}`);
     }
   }
 

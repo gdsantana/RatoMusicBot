@@ -109,6 +109,7 @@ export type BotCommandResponse<TData = unknown> = {
 export type BotBrowserQueue = {
   currentSong: Song | null;
   currentStreamUrl: string | null;
+  currentPlayRequestId?: string | null;
   loop: LoopMode;
   sessionId: string;
   songs: Song[];
@@ -132,6 +133,7 @@ export type BotBrowserPlayResponse = {
   ok: true;
   data: {
     queue: BotBrowserQueue;
+    telemetry?: { playRequestId: string; proof: string };
     song: Song;
     status: "started" | "queued";
     warnings: string[];

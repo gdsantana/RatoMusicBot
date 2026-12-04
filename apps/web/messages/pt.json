@@ -298,5 +298,38 @@
     "oauthRedirectMissing": "O redirecionamento OAuth do Discord não foi criado.",
     "unexpectedLoginError": "Erro inesperado no login.",
     "discordFailed": "Falha ao autenticar com Discord."
+  },
+  "logs": {
+    "title": "Logs",
+    "back": "Dashboard",
+    "description": "Diagnóstico do bot e da reprodução nos últimos sete dias.",
+    "level": "Nível",
+    "source": "Origem",
+    "allLevels": "Todos os níveis",
+    "allSources": "Todas as origens",
+    "requestId": "ID da solicitação",
+    "requestFormat": "Insira o ID completo da solicitação.",
+    "search": "Buscar",
+    "connecting": "Conectando…",
+    "live": "Ao vivo",
+    "reconnecting": "Reconectando…",
+    "retry": "Tentar novamente",
+    "loading": "Carregando logs…",
+    "empty": "Nenhum log corresponde aos filtros.",
+    "error": "Não foi possível carregar os logs.",
+    "loadMore": "Carregar logs anteriores",
+    "guildId": "Servidor Discord",
+    "videoId": "Vídeo",
+    "strategy": "Estratégia",
+    "levels": {
+      "error": "Erro",
+      "warn": "Aviso",
+      "info": "Informação"
+    },
+    "sources": {
+      "bot": "Bot",
+      "web_server": "Plataforma",
+      "browser": "Navegador"
+    }
   }
 }

@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { Readable } from 'node:stream';
 
+import { getPlayRequestId, getSongLogContext, logOperational } from '../../logs/operational-log';
 import {
   executeBrowserLoop,
   executeBrowserPlay,
@@ -15,7 +16,9 @@ import {
 } from '../../music/browser-play-service';
 import { getBrowserQueue, type BrowserQueueState } from '../../music/browser-queue-manager';
 import type { LoopMode, Song } from '../../music/queue-manager';
-import { getYouTubeVideoId, openYouTubeAudioResponse } from '../../music/youtube-stream';
+import { getStreamHttpStatus, getYouTubeVideoId, openYouTubeAudioResponse } from '../../music/youtube-stream';
+
+const openedBrowserStreams = new WeakSet<Song>();
 
 type BrowserParams = {
   sessionId: string;
@@ -44,6 +47,7 @@ type BrowserQueueMoveBody = {
 
 type BrowserQueueResponseData = BrowserQueueState & {
   currentStreamUrl: string | null;
+  currentPlayRequestId: string | null;
 };
 
 type BrowserPlayResponse = {
@@ -51,6 +55,7 @@ type BrowserPlayResponse = {
   message: string;
   data: {
     status: 'started' | 'queued';
+    playRequestId: string;
     song: Song;
     warnings: string[];
     queue: BrowserQueueResponseData;
@@ -210,7 +215,8 @@ function getSongStreamUrl(sessionId: string, song: Song | null): string | null {
 function serializeQueue(sessionId: string, queue: BrowserQueueState): BrowserQueueResponseData {
   return {
     ...queue,
-    currentStreamUrl: getSongStreamUrl(sessionId, queue.currentSong)
+    currentStreamUrl: getSongStreamUrl(sessionId, queue.currentSong),
+    currentPlayRequestId: getSongLogContext(queue.currentSong)?.playRequestId ?? null
   };
 }
 
@@ -240,10 +246,12 @@ export async function registerBrowserPlaybackRoutes(app: FastifyInstance): Promi
     '/browser/:sessionId/play',
     { schema: browserPlayRouteSchema },
     async (request, reply) => {
+      const playRequestId = getPlayRequestId(request.headers['x-play-request-id']);
       const result = await executeBrowserPlay({
         sessionId: request.params.sessionId,
         query: request.body.link,
-        requester: 'Browser'
+        requester: 'Browser',
+        playRequestId
       });
 
       if (!result.ok) {
@@ -255,6 +263,7 @@ export async function registerBrowserPlaybackRoutes(app: FastifyInstance): Promi
         message: result.status === 'started' ? 'Browser playback started.' : 'Song added to the browser queue.',
         data: {
           status: result.status,
+          playRequestId,
           song: result.song,
           warnings: result.warnings,
           queue: serializeQueue(request.params.sessionId, result.queue)
@@ -423,11 +432,14 @@ export async function registerBrowserPlaybackRoutes(app: FastifyInstance): Promi
     { schema: browserStreamRouteSchema },
     async (request, reply) => {
       const abortController = new AbortController();
-      reply.raw.once('close', () => abortController.abort());
+      reply.raw.once('close', () => {
+        if (!reply.raw.writableFinished) abortController.abort();
+      });
 
+      const song = getBrowserQueue(request.params.sessionId)?.currentSong;
+      const context = getSongLogContext(song);
       try {
-        const queue = getBrowserQueue(request.params.sessionId);
-        const currentVideoId = queue?.currentSong ? getYouTubeVideoId(queue.currentSong.url) : null;
+        const currentVideoId = song ? getYouTubeVideoId(song.url) : null;
 
         if (currentVideoId !== request.params.videoId) {
           return sendBrowserError(reply, 'INVALID_VIDEO_ID', 'Video is not active in this browser session.');
@@ -435,13 +447,26 @@ export async function registerBrowserPlaybackRoutes(app: FastifyInstance): Promi
 
         const rangeHeader = request.headers.range;
         const range = Array.isArray(rangeHeader) ? rangeHeader[0] : rangeHeader;
-        const { response } = await openYouTubeAudioResponse(request.params.videoId, range, abortController.signal);
+        const { response } = await openYouTubeAudioResponse(request.params.videoId, range, abortController.signal, context);
 
+        if (response.ok && song && !openedBrowserStreams.has(song)) {
+          openedBrowserStreams.add(song);
+          logOperational({ ...context, videoId: request.params.videoId, level: 'info', stage: 'stream',
+            code: 'STREAM_OPENED', message: 'Browser audio stream opened', httpStatus: response.status });
+        }
         forwardAudioHeaders(reply, response);
         const body = response.body ? Readable.fromWeb(response.body as any) : null;
+        body?.once('error', () => {
+          if (abortController.signal.aborted) return;
+          logOperational({ ...context, level: 'error', stage: 'stream', code: 'STREAM_INTERRUPTED',
+            message: 'YouTube audio transfer ended unexpectedly' });
+        });
         return reply.code(response.status).send(body);
       } catch (error) {
-        console.error('[Browser Stream API Error]', error);
+        if (abortController.signal.aborted) return reply;
+        logOperational({ ...context, videoId: request.params.videoId, level: 'error', stage: 'stream',
+          code: 'STREAM_OPEN_FAILED', message: error instanceof Error ? error.message : 'Browser audio stream failed',
+          httpStatus: getStreamHttpStatus(error) });
         const message = error instanceof Error ? error.message : 'Failed to open browser audio stream.';
         return sendBrowserError(reply, 'STREAM_OPEN_FAILED', message);
       }

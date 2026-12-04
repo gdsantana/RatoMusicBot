@@ -3,12 +3,12 @@ import Image from "next/image";
 import { redirect } from "next/navigation";
 import { BotStatusCard } from "@/components/bot-status-card";
 import { DashboardControlPanel } from "@/components/dashboard-control-panel";
-import { hasPlatformAccess } from "@/lib/auth/permissions";
+import { canViewOperationalLogs, hasPlatformAccess } from "@/lib/auth/permissions";
 import { Link } from "@/i18n/navigation";
 import { type Locale, isLocale, localizePath } from "@/i18n/routing";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import ratLogo from "../../../../rato branco enhanced.png";
-import { PowerIcon } from "lucide-react";
+import { ListIcon, PowerIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 type DashboardPageProps = {
@@ -40,6 +40,8 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
     redirect(localizePath("/access-denied", locale));
   }
 
+  const showLogs = await canViewOperationalLogs(supabase, user.id);
+  const logs = await getTranslations("logs");
   const displayName = getDisplayName(user.user_metadata, user.email, t("fallbackUser"));
 
   return (
@@ -57,6 +59,14 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
           </Link>
 
           <div className="flex min-w-0 shrink-0 items-center justify-end gap-2 md:gap-4">
+            {showLogs && (
+              <Button asChild size="sm" variant="ghost">
+                <Link href="/dashboard/logs" aria-label={logs("title")} title={logs("title")}>
+                  <ListIcon aria-hidden="true" />
+                  <span className="hidden sm:inline">{logs("title")}</span>
+                </Link>
+              </Button>
+            )}
             <BotStatusCard variant="compact" />
             <div className="hidden min-w-0 max-w-[220px] border-l pl-4 md:block">
               <p className="truncate text-xs text-secondary">{t("connectedAs", { name: displayName })}</p>

@@ -1,5 +1,6 @@
 import { MessageFlags, type ChatInputCommandInteraction, type Client, type GuildTextBasedChannel } from 'discord.js';
 
+import { getPlayRequestId, logOperational } from '../../logs/operational-log';
 import { executePlay, type FailedExecutePlayResult } from '../../music/play-service';
 import type { QueueEvents } from '../../music/queue-manager';
 
@@ -44,6 +45,7 @@ function getDiscordPlayErrorMessage(result: FailedExecutePlayResult): string {
 }
 
 export async function handlePlayCommand(client: Client, interaction: CachedChatInputCommandInteraction): Promise<void> {
+  const playRequestId = getPlayRequestId(undefined);
   await interaction.deferReply();
 
   const query = interaction.options.getString('link');
@@ -64,6 +66,8 @@ export async function handlePlayCommand(client: Client, interaction: CachedChatI
   const voiceChannel = guildMember.voice?.channel;
 
   if (!voiceChannel) {
+    logOperational({ playRequestId, guildId: interaction.guildId, level: 'warn', stage: 'voice',
+      code: 'REQUESTER_NOT_IN_VOICE', message: 'Requester was not connected to a voice channel' });
     await interaction.editReply('❌ Você precisa estar conectado a um canal de voz para tocar música!');
     return;
   }
@@ -74,6 +78,7 @@ export async function handlePlayCommand(client: Client, interaction: CachedChatI
     voiceChannelId: voiceChannel.id,
     query,
     requester: interaction.user.username,
+    playRequestId,
     events: createDiscordQueueEvents(channel as GuildTextBasedChannel)
   });
 

@@ -298,5 +298,38 @@
     "oauthRedirectMissing": "Discord OAuth redirect was not created.",
     "unexpectedLoginError": "Unexpected login error.",
     "discordFailed": "Unable to authenticate with Discord."
+  },
+  "logs": {
+    "title": "Logs",
+    "back": "Dashboard",
+    "description": "Playback and bot diagnostics from the last seven days.",
+    "level": "Level",
+    "source": "Source",
+    "allLevels": "All levels",
+    "allSources": "All sources",
+    "requestId": "Request ID",
+    "requestFormat": "Enter the full request ID.",
+    "search": "Search",
+    "connecting": "Connecting…",
+    "live": "Live",
+    "reconnecting": "Reconnecting…",
+    "retry": "Retry",
+    "loading": "Loading logs…",
+    "empty": "No logs match these filters.",
+    "error": "Could not load logs.",
+    "loadMore": "Load older logs",
+    "guildId": "Discord server",
+    "videoId": "Video",
+    "strategy": "Strategy",
+    "levels": {
+      "error": "Error",
+      "warn": "Warning",
+      "info": "Info"
+    },
+    "sources": {
+      "bot": "Bot",
+      "web_server": "Platform",
+      "browser": "Browser"
+    }
   }
 }

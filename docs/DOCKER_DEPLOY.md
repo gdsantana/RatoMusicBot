@@ -75,6 +75,22 @@ SUPABASE_SECRET_KEY=sb_secret_xxx
 
 Use the same `BOT_API_TOKEN` in `deploy/bot.env` and `deploy/web.env`.
 
+## Operational logs
+
+Apply [migration 0004](../supabase/migrations/0004_operational_logs.sql) in the same Supabase project used for dashboard authentication. It enables Realtime inserts and schedules the seven-day purge through Supabase Cron. Verify that `purge-operational-logs` appears in the Cron dashboard and has completed a successful run.
+
+The migration creates the PostgreSQL role `rato_log_writer` with insert-only access to diagnostic rows. Set its password through an administrative database session, for example with `\password rato_log_writer` in psql. Set `BOT_LOG_DATABASE_URL` in `deploy/bot.env` to the Supabase connection string for that role. Use TLS with `sslmode=verify-full` and configure the Supabase CA with `NODE_EXTRA_CA_CERTS` if required. Use the session pooler when the deployment host cannot reach the direct database endpoint. In the Supabase pooler URI, the username is `rato_log_writer.<project-ref>`.
+
+Grant dashboard access per operator by running the following statement with the operator's Supabase user ID.
+
+```sql
+update public.platform_allowed_users
+set can_view_logs = true
+where user_id = '<operator-user-uuid>';
+```
+
+The web service writes platform and browser diagnostics through the existing server-side `SUPABASE_SECRET_KEY`. The operator can open **Logs** in the dashboard header. Without a configured bot connection or during a failed write, bot errors fall back to container stderr. Container log rotation is managed by the deployment host.
+
 ## Build And Start
 
 ```bash

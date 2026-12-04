@@ -298,5 +298,38 @@
     "oauthRedirectMissing": "No se creó la redirección OAuth de Discord.",
     "unexpectedLoginError": "Error inesperado en el inicio de sesión.",
     "discordFailed": "No se pudo autenticar con Discord."
+  },
+  "logs": {
+    "title": "Registros",
+    "back": "Panel",
+    "description": "Diagnóstico del bot y de la reproducción de los últimos siete días.",
+    "level": "Nivel",
+    "source": "Origen",
+    "allLevels": "Todos los niveles",
+    "allSources": "Todos los orígenes",
+    "requestId": "ID de solicitud",
+    "requestFormat": "Introduce el ID completo de la solicitud.",
+    "search": "Buscar",
+    "connecting": "Conectando…",
+    "live": "En directo",
+    "reconnecting": "Reconectando…",
+    "retry": "Reintentar",
+    "loading": "Cargando registros…",
+    "empty": "Ningún registro coincide con los filtros.",
+    "error": "No se pudieron cargar los registros.",
+    "loadMore": "Cargar registros anteriores",
+    "guildId": "Servidor de Discord",
+    "videoId": "Video",
+    "strategy": "Estrategia",
+    "levels": {
+      "error": "Error",
+      "warn": "Advertencia",
+      "info": "Información"
+    },
+    "sources": {
+      "bot": "Bot",
+      "web_server": "Plataforma",
+      "browser": "Navegador"
+    }
   }
 }

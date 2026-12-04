@@ -1,5 +1,7 @@
 import type { Client } from 'discord.js';
 
+import { getPlayRequestId, logOperational, setSongLogContext } from '../logs/operational-log';
+import { getYouTubeVideoId } from './youtube-stream';
 import type { QueueEvents, Song } from './queue-manager';
 import { connectToVoiceChannelById, VoiceConnectionServiceError } from './voice-connection-service';
 import { resolveSong } from './youtube-resolver';
@@ -20,6 +22,7 @@ export type ExecutePlayInput = {
   voiceChannelId: string;
   query: string;
   requester: string;
+  playRequestId?: string;
   events?: QueueEvents;
 };
 
@@ -56,9 +59,12 @@ function getVoiceConnectionPlayError(error: VoiceConnectionServiceError): Failed
 }
 
 export async function executePlay(input: ExecutePlayInput): Promise<ExecutePlayResult> {
+  const context = { playRequestId: getPlayRequestId(input.playRequestId), guildId: input.guildId };
+  logOperational({ ...context, level: 'info', stage: 'request', code: 'PLAY_REQUESTED', message: 'Discord playback requested' });
   const query = input.query.trim();
 
   if (!query) {
+    logOperational({ ...context, level: 'warn', stage: 'request', code: 'EMPTY_QUERY', message: 'No track was provided' });
     return { ok: false, code: 'EMPTY_QUERY', message: 'Provide a link or search query to play music.' };
   }
 
@@ -67,15 +73,19 @@ export async function executePlay(input: ExecutePlayInput): Promise<ExecutePlayR
     const status: 'started' | 'queued' = queue.currentSong ? 'queued' : 'started';
 
     const { song, warnings } = await resolveSong(query, input.requester);
+    const songContext = { ...context, videoId: getYouTubeVideoId(song.url) ?? undefined };
+    setSongLogContext(song, songContext);
+    logOperational({ ...songContext, level: 'info', stage: 'queue', code: 'PLAY_ACCEPTED', message: 'Track resolved and accepted by the Discord queue' });
     queue.addSong(song, input.events);
 
     return { ok: true, song, status, warnings };
   } catch (error) {
-    console.error('[Play Service Error]', error);
-
     if (error instanceof VoiceConnectionServiceError) {
+      logOperational({ ...context, level: 'error', stage: 'voice', code: error.code, message: error.message });
       return getVoiceConnectionPlayError(error);
     }
+
+    logOperational({ ...context, level: 'error', stage: 'resolve', code: 'SONG_RESOLVE_FAILED', message: 'Could not resolve the requested track' });
 
     const message = error instanceof Error ? error.message : 'Failed to resolve or process the requested song.';
     return { ok: false, code: 'SONG_RESOLVE_FAILED', message };

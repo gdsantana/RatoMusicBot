@@ -20,7 +20,8 @@
     "fastify": "^5.8.5",
     "libsodium-wrappers": "^0.7.15",
     "opusscript": "^0.0.8",
-    "play-dl": "^1.9.7"
+    "play-dl": "^1.9.7",
+    "postgres": "^4.2.0"
   },
   "devDependencies": {
     "@types/node": "^22.15.21",
