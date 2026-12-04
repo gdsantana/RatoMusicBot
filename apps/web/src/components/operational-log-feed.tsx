@@ -5,30 +5,14 @@ import { useFormatter, useTranslations } from "next-intl";
 import { ChevronDownIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import type { LogPage, LogRow } from "@rato-music/log-files";
 
 const levels = ["error", "warn", "info"] as const;
 const sources = ["bot", "web_server", "browser"] as const;
-const pageSize = 50;
 const retentionMs = 168 * 60 * 60 * 1000;
-const overlapMs = 60_000;
+const overlapMs = 5_000;
 
 type Filters = { level: string; source: string; requestId: string };
-
-type LogRow = {
-  id: string;
-  created_at: string;
-  level: typeof levels[number];
-  source: typeof sources[number];
-  stage: string;
-  code: string;
-  message: string;
-  play_request_id: string | null;
-  guild_id: string | null;
-  video_id: string | null;
-  strategy: string | null;
-  http_status: number | null;
-};
 
 function mergeLogs(existing: LogRow[], rows: LogRow[]): LogRow[] {
   const cutoff = Date.now() - retentionMs;
@@ -37,12 +21,6 @@ function mergeLogs(existing: LogRow[], rows: LogRow[]): LogRow[] {
     if (Date.parse(row.created_at) >= cutoff) result.set(row.id, row);
   }
   return [...result.values()].sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id));
-}
-
-function matches(row: LogRow, filters: Filters): boolean {
-  return (!filters.level || row.level === filters.level)
-    && (!filters.source || row.source === filters.source)
-    && (!filters.requestId || row.play_request_id === filters.requestId);
 }
 
 export function OperationalLogFeed() {
@@ -117,32 +95,36 @@ function LogList({ filters }: { filters: Filters }) {
   const [hasMore, setHasMore] = useState(false);
   const [retry, setRetry] = useState(0);
   const loadOlder = useRef<() => void>(() => {});
-  const lastSync = useRef(Date.now());
+  const lastSync = useRef<number | undefined>(undefined);
+  const historyCursor = useRef<LogRow | undefined>(undefined);
   const { level, source, requestId } = filters;
 
   useEffect(() => {
-    const supabase = createSupabaseBrowserClient();
     const abort = new AbortController();
-    const activeFilters = { level, source, requestId };
-    let cursor: LogRow | undefined;
     let loadingHistory = false;
-    let subscribed = false;
     let catchingUp = false;
-    let reconciliation = 0;
+    let catchUpQueued = false;
 
-    async function queryPage(before?: LogRow, since?: string): Promise<LogRow[]> {
-      let query = supabase.from("operational_logs").select("*")
-        .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(pageSize);
-      if (level) query = query.eq("level", level);
-      if (source) query = query.eq("source", source);
-      if (requestId) query = query.eq("play_request_id", requestId);
-      if (since) query = query.gte("created_at", since);
+    async function queryPage(before?: LogRow, since?: string): Promise<LogPage> {
+      const params = new URLSearchParams();
+      if (level) params.set("level", level);
+      if (source) params.set("source", source);
+      if (requestId) params.set("requestId", requestId);
+      if (since) params.set("since", since);
       if (before) {
-        query = query.or(`created_at.lt.${before.created_at},and(created_at.eq.${before.created_at},id.lt.${before.id})`);
+        params.set("beforeTime", before.created_at);
+        params.set("beforeId", before.id);
       }
-      const { data, error } = await query.abortSignal(abort.signal);
-      if (error) throw error;
-      return data as LogRow[];
+
+      const response = await fetch(`/api/logs?${params}`, { signal: abort.signal, cache: "no-store" });
+      if (response.status === 401 || response.status === 403) {
+        setRows([]);
+        setHasMore(false);
+        events.close();
+        setConnection("reconnecting");
+      }
+      if (!response.ok) throw new Error("Could not load logs");
+      return response.json() as Promise<LogPage>;
     }
 
     async function loadPage() {
@@ -151,11 +133,12 @@ function LogList({ filters }: { filters: Filters }) {
       setFailed(false);
       setLoading(true);
       try {
-        const page = await queryPage(cursor);
+        const page = await queryPage(historyCursor.current);
         if (abort.signal.aborted) return;
-        cursor = page.at(-1) ?? cursor;
-        setRows((current) => mergeLogs(current, page));
-        setHasMore(page.length === pageSize);
+        lastSync.current ??= page.now;
+        historyCursor.current = page.rows.at(-1) ?? historyCursor.current;
+        setRows((current) => mergeLogs(current, page.rows));
+        setHasMore(page.hasMore);
       } catch {
         if (!abort.signal.aborted) setFailed(true);
       } finally {
@@ -164,53 +147,52 @@ function LogList({ filters }: { filters: Filters }) {
       }
     }
 
-    async function catchUp(generation: number) {
+    async function catchUp() {
+      if (catchingUp) {
+        catchUpQueued = true;
+        return;
+      }
       catchingUp = true;
-      const since = new Date(lastSync.current - overlapMs).toISOString();
-      const startedAt = Date.now();
-      let before: LogRow | undefined;
       try {
-        do {
-          const page = await queryPage(before, since);
-          if (abort.signal.aborted || generation !== reconciliation) return;
-          setRows((current) => mergeLogs(current, page));
-          before = page.length === pageSize ? page.at(-1) : undefined;
-        } while (before);
-        lastSync.current = startedAt;
-        setConnection("live");
+        const since = lastSync.current === undefined ? undefined : new Date(lastSync.current - overlapMs).toISOString();
+        const first = await queryPage(undefined, since);
+        if (abort.signal.aborted) return;
+        setRows((current) => mergeLogs(current, first.rows));
+        let page = first;
+        while (since && page.hasMore) {
+          page = await queryPage(page.rows.at(-1), since);
+          if (abort.signal.aborted) return;
+          setRows((current) => mergeLogs(current, page.rows));
+        }
+        lastSync.current = first.now;
+        setConnection(events.readyState === EventSource.OPEN ? "live" : "reconnecting");
       } catch {
-        if (!abort.signal.aborted && generation === reconciliation) setConnection("reconnecting");
+        if (!abort.signal.aborted) setConnection("reconnecting");
       } finally {
-        if (generation === reconciliation) catchingUp = false;
+        catchingUp = false;
+        if (catchUpQueued && !abort.signal.aborted) {
+          catchUpQueued = false;
+          void catchUp();
+        }
       }
     }
 
     setConnection("connecting");
+    const events = new EventSource("/api/logs/events");
+    events.onopen = () => { void catchUp(); };
+    events.addEventListener("changed", () => { void catchUp(); });
+    events.onerror = () => setConnection("reconnecting");
     loadOlder.current = () => { void loadPage(); };
-    void loadPage();
-
-    const subscription = supabase.channel(`operational-logs-${crypto.randomUUID()}`)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "operational_logs" }, ({ new: record }) => {
-        const row = record as LogRow;
-        if (!abort.signal.aborted && matches(row, activeFilters)) setRows((current) => mergeLogs(current, [row]));
-      })
-      .subscribe((status) => {
-        if (abort.signal.aborted) return;
-        reconciliation += 1;
-        subscribed = status === "SUBSCRIBED";
-        catchingUp = false;
-        if (subscribed) void catchUp(reconciliation);
-        else setConnection("reconnecting");
-      });
+    if (lastSync.current === undefined) void loadPage();
 
     const timer = setInterval(() => {
       setRows((current) => mergeLogs(current, []));
-      if (subscribed && !catchingUp) void catchUp(reconciliation);
+      void catchUp();
     }, 30_000);
     return () => {
       abort.abort();
       clearInterval(timer);
-      void supabase.removeChannel(subscription);
+      events.close();
     };
   }, [level, source, requestId, retry]);
 

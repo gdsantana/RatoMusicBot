@@ -1,5 +1,7 @@
 # Logs de reprodução e falhas do bot
 
+Este documento registra o plano original. O armazenamento e o feed ao vivo agora usam arquivos locais e SSE. A configuração atual está nas [instruções de deploy](DOCKER_DEPLOY.md#operational-logs).
+
 A [issue #36](https://github.com/gdsantana/RatoMusicBot/issues/36) pede diagnóstico para quedas do bot e músicas que falham ao tocar. O dashboard deve mostrar os eventos ao vivo e oferecer histórico dos sete dias anteriores.
 
 ## O que o código já faz

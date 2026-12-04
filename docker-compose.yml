@@ -9,9 +9,12 @@ services:
     env_file:
       - ./deploy/bot.env
     environment:
+      OPERATIONAL_LOG_DIR: /var/log/rato-music
       API_PORT: ${API_PORT:-5000}
       API_HOST: 0.0.0.0
       YOUTUBE_POT_PROVIDER_URL: http://youtube-pot-provider:4416
+    volumes:
+      - operational-logs:/var/log/rato-music
     depends_on:
       - youtube-pot-provider
     ports:
@@ -48,6 +51,7 @@ services:
     env_file:
       - ./deploy/web.env
     environment:
+      OPERATIONAL_LOG_DIR: /var/log/rato-music
       BOT_INTERNAL_API_URL: http://rato-music-bot:${API_PORT:-5000}
       HOSTNAME: 0.0.0.0
       NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:?Set NEXT_PUBLIC_SITE_URL in the docker compose env file}
@@ -57,10 +61,15 @@ services:
       PORT: 3000
     ports:
       - "${WEB_PORT:-3000}:3000"
+    volumes:
+      - operational-logs:/var/log/rato-music
     depends_on:
       - rato-music-bot
     networks:
       - rato-network
+
+volumes:
+  operational-logs:
 
 networks:
   rato-network:

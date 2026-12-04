@@ -4,3 +4,4 @@ node_modules/
 apps/bot/dist/
 .next/
 .opencode/
+.operational-logs/
