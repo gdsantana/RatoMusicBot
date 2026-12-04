@@ -1,6 +1,6 @@
 import './config/load-env';
 
-import { logFatal, logOperational } from './logs/operational-log';
+import { logFatal, logOperational, registerOperationalLogRetention } from './logs/operational-log';
 import { startApiServer } from './api/server';
 import { createDiscordClient } from './discord/client';
 import { registerDiscordEvents } from './discord/events';
@@ -24,4 +24,5 @@ function exitAfterFatal(code: string, reason: unknown): void {
 process.on('unhandledRejection', (reason) => exitAfterFatal('UNHANDLED_REJECTION', reason));
 process.on('uncaughtException', (error) => exitAfterFatal('UNCAUGHT_EXCEPTION', error));
 
+registerOperationalLogRetention();
 void main().catch((error) => exitAfterFatal('BOT_START_FAILED', error));

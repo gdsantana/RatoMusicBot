@@ -10,6 +10,7 @@ FROM base AS deps
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/web/package.json ./apps/web/package.json
+COPY packages/shared ./packages/shared
 
 RUN pnpm install --frozen-lockfile --filter @rato-music/web...
 
@@ -37,6 +38,8 @@ ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
 
 WORKDIR /app
+
+RUN install -d -m 0700 -o node -g node /var/log/rato-music
 
 USER node
 

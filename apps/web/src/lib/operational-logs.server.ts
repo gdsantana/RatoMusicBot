@@ -3,23 +3,13 @@ import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { after } from "next/server";
 import { fetchBotApi } from "@/lib/bot-api";
-import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { appendLog, uuidPattern, type LogEntry } from "@rato-music/log-files";
+import { getOperationalLogDirectory } from "@/lib/operational-log-directory";
 import { loadRootEnv } from "@/lib/load-root-env.server";
 
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 let pendingWrites = 0;
 
-type WebLog = {
-  level: "info" | "warn" | "error";
-  source: "web_server" | "browser";
-  stage: string;
-  code: string;
-  message: string;
-  play_request_id?: string;
-  guild_id?: string;
-  video_id?: string;
-  http_status?: number;
-};
+type WebLog = LogEntry & { source: "web_server" | "browser" };
 
 export function recordWebLog(entry: WebLog | Promise<WebLog | null>): void {
   after(async () => {
@@ -32,11 +22,7 @@ export function recordWebLog(entry: WebLog | Promise<WebLog | null>): void {
 
     pendingWrites += 1;
     try {
-      const { error } = await createSupabaseAdminClient()
-        .from("operational_logs")
-        .insert(log)
-        .abortSignal(AbortSignal.timeout(3000));
-      if (error) throw error;
+      await appendLog(getOperationalLogDirectory(), log);
     } catch {
       if (log.level !== "info") console.warn("[Operational log unavailable]", log);
     } finally {

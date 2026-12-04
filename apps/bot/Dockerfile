@@ -8,6 +8,7 @@ FROM base AS deps
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/bot/package.json ./apps/bot/package.json
+COPY packages/shared ./packages/shared
 COPY apps/bot/tsconfig.json ./apps/bot/tsconfig.json
 
 RUN pnpm install --frozen-lockfile --filter @rato-music/bot...
@@ -36,10 +37,13 @@ RUN apt-get update \
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/bot/package.json ./apps/bot/package.json
+COPY packages/shared ./packages/shared
 
 RUN pnpm install --prod --frozen-lockfile --filter @rato-music/bot...
 
 COPY --from=builder /app/apps/bot/dist ./apps/bot/dist
+
+RUN install -d -m 0700 -o node -g node /var/log/rato-music
 
 USER node
 

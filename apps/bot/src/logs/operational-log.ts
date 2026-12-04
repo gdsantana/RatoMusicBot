@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { writeSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { appendLog, startLogRetention, uuidPattern } from '@rato-music/log-files';
 
 export type PlayLogContext = { playRequestId: string; guildId?: string; videoId?: string };
 type OperationalLog = Partial<PlayLogContext> & {
@@ -13,8 +15,11 @@ type OperationalLog = Partial<PlayLogContext> & {
 
 const playLogs = new WeakMap<object, PlayLogContext>();
 const pending = new Set<Promise<void>>();
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-let database: Promise<ReturnType<typeof import('postgres', { with: { 'resolution-mode': 'import' } }).default>> | undefined;
+const logDirectory = resolve(process.env.OPERATIONAL_LOG_DIR || resolve(__dirname, '../../../../.operational-logs'));
+
+export function registerOperationalLogRetention(): void {
+  startLogRetention(logDirectory);
+}
 
 export function getPlayRequestId(value: unknown): string {
   return typeof value === 'string' && uuidPattern.test(value) ? value : randomUUID();
@@ -40,28 +45,19 @@ export function sanitizeLogMessage(value: string): string {
     .trim().slice(0, 1800) || 'Diagnostic details unavailable';
 }
 
-async function persist(log: OperationalLog): Promise<void> {
-  const connection = process.env.BOT_LOG_DATABASE_URL;
-  if (!connection) throw new Error('Log database is unconfigured');
-  database ??= import('postgres').then(({ default: postgres }) => postgres(connection, {
-    max: 1,
-    prepare: false,
-    connect_timeout: 3,
-    queue_timeout: 3,
-    query_timeout: 3,
-    idle_timeout: 10,
-    onnotice: () => {}
-  }));
-  const sql = await database;
-  await sql`
-    insert into public.operational_logs (
-      level, stage, code, message, play_request_id, guild_id, video_id, strategy, http_status
-    ) values (
-      ${log.level}, ${log.stage}, ${log.code}, ${log.message}, ${log.playRequestId ?? null},
-      ${log.guildId && /^[0-9]{1,24}$/.test(log.guildId) ? log.guildId : null},
-      ${log.videoId && /^[a-zA-Z0-9_-]{6,32}$/.test(log.videoId) ? log.videoId : null}, ${log.strategy ?? null}, ${log.httpStatus ?? null}
-    )
-  `;
+function persist(log: OperationalLog): Promise<void> {
+  return appendLog(logDirectory, {
+    source: 'bot',
+    level: log.level,
+    stage: log.stage,
+    code: log.code,
+    message: log.message,
+    play_request_id: log.playRequestId,
+    guild_id: log.guildId && /^[0-9]{1,24}$/.test(log.guildId) ? log.guildId : undefined,
+    video_id: log.videoId && /^[a-zA-Z0-9_-]{6,32}$/.test(log.videoId) ? log.videoId : undefined,
+    strategy: log.strategy,
+    http_status: log.httpStatus,
+  });
 }
 
 function fallback(log: OperationalLog): void {
@@ -74,7 +70,7 @@ function fallback(log: OperationalLog): void {
 
 export function logOperational(entry: OperationalLog): void {
   const log = { ...entry, message: sanitizeLogMessage(entry.message) };
-  if (pending.size >= 32 || !process.env.BOT_LOG_DATABASE_URL) {
+  if (pending.size >= 32) {
     if (log.level !== 'info') fallback(log);
     return;
   }

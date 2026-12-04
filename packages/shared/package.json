@@ -1,0 +1,7 @@
+{
+  "name": "@rato-music/log-files",
+  "version": "1.0.0",
+  "private": true,
+  "main": "./log-files.cjs",
+  "types": "./log-files.d.cts"
+}

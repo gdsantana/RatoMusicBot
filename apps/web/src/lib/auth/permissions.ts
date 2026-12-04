@@ -74,12 +74,29 @@ export async function hasPlatformAccess(supabase: SupabaseClient, userId: string
 }
 
 export async function canViewOperationalLogs(supabase: SupabaseClient, userId: string): Promise<boolean> {
+  const operatorIds = process.env.LOG_OPERATOR_USER_IDS?.split(",").map((id) => id.trim());
+  if (operatorIds?.some(Boolean)) {
+    if (!operatorIds.includes(userId)) return false;
+    return hasPlatformAccess(supabase, userId).catch(() => false);
+  }
+
   const { data, error } = await supabase
     .from("platform_allowed_users")
     .select("can_view_logs")
     .eq("user_id", userId)
     .maybeSingle();
   return !error && data?.can_view_logs === true;
+}
+
+export async function requireOperationalLogsAccess(): Promise<AuthResult> {
+  const auth = await requireAuthenticatedUser();
+  if (!auth.ok) return auth;
+  if (await canViewOperationalLogs(auth.context.supabase, auth.context.user.id)) return auth;
+
+  return {
+    ok: false,
+    response: NextResponse.json({ ok: false, error: { code: "FORBIDDEN" } }, { status: 403 }),
+  };
 }
 
 export async function requirePlatformAccess(): Promise<PlatformAccessResult> {

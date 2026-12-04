@@ -10,6 +10,7 @@
     "start": "next start"
   },
   "dependencies": {
+    "@rato-music/log-files": "workspace:*",
     "@next/env": "^15.5.19",
     "@supabase/ssr": "^0.12.0",
     "@supabase/supabase-js": "^2.108.1",

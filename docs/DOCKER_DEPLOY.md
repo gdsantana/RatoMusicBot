@@ -77,19 +77,19 @@ Use the same `BOT_API_TOKEN` in `deploy/bot.env` and `deploy/web.env`.
 
 ## Operational logs
 
-Apply [migration 0004](../supabase/migrations/0004_operational_logs.sql) in the same Supabase project used for dashboard authentication. It enables Realtime inserts and schedules the seven-day purge through Supabase Cron. Verify that `purge-operational-logs` appears in the Cron dashboard and has completed a successful run.
+Docker Compose mounts the `operational-logs` volume at `/var/log/rato-music` in both containers. The bot writes `bot-YYYY-MM-DD.jsonl` and the web service writes `web-YYYY-MM-DD.jsonl`, with one JSON event per line and UTC dates. The volume persists when either container is recreated. Both services run retention at startup and once a minute. History queries apply the 168-hour cutoff immediately.
 
-The migration creates the PostgreSQL role `rato_log_writer` with insert-only access to diagnostic rows. Set its password through an administrative database session, for example with `\password rato_log_writer` in psql. Set `BOT_LOG_DATABASE_URL` in `deploy/bot.env` to the Supabase connection string for that role. Use TLS with `sslmode=verify-full` and configure the Supabase CA with `NODE_EXTRA_CA_CERTS` if required. Use the session pooler when the deployment host cannot reach the direct database endpoint. In the Supabase pooler URI, the username is `rato_log_writer.<project-ref>`.
+Add the Supabase Auth user IDs of operators to `deploy/web.env`. Each user must already have platform access.
 
-Grant dashboard access per operator by running the following statement with the operator's Supabase user ID.
-
-```sql
-update public.platform_allowed_users
-set can_view_logs = true
-where user_id = '<operator-user-uuid>';
+```env
+LOG_OPERATOR_USER_IDS=first-user-uuid,second-user-uuid
 ```
 
-The web service writes platform and browser diagnostics through the existing server-side `SUPABASE_SECRET_KEY`. The operator can open **Logs** in the dashboard header. Without a configured bot connection or during a failed write, bot errors fall back to container stderr. Container log rotation is managed by the deployment host.
+If this variable is empty, installations that applied migration 0004 can keep using existing `platform_allowed_users.can_view_logs` permissions. New installations can use the environment variable with the existing platform allowlist. The file backend requires no database password or log-specific migration. An old `BOT_LOG_DATABASE_URL` entry can be removed from `deploy/bot.env`.
+
+Deploy the updated images and open **Dashboard → Logs** with an operator account. Trigger playback and confirm that the events appear live. The history and the live connection use the web service, so the dashboard can read records from disk while the bot restarts. The change starts a new history on disk. Databases that already have migration 0004 keep their existing retention job for previously stored rows.
+
+If your reverse proxy buffers streaming responses, apply the same SSE proxy settings used for playback events to `/api/logs/events`. Outside Docker, both apps use `.operational-logs` at the workspace root unless you set the same `OPERATIONAL_LOG_DIR` for both.
 
 ## Build And Start
 
