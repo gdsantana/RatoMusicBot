@@ -29,7 +29,7 @@
   --success-foreground: #042f25;
   --warning: #f59e0b;
   --warning-foreground: #2d1800;
-  --radius: 0.625rem;
+  --radius: 0px;
   --chart-1: #ebb2ff;
   --chart-2: #00fbfb;
   --chart-3: #bc13fe;
@@ -50,6 +50,11 @@
   --cursor-default: url("data:image/svg+xml,%3Csvg width='28' height='28' viewBox='0 0 28 28' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M5 3L20 14L13 15L17 24L13 26L9 17L5 22V3Z' fill='%23131313' stroke='%2300fbfb' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M7 7L16 13.5L11 14.25L13.8 20.7' stroke='%23bc13fe' stroke-width='1.2' stroke-linecap='round'/%3E%3C/svg%3E") 5 3, auto;
   --cursor-pointer: url("data:image/svg+xml,%3Csvg width='30' height='30' viewBox='0 0 30 30' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M7 3L23 15L16 16L20 25L16 27L12 18L7 23V3Z' fill='%23131313' stroke='%23bc13fe' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M9 7L19 14.5L14 15.2L16.8 21.8' stroke='%2300fbfb' stroke-width='1.2' stroke-linecap='round'/%3E%3Ccircle cx='23' cy='7' r='2' fill='%2300fbfb'/%3E%3C/svg%3E") 7 3, pointer;
   --cursor-text: url("data:image/svg+xml,%3Csvg width='24' height='28' viewBox='0 0 24 28' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M10 4H15M12.5 4V24M10 24H15' stroke='%2300fbfb' stroke-width='2.2' stroke-linecap='round'/%3E%3Cpath d='M8 7H17M8 21H17' stroke='%23bc13fe' stroke-width='1.4' stroke-linecap='round'/%3E%3C/svg%3E") 12 14, text;
+}
+
+/* Keep corners square across utilities, custom styles, and portaled components. */
+*, *::before, *::after {
+  border-radius: 0 !important;
 }
 
 @theme inline {

@@ -104,14 +104,10 @@ function StatusShell({
 
   if (variant === "inline") {
     return (
-      <aside className={`min-h-[52px] rounded-lg border px-3 py-2 ${toneClass}`}>
-        <div className="flex h-full min-h-9 items-center gap-2">
-          <span className="size-2 shrink-0 rounded-full bg-current" />
-          <div className="min-w-0">
-            <p className="text-xs opacity-75">{label}</p>
-            <p className="mt-1 truncate font-mono text-xs font-medium tabular-nums">{value}</p>
-          </div>
-        </div>
+      <aside className={`inline-flex shrink-0 items-center gap-2 rounded-lg border px-3 py-2 font-mono text-xs whitespace-nowrap ${toneClass}`} role="status">
+        <span aria-hidden="true" className="size-2 rounded-full bg-current" />
+        <span className="opacity-75">{label}</span>
+        <span className="font-medium">{value}</span>
       </aside>
     );
   }

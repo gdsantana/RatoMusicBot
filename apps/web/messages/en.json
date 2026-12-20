@@ -16,61 +16,58 @@
   },
   "home": {
     "brandTagline": "Arcade Audio System",
-    "heroKicker": "./init_audio_protocol.sh",
-    "heroTitle": "Control your server soundtrack from the dashboard",
-    "heroCopy": "RatoMusicBot turns Discord commands into a visual music machine. Manage queues, control playback, and monitor audio streams per guild in an arcade terminal interface.",
-    "dashboardCta": "[ DASHBOARD ]",
-    "inviteCta": "[ SIGN IN WITH DISCORD ]",
-    "featuresEyebrow": "[ SYSTEM_FEATURES ]",
-    "featuresTitle": "Audio modules for Discord servers",
-    "nowPlaying": "[ NOW_PLAYING ]",
+    "heroTitle": "Music for your Discord",
+    "heroCopy": "Queue tracks and control playback from the dashboard.",
+    "dashboardCta": "Open dashboard",
+    "featuresTitle": "Bot features",
+    "nowPlaying": "Now playing",
     "mascotAlt": "RatoMusicBot glitch mascot",
     "neonRatAlt": "Neon rat",
     "playerPrevious": "Previous",
     "playerPause": "Pause",
     "playerNext": "Next",
-    "playerDemoLabel": "visual demo: real controls in the dashboard",
+    "playerDemoLabel": "Player preview",
     "audioConsole": "[ AUDIO_CONSOLE ]",
     "playerTitle": "Player first. Terminal always.",
     "queueBuffer": "[ QUEUE_BUFFER ]",
     "requestedBy": "requested_by",
     "signal": "[ SIGNAL ]",
-    "commandLine": "[ COMMAND_LINE ]",
+    "commandLine": "Discord commands",
     "connectBot": "[ OPEN DASHBOARD ]",
     "footerStatus": "Rato Music // SYSTEM_STABLE",
     "accessNotice": {
-      "label": "[ RESTRICTED ACCESS ]",
-      "title": "Private-use platform",
-      "copy": "RatoMusicBot access is allowed only for people explicitly authorized by its creator. Signing in with Discord does not grant access automatically.",
-      "contact": "Need access? Contact the creator through the profiles below.",
+      "title": "Restricted access",
+      "contact": "Sign in with Discord and request authorization from the creator to access the dashboard.",
       "creatorLinkAria": "Open the creator's {name} profile in a new tab"
     },
     "features": {
       "serverQueue": {
-        "title": "Server queues",
-        "copy": "Independent queues per guild, with visual state for current track, next track, and buffer."
+        "title": "Queue per server",
+        "copy": "Each server has its own queue. See what’s playing and which tracks are next."
       },
       "sessionControl": {
-        "title": "Session control",
-        "copy": "Play, pause, resume, skip, stop, and loop exposed as arcade controls for live sessions."
+        "title": "Playback controls",
+        "copy": "Pause, resume, skip tracks or turn on repeat."
       },
       "youtube": {
         "title": "YouTube search",
-        "copy": "YouTube search and metadata converted into a musical console experience for Discord."
+        "copy": "Add tracks by name or link."
       },
       "dashboard": {
-        "title": "Connected dashboard",
-        "copy": "Internal Next.js routes protect communication between the web dashboard and the bot HTTP API."
+        "title": "Web dashboard",
+        "copy": "Choose a server and manage music from your browser."
       },
       "status": {
         "title": "Bot status",
-        "copy": "Bot telemetry in HUD mode so you know if the machine is online before pressing play."
+        "copy": "Check whether the bot is online from the dashboard."
       },
       "discord": {
-        "title": "Discord integration",
-        "copy": "Slash commands and the web interface share the same energy: fast, technical, and musical."
+        "title": "Discord commands",
+        "copy": "Control the session with slash commands in your server."
       }
-    }
+    },
+    "demoNotice": "Illustrative example; controls are inactive.",
+    "commandExamples": "Examples of commands available in your server."
   },
   "login": {
     "terminalAuth": "[ TERMINAL_AUTH ]",

@@ -16,61 +16,58 @@
   },
   "home": {
     "brandTagline": "Arcade Audio System",
-    "heroKicker": "./init_audio_protocol.sh",
-    "heroTitle": "Controla la banda sonora de tu servidor desde el panel",
-    "heroCopy": "RatoMusicBot convierte comandos de Discord en una máquina visual de música. Gestiona colas, controla la reproducción y monitorea streams de audio por servidor en una interfaz de terminal arcade.",
-    "dashboardCta": "[ PANEL ]",
-    "inviteCta": "[ ENTRAR CON DISCORD ]",
-    "featuresEyebrow": "[ SYSTEM_FEATURES ]",
-    "featuresTitle": "Módulos de audio para servidores Discord",
-    "nowPlaying": "[ NOW_PLAYING ]",
+    "heroTitle": "Música para tu Discord",
+    "heroCopy": "Arma la cola y controla la reproducción desde el panel.",
+    "dashboardCta": "Abrir panel",
+    "featuresTitle": "Funciones del bot",
+    "nowPlaying": "Sonando ahora",
     "mascotAlt": "Mascota glitch de RatoMusicBot",
     "neonRatAlt": "Rato neón",
     "playerPrevious": "Anterior",
     "playerPause": "Pausar",
     "playerNext": "Siguiente",
-    "playerDemoLabel": "demo visual: controles reales en el panel",
+    "playerDemoLabel": "Vista previa del reproductor",
     "audioConsole": "[ AUDIO_CONSOLE ]",
     "playerTitle": "Player primero. Terminal siempre.",
     "queueBuffer": "[ QUEUE_BUFFER ]",
     "requestedBy": "solicitado_por",
     "signal": "[ SIGNAL ]",
-    "commandLine": "[ COMMAND_LINE ]",
+    "commandLine": "Comandos de Discord",
     "connectBot": "[ ABRIR PANEL ]",
     "footerStatus": "Rato Music // SYSTEM_STABLE",
     "accessNotice": {
-      "label": "[ ACCESO RESTRINGIDO ]",
-      "title": "Plataforma de uso privado",
-      "copy": "El acceso a RatoMusicBot está permitido solo a personas autorizadas explícitamente por el creador. Iniciar sesión con Discord no concede acceso automáticamente.",
-      "contact": "¿Necesitas acceso? Ponte en contacto con el creador a través de los perfiles de abajo.",
+      "title": "Acceso restringido",
+      "contact": "Inicia sesión con Discord y solicita autorización al creador para acceder al panel.",
       "creatorLinkAria": "Abrir el perfil del creador en {name} en una nueva pestaña"
     },
     "features": {
       "serverQueue": {
         "title": "Cola por servidor",
-        "copy": "Colas independientes por servidor, con estado visual para la pista actual, la siguiente pista y el buffer."
+        "copy": "Cada servidor tiene su propia cola. Consulta qué está sonando y qué canciones siguen."
       },
       "sessionControl": {
-        "title": "Control de sesión",
-        "copy": "Play, pause, resume, skip, stop y loop expuestos como controles arcade para sesiones en vivo."
+        "title": "Controles de reproducción",
+        "copy": "Pausa, reanuda, salta canciones o activa la repetición."
       },
       "youtube": {
         "title": "Búsqueda en YouTube",
-        "copy": "Búsqueda y metadata de YouTube convertidas en una experiencia de consola musical para Discord."
+        "copy": "Agrega canciones por nombre o enlace."
       },
       "dashboard": {
-        "title": "Panel conectado",
-        "copy": "Las rutas internas de Next.js protegen la comunicación entre el panel web y la API HTTP del bot."
+        "title": "Panel web",
+        "copy": "Elige un servidor y controla la música desde el navegador."
       },
       "status": {
         "title": "Estado del bot",
-        "copy": "Telemetría del bot en modo HUD para saber si la máquina está online antes de presionar play."
+        "copy": "Consulta en el panel si el bot está en línea."
       },
       "discord": {
-        "title": "Integración Discord",
-        "copy": "Los slash commands y la interfaz web comparten la misma energía: rápida, técnica y musical."
+        "title": "Comandos de Discord",
+        "copy": "Controla la sesión con comandos de barra en tu servidor."
       }
-    }
+    },
+    "demoNotice": "Ejemplo ilustrativo; los controles están inactivos.",
+    "commandExamples": "Ejemplos de comandos disponibles en el servidor."
   },
   "login": {
     "terminalAuth": "[ TERMINAL_AUTH ]",
