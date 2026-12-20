@@ -3,9 +3,11 @@ import { JetBrains_Mono, Space_Mono } from "next/font/google";
 import { hasLocale, NextIntlClientProvider } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { routing } from "@/i18n/routing";
 import { NavigationLoader } from "@/components/navigation-loader";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { getPublicSupabaseConfig } from "@/lib/supabase/config";
 import "../globals.css";
 
 const displayFont = JetBrains_Mono({
@@ -46,6 +48,7 @@ export async function generateMetadata({ params }: Pick<LocaleLayoutProps, "para
 }
 
 export default async function LocaleLayout({ children, params }: LocaleLayoutProps) {
+  await connection();
   const { locale } = await params;
 
   if (!hasLocale(routing.locales, locale)) {
@@ -53,10 +56,12 @@ export default async function LocaleLayout({ children, params }: LocaleLayoutPro
   }
 
   setRequestLocale(locale);
+  const publicConfig = JSON.stringify(getPublicSupabaseConfig()).replace(/</g, "\\u003c");
 
   return (
     <html className={`dark ${displayFont.variable} ${bodyFont.variable} ${labelFont.variable}`} lang={locale}>
       <body>
+        <script dangerouslySetInnerHTML={{ __html: `window.__RATO_PUBLIC_CONFIG__=${publicConfig}` }} />
         <NextIntlClientProvider>
           <TooltipProvider>
             <NavigationLoader />

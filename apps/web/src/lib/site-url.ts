@@ -1,8 +1,9 @@
 const DEFAULT_SITE_URL = "http://localhost:3000";
 
 export function getSiteUrl(): string {
-  if (process.env.NEXT_PUBLIC_SITE_URL) {
-    return process.env.NEXT_PUBLIC_SITE_URL.replace(/\/$/, "");
+  const siteUrl = process.env.RATO_SITE_URL ?? process.env.NEXT_PUBLIC_SITE_URL;
+  if (siteUrl) {
+    return siteUrl.replace(/\/$/, "");
   }
 
   if (process.env.VERCEL_URL) {

@@ -6,7 +6,7 @@ import { loadRootEnv } from "@/lib/load-root-env.server";
 export function createSupabaseAdminClient() {
   loadRootEnv();
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const supabaseUrl = process.env.RATO_SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseSecretKey = process.env.SUPABASE_SECRET_KEY;
 
   if (!supabaseUrl || !supabaseSecretKey) {

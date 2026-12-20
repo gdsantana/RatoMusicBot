@@ -5,3 +5,4 @@ apps/bot/dist/
 .next/
 .opencode/
 .operational-logs/
+.rato/
