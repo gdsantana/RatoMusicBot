@@ -92,7 +92,7 @@ pnpm deploy
 
 ## Docker
 
-Create the deploy env files:
+For release images and homelab migration, see [Homelab releases](docs/HOMELAB_RELEASES.md). For local builds, create the deploy env files:
 
 ```bash
 cp deploy/compose.env.example deploy/compose.env
@@ -109,9 +109,8 @@ docker compose --env-file deploy/compose.env up -d
 
 Important:
 
-- `deploy/compose.env` is used by Docker Compose variable interpolation and Next.js build args.
-- `deploy/web.env` does not replace `deploy/compose.env` for `NEXT_PUBLIC_SITE_URL`.
-- Rebuild the web image after changing any `NEXT_PUBLIC_*` value.
+- `deploy/compose.env` is used by Docker Compose variable interpolation for these local commands.
+- Site and Supabase public settings are read at runtime; recreate the web container after changing them.
 
 ## API Summary
 

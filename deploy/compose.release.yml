@@ -1,0 +1,82 @@
+services:
+  rato-music-bot:
+    image: ghcr.io/gdsantana/rato-music-bot:${RATO_VERSION:?Set RATO_VERSION}
+    container_name: rato-music-bot
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:' + process.env.API_PORT + '/health').then(r => process.exit(r.status === 200 ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+    restart: unless-stopped
+    init: true
+    env_file:
+      - ./deploy/bot.env
+    environment:
+      OPERATIONAL_LOG_DIR: /var/log/rato-music
+      API_PORT: ${API_PORT:-5000}
+      API_HOST: 0.0.0.0
+      YOUTUBE_POT_PROVIDER_URL: http://youtube-pot-provider:4416
+    volumes:
+      - operational-logs:/var/log/rato-music
+    depends_on:
+      - youtube-pot-provider
+    ports:
+      - "${API_PORT:-5000}:${API_PORT:-5000}"
+    networks:
+      - rato-network
+
+  youtube-pot-provider:
+    image: brainicism/bgutil-ytdlp-pot-provider:1.3.2
+    container_name: youtube-pot-provider
+    restart: unless-stopped
+    init: true
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4416/ping').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - rato-network
+
+  rato-music-web:
+    image: ghcr.io/gdsantana/rato-music-web:${RATO_VERSION:?Set RATO_VERSION}
+    container_name: rato-music-web
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/bot/health').then(r => process.exit(r.status === 200 ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+    restart: unless-stopped
+    init: true
+    env_file:
+      - ./deploy/web.env
+    environment:
+      OPERATIONAL_LOG_DIR: /var/log/rato-music
+      BOT_INTERNAL_API_URL: http://rato-music-bot:${API_PORT:-5000}
+      HOSTNAME: 0.0.0.0
+      NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:?Set NEXT_PUBLIC_SITE_URL in the docker compose env file}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY:-}
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:?Set NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY in the docker compose env file}
+      NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:?Set NEXT_PUBLIC_SUPABASE_URL in the docker compose env file}
+      RATO_SITE_URL: ${NEXT_PUBLIC_SITE_URL:?Set NEXT_PUBLIC_SITE_URL in the docker compose env file}
+      RATO_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:?Set NEXT_PUBLIC_SUPABASE_URL in the docker compose env file}
+      RATO_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:?Set NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY in the docker compose env file}
+      PORT: 3000
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    volumes:
+      - operational-logs:/var/log/rato-music
+    depends_on:
+      - rato-music-bot
+    networks:
+      - rato-network
+
+volumes:
+  operational-logs:
+
+networks:
+  rato-network:
+    external: true

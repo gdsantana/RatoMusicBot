@@ -2,7 +2,7 @@
 
 ## Goal
 
-Run the bot and dashboard with Docker Compose.
+Run the bot and dashboard with Docker Compose. For the homelab release-based deployment and migration from the self-hosted runner, see [Homelab releases](HOMELAB_RELEASES.md).
 
 ## Prerequisites
 
@@ -28,7 +28,7 @@ cp deploy/web.env.example deploy/web.env
 
 ### `deploy/compose.env`
 
-Used by Docker Compose interpolation and Next.js build args.
+Used by Docker Compose interpolation for local builds. The release updater uses `deploy/web.env` for interpolation, matching the former homelab workflow.
 
 Minimum values:
 
@@ -114,8 +114,8 @@ docker compose --env-file deploy/compose.env logs -f youtube-pot-provider
 
 ## Important Notes
 
-- Rebuild the web image after changing any `NEXT_PUBLIC_*` value.
-- `deploy/web.env` alone does not control Next.js build-time public variables.
+- Public site and Supabase settings are read at runtime. Recreate the web container after changing them.
+- The environment file passed to `docker compose --env-file` controls Compose interpolation; `env_file` alone does not.
 - The bot API is meant for internal use.
 - The PO Token provider exposes a `/ping` health check for observability. An unhealthy fallback does not block the bot's tokenless `visionos` route.
 - The bot and PO Token provider must use the same outbound IP or proxy context.

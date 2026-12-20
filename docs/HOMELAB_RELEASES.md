@@ -1,0 +1,50 @@
+# Releases e atualização do homelab
+
+O Release Please abre um PR de versão a partir dos commits convencionais em `main`. Após o merge desse PR, o workflow publica as imagens do bot e da web no GHCR com a mesma tag e adiciona `rato-compose.yml` à release **somente depois** das duas imagens estarem prontas. O homelab consulta a release estável e baixa as imagens; não recebe conexões do GitHub.
+
+No GitHub, permita que Actions criem PRs e tenham as permissões necessárias. Commits `feat:` e `fix:` geram alterações de versão; ao usar squash, mantenha o prefixo no commit final. Se a publicação das imagens falhar, execute o workflow **Release and publish images** manualmente, informando a tag da release. Uma release que já tenha `rato-compose.yml` não é republicada. O `GITHUB_TOKEN` padrão não dispara workflows para o PR de release; se regras de proteção exigirem essas verificações, configure uma GitHub App com permissões mínimas para o Release Please.
+
+## Primeira migração
+
+1. Faça merge da implementação, aguarde a criação do PR de release e faça merge dele. Aguarde o workflow terminar e confira que a release contém `rato-compose.yml` e `update-homelab.sh`. Não execute a migração antes disso.
+2. No servidor, acesse o diretório que contém `deploy/bot.env` e `deploy/web.env` usados pelo deploy atual. Confirme que o usuário tem Docker, Compose v2 com suporte a `up --wait --wait-timeout`, `gh` e `flock`, e acesso ao repositório. Enquanto o repositório for privado, autentique o `gh` com acesso de leitura ao repositório e o Docker ao GHCR com uma credencial com `read:packages`. Não coloque tokens em comandos ou arquivos do repositório. Se o projeto se tornar público, confirme também a visibilidade pública **de cada pacote GHCR**; a visibilidade do repositório não garante que os pacotes sejam públicos.
+3. Faça backup dos arquivos locais sem imprimir seu conteúdo:
+
+   ```bash
+   umask 077
+   backup_dir="$HOME/rato-env-backup-$(date +%Y%m%d-%H%M%S)"
+   mkdir -p "$backup_dir"
+   cp -a deploy/bot.env deploy/web.env "$backup_dir/"
+   ```
+
+   Mantenha esse backup protegido. O updater usa `deploy/web.env` também para interpolação do Compose, como fazia o workflow antigo. Verifique nele `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` e, se necessário, `API_PORT` e `WEB_PORT`. Não é necessário copiar tokens para o GitHub Actions.
+4. Baixe o updater da release para o diretório de instalação. Preserve qualquer arquivo local de mesmo nome antes de executar `install`:
+
+   ```bash
+   tmp_dir=$(mktemp -d)
+   gh release download --repo gdsantana/RatoMusicBot --pattern update-homelab.sh --dir "$tmp_dir"
+   install -m 755 "$tmp_dir/update-homelab.sh" ./update-homelab.sh
+   rm -rf "$tmp_dir"
+   ./update-homelab.sh
+   ```
+
+   O script detecta o projeto Compose pelos containers atuais, mantém seus arquivos de ambiente e o volume de logs e solicita confirmação antes de recriar os containers. Ele baixa imagens antes da confirmação. Se os containers antigos não existirem, informe explicitamente o nome antigo com `RATO_COMPOSE_PROJECT=nome ./update-homelab.sh`; usar outro nome criaria outro volume.
+5. Confirme no dashboard o login Discord, o acesso ao Supabase, a reprodução e os logs. A troca reinicia os processos e perde a fila em memória. Depois de validar, remova o registro do runner self-hosted no GitHub e desinstale o serviço do runner no servidor conforme sua instalação. Não remova seus arquivos `.env` ou volumes.
+
+## Próximas atualizações e rollback
+
+No mesmo diretório, execute `./update-homelab.sh` para instalar a release estável mais recente, ou `./update-homelab.sh v2.2.0` para selecionar uma tag específica. `-y` dispensa a confirmação e pode ser usado em um agendamento local após a validação inicial. Releases sem o arquivo de deploy são recusadas. O script registra a última operação concluída em `.rato/deployed-version` e mantém o Compose de cada versão em `.rato/releases/`.
+
+Para atualização automática, após validar o processo manualmente, adicione uma linha ao `crontab -e` do mesmo usuário que autenticou o `gh` e o Docker. Substitua o caminho pelo diretório real e confirme que `gh`, `docker` e `flock` estão no `PATH` do cron:
+
+```cron
+*/30 * * * * cd /caminho/da/instalacao && ./update-homelab.sh -y >> .rato/cron.log 2>&1
+```
+
+Crie antes o diretório com `mkdir -p .rato`. O agendamento consulta a release a cada 30 minutos; sem ele, a atualização é manual.
+
+**Antes do rollback**, comente a linha do updater em `crontab -e` e confirme com `crontab -l`. Sem essa pausa, a próxima execução reinstala a versão mais recente. Aguarde qualquer atualização em andamento terminar e execute o script com uma tag anterior que possua as imagens e o arquivo de deploy. Reative o cron somente quando a release estável mais recente estiver corrigida e validada.
+
+Rollback de imagens não reverte migrações do Supabase: confira a compatibilidade do banco antes de voltar. Se o comando falhar depois de iniciar a troca, examine `docker ps` e os logs dos containers antes de tentar novamente. O updater só registra a versão depois que o bot estiver conectado ao Discord e a web conseguir consultar a API do bot. A espera tem limite de 120 segundos e pode falhar antes se um serviço ficar indisponível. O provedor alternativo do YouTube fica fora dessa verificação. Em caso de falha, o registro anterior é mantido, mas os containers podem já ter mudado. O rollback é manual. Verifique também o login no dashboard, o Supabase e a reprodução.
+
+Os valores `NEXT_PUBLIC_*` são configurações públicas usadas pela aplicação e podem ser entregues ao navegador; as credenciais Discord, `BOT_API_TOKEN` e chave secreta Supabase permanecem apenas nos arquivos locais. Alterações em `deploy/web.env` requerem recriar o container web; rode novamente o updater da versão desejada. `deploy/compose.env` continua útil para builds locais, mas não é usado pelo updater.
