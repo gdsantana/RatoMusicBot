@@ -7,7 +7,7 @@ No GitHub, permita que Actions criem PRs e tenham as permissões necessárias. C
 ## Primeira migração
 
 1. Faça merge da implementação, aguarde a criação do PR de release e faça merge dele. Aguarde o workflow terminar e confira que a release contém `rato-compose.yml` e `update-homelab.sh`. Não execute a migração antes disso.
-2. No servidor, acesse o diretório que contém `deploy/bot.env` e `deploy/web.env` usados pelo deploy atual. Confirme que o usuário tem Docker, Compose v2, `gh` e `flock`, e acesso ao repositório. Enquanto o repositório for privado, autentique o `gh` com acesso de leitura ao repositório e o Docker ao GHCR com uma credencial com `read:packages`. Não coloque tokens em comandos ou arquivos do repositório. Se o projeto se tornar público, confirme também a visibilidade pública **de cada pacote GHCR**; a visibilidade do repositório não garante que os pacotes sejam públicos.
+2. No servidor, acesse o diretório que contém `deploy/bot.env` e `deploy/web.env` usados pelo deploy atual. Confirme que o usuário tem Docker, Compose v2 com suporte a `up --wait --wait-timeout`, `gh` e `flock`, e acesso ao repositório. Enquanto o repositório for privado, autentique o `gh` com acesso de leitura ao repositório e o Docker ao GHCR com uma credencial com `read:packages`. Não coloque tokens em comandos ou arquivos do repositório. Se o projeto se tornar público, confirme também a visibilidade pública **de cada pacote GHCR**; a visibilidade do repositório não garante que os pacotes sejam públicos.
 3. Faça backup dos arquivos locais sem imprimir seu conteúdo:
 
    ```bash
@@ -43,6 +43,8 @@ Para atualização automática, após validar o processo manualmente, adicione u
 
 Crie antes o diretório com `mkdir -p .rato`. O agendamento consulta a release a cada 30 minutos; sem ele, a atualização é manual.
 
-Para voltar, execute o script com uma tag anterior que possua as imagens e o arquivo de deploy. Rollback de imagens não reverte migrações do Supabase: confira a compatibilidade do banco antes de voltar. Se o comando falhar depois de iniciar a troca, examine `docker ps` e os logs dos containers antes de tentar novamente. O script não valida automaticamente login, reprodução nem saúde funcional do aplicativo.
+**Antes do rollback**, comente a linha do updater em `crontab -e` e confirme com `crontab -l`. Sem essa pausa, a próxima execução reinstala a versão mais recente. Aguarde qualquer atualização em andamento terminar e execute o script com uma tag anterior que possua as imagens e o arquivo de deploy. Reative o cron somente quando a release estável mais recente estiver corrigida e validada.
+
+Rollback de imagens não reverte migrações do Supabase: confira a compatibilidade do banco antes de voltar. Se o comando falhar depois de iniciar a troca, examine `docker ps` e os logs dos containers antes de tentar novamente. O updater só registra a versão depois que o bot estiver conectado ao Discord e a web conseguir consultar a API do bot. A espera tem limite de 120 segundos e pode falhar antes se um serviço ficar indisponível. O provedor alternativo do YouTube fica fora dessa verificação. Em caso de falha, o registro anterior é mantido, mas os containers podem já ter mudado. O rollback é manual. Verifique também o login no dashboard, o Supabase e a reprodução.
 
 Os valores `NEXT_PUBLIC_*` são configurações públicas usadas pela aplicação e podem ser entregues ao navegador; as credenciais Discord, `BOT_API_TOKEN` e chave secreta Supabase permanecem apenas nos arquivos locais. Alterações em `deploy/web.env` requerem recriar o container web; rode novamente o updater da versão desejada. `deploy/compose.env` continua útil para builds locais, mas não é usado pelo updater.

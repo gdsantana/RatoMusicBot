@@ -62,8 +62,15 @@ jobs:
         if: steps.selected.outputs.tag != ''
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ steps.selected.outputs.tag }}
+          ref: refs/tags/${{ steps.selected.outputs.tag }}
           persist-credentials: false
+      - name: Validate deployment files
+        if: steps.selected.outputs.tag != ''
+        run: |
+          for file in deploy/compose.release.yml scripts/update-homelab.sh; do
+            [[ -f "$file" && -s "$file" ]] || { echo "Missing or empty release file: $file" >&2; exit 1; }
+          done
+          bash -n scripts/update-homelab.sh
       - name: Set up QEMU
         if: steps.selected.outputs.tag != ''
         uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3

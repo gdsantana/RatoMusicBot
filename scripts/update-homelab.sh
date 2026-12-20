@@ -53,7 +53,9 @@ if [[ $assume_yes != true ]]; then
   read -r -p 'Update the bot and web containers? [y/N] ' answer || exit 1
   [[ $answer == y || $answer == Y ]] || { echo 'Update cancelled.'; exit 1; }
 fi
-"${compose[@]}" up -d --no-build
+# The optional YouTube fallback must not gate Discord playback.
+"${compose[@]}" up -d --no-build youtube-pot-provider
+"${compose[@]}" up -d --no-build --no-deps --wait --wait-timeout 120 rato-music-bot rato-music-web
 "${compose[@]}" ps
 printf '%s\n' "$tag" > .rato/deployed-version
 printf 'Containers updated. Verify login, Supabase and Discord playback.\n'

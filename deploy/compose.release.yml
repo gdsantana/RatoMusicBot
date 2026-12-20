@@ -2,6 +2,12 @@ services:
   rato-music-bot:
     image: ghcr.io/gdsantana/rato-music-bot:${RATO_VERSION:?Set RATO_VERSION}
     container_name: rato-music-bot
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:' + process.env.API_PORT + '/health').then(r => process.exit(r.status === 200 ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
     restart: unless-stopped
     init: true
     env_file:
@@ -37,6 +43,12 @@ services:
   rato-music-web:
     image: ghcr.io/gdsantana/rato-music-web:${RATO_VERSION:?Set RATO_VERSION}
     container_name: rato-music-web
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/bot/health').then(r => process.exit(r.status === 200 ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
     restart: unless-stopped
     init: true
     env_file:
