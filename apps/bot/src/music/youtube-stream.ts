@@ -391,7 +391,14 @@ function getRequestHeaders(info: YtDlpAudioInfo, range?: string): Headers {
   return headers;
 }
 
+export function getYouTubeLiveId(url: string): string | null {
+  return url.match(/^(?:https?:\/\/)?(?:(?:www|m|music)\.)?youtube\.com\/live\/([\w-]{11})\/?(?:[?#].*)?$/i)?.[1] ?? null;
+}
+
 export function getYouTubeVideoId(url: string): string | null {
+  const liveId = getYouTubeLiveId(url);
+  if (liveId) return liveId;
+
   try {
     const parsedUrl = new URL(url);
 

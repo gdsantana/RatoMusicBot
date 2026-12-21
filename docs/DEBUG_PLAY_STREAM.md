@@ -4,7 +4,7 @@
 
 Uma nova implementacao foi adicionada ao codigo-fonte versionado. No Discord, o `yt-dlp` resolve e baixa o audio para stdout, que segue para o `demuxProbe`. No browser, o `yt-dlp` resolve a URL e os cabecalhos, e o processo Node.js preserva as requisicoes HTTP Range necessarias para seek.
 
-O fluxo primario usa o client `visionos`, que no `yt-dlp 2026.08.19` nao exige PO Token para GVS. Se esse client falhar e `YOUTUBE_POT_PROVIDER_URL` estiver configurada, o bot tenta `mweb` com um PO Token gerado pelo `bgutil-ytdlp-pot-provider`.
+O fluxo primario usa o client `visionos`, que no `yt-dlp 2026.12.12` nao exige PO Token para GVS. Se esse client falhar e `YOUTUBE_POT_PROVIDER_URL` estiver configurada, o bot tenta `mweb` com um PO Token gerado pelo `bgutil-ytdlp-pot-provider`.
 
 Validacoes concluidas neste ambiente:
 
@@ -61,7 +61,7 @@ Por isso o Discord nao consome mais um fetch aberto pelo Node.js. Ele recebe std
 
 ```text
 Bot
-  -> yt-dlp 2026.08.19
+  -> yt-dlp 2026.12.12
     -> visionos sem PO Token
     -> downloader com ranges e retries
       -> stdout
@@ -69,7 +69,7 @@ Bot
           -> Discord Voice
 
 Browser
-  -> yt-dlp 2026.08.19
+  -> yt-dlp 2026.12.12
     -> URL temporaria + cabecalhos
       -> fetch com HTTP Range
 
@@ -98,7 +98,7 @@ Decisoes importantes:
 | Componente | Versao |
 | --- | --- |
 | Node.js | 22 / Bookworm |
-| `yt-dlp` | `2026.08.19` |
+| `yt-dlp` | `2026.12.12` |
 | `yt-dlp-ejs` | fornecido por `yt-dlp[default]` |
 | plugin bgutil | `1.3.2` |
 | servidor bgutil | `1.3.2` |
@@ -113,7 +113,7 @@ Crie um ambiente Python fora do repositorio ou em um caminho ignorado e instale 
 
 ```bash
 python3 -m venv /tmp/rato-yt-dlp
-/tmp/rato-yt-dlp/bin/pip install "yt-dlp[default]==2026.8.19" "bgutil-ytdlp-pot-provider==1.3.2"
+/tmp/rato-yt-dlp/bin/pip install "yt-dlp[default]==2026.12.12" "bgutil-ytdlp-pot-provider==1.3.2"
 ```
 
 Configure o executavel:
@@ -132,6 +132,9 @@ docker run --rm --init -p 127.0.0.1:4416:4416 brainicism/bgutil-ytdlp-pot-provid
 Confirme que `http://127.0.0.1:4416/ping` responde antes de testar `mweb`.
 
 ## Diagnostico Seguro
+
+Para testar a interpretacao dos links sem acessar o YouTube, execute `node --import tsx --test test/youtube-live.test.cjs` em `apps/bot`.
+Para validar uma gravacao, compare `https://www.youtube.com/live/pMsvr55cTZ0` com `https://www.youtube.com/watch?v=pMsvr55cTZ0` no player. Os dois links devem abrir o mesmo video. Uma transmissao em andamento pode nao oferecer Opus por HTTPS.
 
 Teste primeiro o client sem token e nao imprima a URL assinada:
 
@@ -170,7 +173,7 @@ Logs verbose podem conter identificadores de sessao e, em alguns modos, URLs ass
 - [yt-dlp - PO Token Guide](https://github.com/yt-dlp/yt-dlp/wiki/PO-Token-Guide)
 - [yt-dlp - EJS Setup Guide](https://github.com/yt-dlp/yt-dlp/wiki/EJS)
 - [yt-dlp - YouTube Extractor](https://github.com/yt-dlp/yt-dlp/wiki/Extractors#youtube)
-- [yt-dlp 2026.08.19](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.08.19)
+- [yt-dlp 2026.12.12](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.12)
 - [Discussao sobre provider e clients padrao](https://github.com/yt-dlp/yt-dlp/issues/17484#issuecomment-5357911963)
 - [BgUtils POT Provider](https://github.com/Brainicism/bgutil-ytdlp-pot-provider)
 - [BgUtils POT Provider 1.3.2](https://github.com/Brainicism/bgutil-ytdlp-pot-provider/releases/tag/1.3.2)

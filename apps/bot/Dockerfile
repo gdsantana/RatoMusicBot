@@ -24,7 +24,7 @@ FROM base AS runner
 ENV NODE_ENV=production
 ENV PATH="/opt/yt-dlp/bin:${PATH}"
 
-ARG YT_DLP_VERSION=2026.8.19
+ARG YT_DLP_VERSION=2026.12.12
 ARG BGUTIL_PROVIDER_VERSION=1.3.2
 
 RUN apt-get update \

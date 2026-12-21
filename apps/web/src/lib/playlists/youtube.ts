@@ -12,6 +12,10 @@ export function getYouTubeVideoId(url: string): string | null {
         return parsedUrl.searchParams.get("v");
       }
 
+      if (parsedUrl.pathname.startsWith("/live/")) {
+        return parsedUrl.pathname.match(/^\/live\/([\w-]{11})\/?$/)?.[1] ?? null;
+      }
+
       const [, videoId] = parsedUrl.pathname.match(/^\/(?:shorts|embed)\/([^/?#]+)/) || [];
       return videoId || null;
     }
