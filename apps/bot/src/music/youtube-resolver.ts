@@ -1,6 +1,7 @@
 import play from 'play-dl';
 
 import type { Song } from './queue-manager';
+import { getYouTubeLiveId, getYouTubeVideoId } from './youtube-stream';
 
 export type ResolveSongResult = {
   song: Song;
@@ -12,11 +13,6 @@ type VideoDetails = {
   url?: string;
   durationRaw?: string;
 };
-
-function getYouTubeVideoId(url: string): string | null {
-  const match = url.match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([a-zA-Z0-9_-]{6,})/);
-  return match?.[1] ?? null;
-}
 
 function getYouTubeThumbnailUrl(url: string): string | undefined {
   const videoId = getYouTubeVideoId(url);
@@ -32,6 +28,9 @@ export async function resolveSong(query: string, requester: string): Promise<Res
   let videoInfo: unknown = null;
   let resolvedUrl: string | null = null;
   const warnings: string[] = [];
+
+  const liveId = getYouTubeLiveId(query);
+  if (liveId) query = `https://www.youtube.com/watch?v=${liveId}`;
 
   const validationType = play.yt_validate(query);
 

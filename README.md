@@ -39,7 +39,7 @@ curl -fsSL https://github.com/gdsantana/RatoMusicBot/releases/latest/download/in
 
 - Node.js `22.12+`
 - `pnpm@11.2.2`
-- `yt-dlp 2026.08.19` with the default EJS components for local playback
+- `yt-dlp 2026.12.12` with the default EJS components for local playback
 - A Discord application and bot token
 - Supabase only if you want the dashboard auth flow
 
