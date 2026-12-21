@@ -63,6 +63,7 @@ const rest = new REST({ version: '10' }).setToken(discordToken);
 
     console.log('Comandos de barra (/) registrados globalmente com sucesso!');
   } catch (error) {
-    console.error('Erro ao registrar os comandos:', error);
+    console.error('Erro ao registrar os comandos:', error instanceof Error ? error.message : 'Discord API');
+    process.exitCode = 1;
   }
 })();

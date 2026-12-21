@@ -76,10 +76,11 @@ jobs:
           persist-credentials: false
       - name: Validate deployment files
         run: |
-          for file in deploy/compose.release.yml scripts/update-homelab.sh; do
+          for file in deploy/compose.release.yml scripts/update-homelab.sh scripts/install.sh; do
             [[ -f "$file" && -s "$file" ]] || { echo "Missing or empty release file: $file" >&2; exit 1; }
           done
           bash -n scripts/update-homelab.sh
+          bash -n scripts/install.sh
       - name: Set up QEMU
         uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
       - name: Set up Buildx
@@ -112,5 +113,7 @@ jobs:
           RELEASE_TAG: ${{ needs.release.outputs.tag }}
         run: |
           cp deploy/compose.release.yml rato-compose.yml
-          gh release upload "$RELEASE_TAG" scripts/update-homelab.sh --repo "$GITHUB_REPOSITORY" --clobber
+          # 0004 is for legacy database logs. New installations use files.
+          cat supabase/migrations/000{1,2,3}_*.sql > setup.sql
+          gh release upload "$RELEASE_TAG" scripts/update-homelab.sh setup.sql scripts/install.sh --repo "$GITHUB_REPOSITORY" --clobber
           gh release upload "$RELEASE_TAG" rato-compose.yml --repo "$GITHUB_REPOSITORY"

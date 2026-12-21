@@ -7,6 +7,7 @@
     "label": "Language"
   },
   "nav": {
+    "docs": "[ DOCS ]",
     "aria": "Main navigation",
     "features": "[ FEATURES ]",
     "player": "[ PLAYER ]",
@@ -14,7 +15,78 @@
     "dashboard": "[ DASHBOARD ]",
     "discordOauth": "[ DISCORD OAUTH ]"
   },
+  "install": {
+    "copy": "Copy",
+    "copied": "Copied",
+    "manual": "Select and copy",
+    "curl": "For public releases. Use GitHub CLI for private repositories.",
+    "gh": "Requires project access, gh auth login and Docker signed in to GHCR."
+  },
+  "guide": {
+    "title": "Homelab installation",
+    "intro": "Go from an empty server to your first song on Discord. Set up the database and sign-in before starting the bot and dashboard with Docker.",
+    "index": "On this page",
+    "login": "Sign in with Discord",
+    "host": {
+      "title": "Prepare the server",
+      "steps": [
+        "Use Linux with Bash, Docker Engine, Compose v2 supporting --wait and --wait-timeout, curl, jq, OpenSSL and flock. Run the checks below as the installation user.",
+        "Reserve port 3000 for the dashboard and 5000 for the API. Keep the API internal. Expose only the dashboard through an HTTPS reverse proxy. Use http://localhost:3000 to test on the same machine.",
+        "For private releases, get access to the repository and both images. Run gh auth login and docker login ghcr.io. At the Docker prompt enter your GitHub username and a token with read:packages."
+      ]
+    },
+    "database": {
+      "title": "Create a Supabase project",
+      "steps": [
+        "In Supabase select New project, choose your organization and enter a name, database password and region. Wait for provisioning.",
+        "Copy the Project URL from Connect. In Project Settings → API Keys, save the Publishable and Secret keys. Keep the Secret key on the server only.",
+        "Download setup.sql from the release. Open a new query in the new project's SQL Editor, paste the entire file and click Run just once. Check for platform_allowed_users and guild_memberships in Table Editor."
+      ]
+    },
+    "discord": {
+      "title": "Set up the Discord bot",
+      "steps": [
+        "In the portal, select New Application, choose a name and copy the Application ID from General Information. Use a dedicated app because installation replaces global commands.",
+        "In Bot → Reset Token, generate and save the bot token. Copy the Client ID and Client Secret from OAuth2 for Supabase sign-in. The bot token is separate.",
+        "In Installation enable Guild Install and choose Discord Provided Link. In Default Install Settings → Guild Install add bot and applications.commands. Grant View Channels, Send Messages, Connect and Speak. Save.",
+        "Open the Install Link, select Add to Server and authorize it on a server you manage. Check that the bot can connect and speak in the voice channel."
+      ]
+    },
+    "oauth": {
+      "title": "Connect Discord sign-in",
+      "steps": [
+        "In Supabase open Authentication → Sign In / Providers → Discord and copy the callback URL. In Discord paste it into OAuth2 → Redirects and save.",
+        "Enable Discord in Supabase, enter the application's Client ID and Client Secret and save. The dashboard requests identify, email and guilds at sign-in.",
+        "Under Authentication → URL Configuration set Site URL to the dashboard origin. Add that origin followed by /auth/callback to Redirect URLs. Replace the examples below with your own addresses."
+      ]
+    },
+    "install": {
+      "title": "Install the images",
+      "steps": [
+        "Review the script and run the command below on the server. Use GitHub CLI for private access. The ~/rato-music directory and project containers must not already exist.",
+        "Enter the Application ID, bot token, Site URL, Project URL, Publishable key and Secret key in order. Secret inputs are hidden.",
+        "Confirm with y. The installer writes files under deploy/, prepares the network, pulls the images, checks the Discord connection and registers commands. Check containers with docker ps."
+      ]
+    },
+    "access": {
+      "title": "Grant initial access",
+      "steps": [
+        "Open /login on the installed dashboard and sign in with Discord. Access denied is expected on first sign-in. Copy your UUID from Supabase → Authentication → Users.",
+        "In Table Editor → platform_allowed_users insert a row with this UUID in user_id. Save and sign in with Discord again to sync shared servers.",
+        "In guild_memberships find the row for your user_id and guild_id. Enable can_control_player and keep can_read_queue enabled. Save and reload the dashboard.",
+        "Join a voice channel, select the server and try /play with a YouTube link. If the server is missing, check the invitation and sign in again."
+      ]
+    },
+    "update": {
+      "title": "Update or roll back",
+      "steps": [
+        "Back up deploy/bot.env and deploy/web.env securely. Run the updater below and confirm. Restarting clears the in-memory queue.",
+        "To roll back, pause scheduled updates and pass an earlier tag, for example ./update-homelab.sh v2.2.0. Check the release contains rato-compose.yml. The database keeps its current schema."
+      ]
+    }
+  },
   "home": {
+    "install": "Installation guide",
     "brandTagline": "Arcade Audio System",
     "heroTitle": "Music for your Discord",
     "heroCopy": "Queue tracks and control playback from the dashboard.",

@@ -6,6 +6,20 @@
 
 RatoMusicBot is a pnpm workspace with a Discord music bot and a small Next.js dashboard.
 
+## Install on a homelab
+
+Start with [the installation guide](docs/HOMELAB_RELEASES.md) or open `/docs` on the dashboard for the Discord and Supabase walkthrough. With access to a private release containing the installer, sign in to GitHub CLI and GHCR, then run:
+
+```bash
+gh release download -R gdsantana/RatoMusicBot -p install.sh -O - | bash
+```
+
+For public releases and public images:
+
+```bash
+curl -fsSL https://github.com/gdsantana/RatoMusicBot/releases/latest/download/install.sh | bash
+```
+
 ## Packages
 
 - `apps/bot`: Discord bot and internal HTTP API.

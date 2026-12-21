@@ -60,7 +60,9 @@ export function NavigationLoader() {
     }
 
     function handleHistoryNavigation() {
-      beginNavigation("LOADING_INTERFACE");
+      if (window.location.pathname !== pathname) {
+        beginNavigation("LOADING_INTERFACE");
+      }
     }
 
     document.addEventListener("click", handleClick, true);
@@ -70,7 +72,7 @@ export function NavigationLoader() {
       document.removeEventListener("click", handleClick, true);
       window.removeEventListener("popstate", handleHistoryNavigation);
     };
-  }, []);
+  }, [pathname]);
 
   useEffect(() => {
     if (!pendingLabel) {

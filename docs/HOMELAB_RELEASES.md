@@ -8,6 +8,29 @@ Em **Settings → Actions → General → Workflow permissions**, habilite **All
 
 Se a publicação das imagens falhar, execute o workflow **Release and publish images** manualmente, informando a tag da release. Uma release que já tenha `rato-compose.yml` não é republicada. O `GITHUB_TOKEN` padrão não dispara workflows para o PR de release; se regras de proteção exigirem essas verificações, configure uma GitHub App com permissões mínimas para o Release Please.
 
+## Instalação nova
+
+O guia interativo fica em `/pt/docs`. Para migrar containers existentes, siga a seção seguinte. Em uma máquina Linux nova, use Bash, Docker Engine com Compose v2 que suporte `up --wait --wait-timeout`, OpenSSL e flock. Reserve as portas 3000 e 5000. Exponha apenas o painel por HTTPS.
+
+1. Crie um projeto no [Supabase](https://supabase.com/dashboard). No SQL Editor, execute o [setup.sql](https://github.com/gdsantana/RatoMusicBot/releases/latest/download/setup.sql) da release **uma única vez em um projeto vazio**. Pelo checkout, use os arquivos de `supabase/migrations` de 0001 a 0003 em ordem. A migração 0004 atende a instalações antigas com logs no banco.
+2. Crie uma aplicação exclusiva no [Discord](https://discord.com/developers/applications), copie o Application ID e gere o token em Bot. Em Installation → Guild Install, selecione `bot` e `applications.commands` com View Channels, Send Messages, Connect e Speak. Use o Install Link para adicionar o bot ao servidor.
+3. [Configure o login Discord](SUPABASE_DISCORD_OAUTH_SETUP.md). Use o Client ID e Client Secret em Authentication → Providers → Discord. Cadastre o callback do Supabase no Discord e o endereço do painel com `/auth/callback` nos Redirect URLs do Supabase. Guarde Project URL e as chaves Publishable e Secret para o instalador.
+4. Para acesso privado, execute `gh auth login` e `docker login ghcr.io` com acesso de leitura aos pacotes. Inspecione o script da release e execute no terminal da máquina de destino.
+
+   ```bash
+   gh release download -R gdsantana/RatoMusicBot -p install.sh -O - | bash
+   ```
+
+   Para download anônimo, o repositório e **ambos os pacotes** precisam ser públicos. Instale curl e jq e use:
+
+   ```bash
+   curl -fsSL https://github.com/gdsantana/RatoMusicBot/releases/latest/download/install.sh | bash
+   ```
+
+   Para testar antes da publicação do instalador, execute `bash scripts/install.sh` pelo checkout após a release mais recente ter `update-homelab.sh`, `rato-compose.yml` e as duas imagens. A v2.2.0 exige GitHub CLI autenticada. O destino padrão é `~/rato-music`. Para escolher outra pasta inexistente, use `bash scripts/install.sh /caminho/novo`.
+5. Informe os valores solicitados e confirme com `y`. O instalador cria os dois arquivos de ambiente com acesso restrito ao usuário, gera um token interno compartilhado, cria a rede, baixa as imagens, aguarda os serviços e substitui os comandos globais da aplicação Discord. Se a inicialização falhar, confira os arquivos e a rede `rato-network`. Dentro da pasta de instalação, repita `RATO_COMPOSE_PROJECT=rato-music ./update-homelab.sh`. Para registrar os comandos após a recuperação, execute `docker exec rato-music-bot node apps/bot/dist/discord/deploy-commands.js`.
+6. Entre com Discord, copie o UUID em Authentication → Users e insira-o como `user_id` em `platform_allowed_users`. Entre novamente para sincronizar os servidores. Na linha do seu usuário e servidor em `guild_memberships`, habilite `can_control_player`. Confira a fila e teste `/play` em um canal de voz.
+
 ## Primeira migração
 
 1. Faça merge da implementação, aguarde a criação do PR de release e faça merge dele. Aguarde o workflow terminar e confira que a release contém `rato-compose.yml` e `update-homelab.sh`. Não execute a migração antes disso.

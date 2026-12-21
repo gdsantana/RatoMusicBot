@@ -2,6 +2,7 @@ import { useTranslations } from "next-intl";
 import Image from "next/image";
 import { LockIcon, PauseIcon, PlayIcon, RepeatIcon, SkipBackIcon, SkipForwardIcon } from "lucide-react";
 import { BotStatusCard } from "@/components/bot-status-card";
+import { InstallCommand } from "@/components/install-command";
 import { LanguageSelector } from "@/components/language-selector";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -29,7 +30,7 @@ export default function Home() {
     { href: "/#features", label: nav("features") },
     { href: "/#player", label: nav("player") },
     { href: "/#commands", label: nav("commands") },
-    { href: "/dashboard", label: nav("dashboard") },
+    { href: "/docs", label: nav("docs") },
   ];
 
   return (
@@ -54,7 +55,11 @@ export default function Home() {
         <div className="min-w-0">
           <h1 className="terminal-glow-text max-w-xl text-balance text-4xl font-semibold text-primary sm:text-5xl xl:text-6xl">{t("heroTitle")}<span aria-hidden="true" className="cursor-blink">_</span></h1>
           <p className="mt-4 max-w-md text-pretty leading-relaxed text-muted-foreground md:text-lg">{t("heroCopy")}</p>
-          <Button asChild className="mt-6" size="lg"><Link href="/dashboard">{t("dashboardCta")}</Link></Button>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <Button asChild size="lg"><Link href="/dashboard">{t("dashboardCta")}</Link></Button>
+            <Button asChild size="lg" variant="outline"><Link href="/docs">{t("install")}</Link></Button>
+          </div>
+          <div className="mt-5"><InstallCommand /></div>
           <div className="mt-6 flex items-start gap-2.5 border-l border-primary/40 pl-3 text-sm">
             <LockIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
             <div>
