@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.2.1](https://github.com/gdsantana/RatoMusicBot/compare/v2.2.0...v2.2.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* atualiza yt-dlp e reconhece links de lives do YouTube ([#46](https://github.com/gdsantana/RatoMusicBot/issues/46)) ([5c43221](https://github.com/gdsantana/RatoMusicBot/commit/5c43221b1c3bb40cb140868173e8e9662ce63156))
+
 ## [2.2.0](https://github.com/gdsantana/RatoMusicBot/compare/v2.1.0...v2.2.0) (2026-12-20)
 
 
