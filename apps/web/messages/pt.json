@@ -7,6 +7,7 @@
     "label": "Idioma"
   },
   "nav": {
+    "docs": "[ DOCS ]",
     "aria": "Navegação principal",
     "features": "[ RECURSOS ]",
     "player": "[ PLAYER ]",
@@ -14,7 +15,78 @@
     "dashboard": "[ DASHBOARD ]",
     "discordOauth": "[ DISCORD OAUTH ]"
   },
+  "install": {
+    "copy": "Copiar",
+    "copied": "Copiado",
+    "manual": "Copie o texto",
+    "curl": "Para releases públicas. Se o repositório for privado, use GitHub CLI.",
+    "gh": "Requer acesso ao projeto, gh auth login e Docker autenticado no GHCR."
+  },
+  "guide": {
+    "title": "Instalação no homelab",
+    "intro": "Do servidor vazio à primeira música no Discord. Você vai preparar o banco e o login antes de iniciar o bot e o painel com Docker.",
+    "index": "Nesta página",
+    "login": "Entrar com Discord",
+    "host": {
+      "title": "Prepare o servidor",
+      "steps": [
+        "Use Linux com Bash, Docker Engine, Compose v2 com suporte a --wait e --wait-timeout, curl, jq, OpenSSL e flock. Rode os comandos abaixo com o usuário da instalação.",
+        "Reserve as portas 3000 para o painel e 5000 para a API. Mantenha a API na rede interna. Para acesso externo, encaminhe apenas o painel por um proxy HTTPS. Para testar na mesma máquina, use http://localhost:3000.",
+        "Para uma release privada, peça acesso ao repositório e às duas imagens. Execute gh auth login e docker login ghcr.io. No prompt do Docker, use seu usuário do GitHub e um token com read:packages."
+      ]
+    },
+    "database": {
+      "title": "Crie o projeto Supabase",
+      "steps": [
+        "No Supabase, escolha New project, selecione a organização e informe nome, senha do banco e região. Aguarde o projeto ficar pronto.",
+        "Em Connect, copie a Project URL. Em Project Settings → API Keys, guarde as chaves Publishable e Secret. A Secret pertence apenas ao servidor.",
+        "Baixe setup.sql da release. No SQL Editor do projeto novo, abra uma consulta, cole o arquivo inteiro e clique em Run uma única vez. Confira platform_allowed_users e guild_memberships no Table Editor."
+      ]
+    },
+    "discord": {
+      "title": "Configure o bot no Discord",
+      "steps": [
+        "No portal, clique em New Application, escolha um nome e copie o Application ID em General Information. Use uma aplicação exclusiva, pois a instalação substitui os comandos globais.",
+        "Em Bot → Reset Token, gere e guarde o token do bot. Em OAuth2, copie o Client ID e o Client Secret para configurar o login no Supabase. O token do bot é uma credencial separada.",
+        "Em Installation, ative Guild Install e escolha Discord Provided Link. Em Default Install Settings → Guild Install, inclua bot e applications.commands. Conceda View Channels, Send Messages, Connect e Speak. Salve.",
+        "Abra o Install Link, escolha Adicionar ao servidor e autorize em um servidor que você administra. Confira se o bot pode entrar e falar no canal de voz."
+      ]
+    },
+    "oauth": {
+      "title": "Conecte o login Discord",
+      "steps": [
+        "No Supabase, abra Authentication → Sign In / Providers → Discord e copie a URL de callback. No Discord, cole essa URL em OAuth2 → Redirects e salve.",
+        "Ative Discord no Supabase, preencha Client ID e Client Secret da aplicação e salve. O painel solicita identify, email e guilds no login.",
+        "Em Authentication → URL Configuration, defina Site URL como a origem do painel. Em Redirect URLs, adicione essa origem com /auth/callback. Substitua os exemplos abaixo pelos endereços reais."
+      ]
+    },
+    "install": {
+      "title": "Instale as imagens",
+      "steps": [
+        "Confira o script e execute o comando abaixo no terminal do servidor. Use GitHub CLI para acesso privado. A pasta ~/rato-music deve estar livre e os containers do projeto não podem existir.",
+        "Informe Application ID, token do bot, Site URL, Project URL e as chaves Publishable e Secret, nessa ordem. Os valores secretos ficam ocultos durante a digitação.",
+        "Confirme com y. O instalador cria os arquivos em deploy/, prepara a rede, baixa as imagens, verifica a conexão com o Discord e registra os comandos. Confira os containers com docker ps."
+      ]
+    },
+    "access": {
+      "title": "Libere o primeiro acesso",
+      "steps": [
+        "Abra /login no painel instalado e entre com Discord. No primeiro acesso, a tela de acesso negado é esperada. Copie seu UUID em Supabase → Authentication → Users.",
+        "Em Table Editor → platform_allowed_users, insira uma linha com esse UUID em user_id. Salve e entre de novo com Discord para sincronizar os servidores em comum.",
+        "Em guild_memberships, localize a linha do seu user_id e guild_id. Ative can_control_player e mantenha can_read_queue ativo. Salve e recarregue o painel.",
+        "Entre em um canal de voz, selecione o servidor e teste /play com um link do YouTube. Se o servidor não aparecer, confira o convite do bot e refaça o login."
+      ]
+    },
+    "update": {
+      "title": "Atualize ou reverta",
+      "steps": [
+        "Guarde uma cópia protegida de deploy/bot.env e deploy/web.env. Execute o updater abaixo e confirme a troca. O reinício limpa a fila em memória.",
+        "Para voltar, pause qualquer agendamento e informe uma tag anterior ao updater, por exemplo ./update-homelab.sh v2.2.0. Confira se a release contém rato-compose.yml. O banco permanece na versão atual."
+      ]
+    }
+  },
   "home": {
+    "install": "Guia de instalação",
     "brandTagline": "Arcade Audio System",
     "heroTitle": "Música para o seu Discord",
     "heroCopy": "Monte a fila e controle a reprodução pelo painel.",

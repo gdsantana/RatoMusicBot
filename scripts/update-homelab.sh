@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 
 usage() { echo 'Usage: ./update-homelab.sh [-y] [vX.Y.Z]'; }
-for command in gh docker flock; do
+for command in docker flock; do
   command -v "$command" >/dev/null || { echo "Missing command: $command" >&2; exit 1; }
 done
 assume_yes=false
@@ -22,14 +22,23 @@ mkdir -p .rato
 exec 9>.rato/update.lock
 flock -n 9 || { echo 'Another update is running.' >&2; exit 1; }
 repo=gdsantana/RatoMusicBot
-args=()
-[[ -z $tag ]] || args+=("$tag")
-resolved=$(gh release view "${args[@]}" --repo "$repo" --json tagName,isDraft,isPrerelease --jq 'select(.isDraft == false and .isPrerelease == false) | .tagName')
+endpoint=
+if command -v gh >/dev/null && gh auth status >/dev/null 2>&1; then
+  resolved=$(gh release view ${tag:+"$tag"} --repo "$repo" --json tagName,isDraft,isPrerelease --jq 'select(.isDraft == false and .isPrerelease == false) | .tagName')
+else
+  endpoint=latest
+  [[ -z $tag ]] || endpoint="tags/$tag"
+  resolved=$(curl -fsSL "https://api.github.com/repos/$repo/releases/$endpoint" | jq -er 'select(.draft == false and .prerelease == false) | .tag_name')
+fi
 [[ $resolved =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ && ( -z $tag || $tag == "$resolved" ) ]] || { echo 'Expected a published stable release tagged vX.Y.Z.' >&2; exit 1; }
 tag=$resolved
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-gh release download "$tag" --repo "$repo" --pattern rato-compose.yml --dir "$work"
+if [[ -n ${endpoint:-} ]]; then
+  curl -fsSL "https://github.com/$repo/releases/download/$tag/rato-compose.yml" -o "$work/rato-compose.yml"
+else
+  gh release download "$tag" --repo "$repo" --pattern rato-compose.yml --dir "$work"
+fi
 [[ -f $work/rato-compose.yml && ! -L $work/rato-compose.yml ]] || { echo 'Release deployment file is missing.' >&2; exit 1; }
 project=${RATO_COMPOSE_PROJECT:-}
 for container in rato-music-bot rato-music-web; do

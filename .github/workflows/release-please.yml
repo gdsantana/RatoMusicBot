@@ -10,17 +10,18 @@ on:
         required: true
         type: string
 
-permissions:
-  contents: write
-  pull-requests: write
-  packages: write
-
 concurrency:
   group: rato-release-publication
   cancel-in-progress: false
 
 jobs:
   release:
+    name: Prepare release PR or create tag
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      tag: ${{ steps.selected.outputs.tag }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout main
@@ -58,56 +59,61 @@ jobs:
           assets=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '[.assets[] | select(.name == "rato-compose.yml")] | length')
           [ "$assets" = 0 ] || { echo 'Deploy bundle already published; refusing to replace it.' >&2; exit 1; }
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  publish:
+    name: Publish Docker images
+    needs: release
+    if: needs.release.outputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    steps:
       - name: Checkout release
-        if: steps.selected.outputs.tag != ''
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: refs/tags/${{ steps.selected.outputs.tag }}
+          ref: refs/tags/${{ needs.release.outputs.tag }}
           persist-credentials: false
       - name: Validate deployment files
-        if: steps.selected.outputs.tag != ''
         run: |
-          for file in deploy/compose.release.yml scripts/update-homelab.sh; do
+          for file in deploy/compose.release.yml scripts/update-homelab.sh scripts/install.sh; do
             [[ -f "$file" && -s "$file" ]] || { echo "Missing or empty release file: $file" >&2; exit 1; }
           done
           bash -n scripts/update-homelab.sh
+          bash -n scripts/install.sh
       - name: Set up QEMU
-        if: steps.selected.outputs.tag != ''
         uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
       - name: Set up Buildx
-        if: steps.selected.outputs.tag != ''
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
       - name: Log in to GHCR
-        if: steps.selected.outputs.tag != ''
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Publish bot
-        if: steps.selected.outputs.tag != ''
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           file: apps/bot/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: ghcr.io/gdsantana/rato-music-bot:${{ steps.selected.outputs.tag }}
+          tags: ghcr.io/gdsantana/rato-music-bot:${{ needs.release.outputs.tag }}
       - name: Publish web
-        if: steps.selected.outputs.tag != ''
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           file: apps/web/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: ghcr.io/gdsantana/rato-music-web:${{ steps.selected.outputs.tag }}
+          tags: ghcr.io/gdsantana/rato-music-web:${{ needs.release.outputs.tag }}
       - name: Publish deployment files after both images
-        if: steps.selected.outputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ steps.selected.outputs.tag }}
+          RELEASE_TAG: ${{ needs.release.outputs.tag }}
         run: |
           cp deploy/compose.release.yml rato-compose.yml
-          gh release upload "$RELEASE_TAG" scripts/update-homelab.sh --repo "$GITHUB_REPOSITORY" --clobber
+          # 0004 is for legacy database logs. New installations use files.
+          cat supabase/migrations/000{1,2,3}_*.sql > setup.sql
+          gh release upload "$RELEASE_TAG" scripts/update-homelab.sh setup.sql scripts/install.sh --repo "$GITHUB_REPOSITORY" --clobber
           gh release upload "$RELEASE_TAG" rato-compose.yml --repo "$GITHUB_REPOSITORY"

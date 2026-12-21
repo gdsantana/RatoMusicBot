@@ -85,7 +85,7 @@ Only `NEXT_PUBLIC_*` values are browser-safe.
 
 ## 5. Apply Supabase Migrations
 
-Run the SQL files in `supabase/migrations`.
+For a new project, run the release’s `setup.sql` once or apply migrations 0001–0003 in order. Migration 0004 is for legacy database logs.
 
 The important tables for dashboard access are:
 
