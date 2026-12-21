@@ -1,8 +1,12 @@
 # Releases e atualização do homelab
 
-O Release Please abre um PR de versão a partir dos commits convencionais em `main`. Após o merge desse PR, o workflow publica as imagens do bot e da web no GHCR com a mesma tag e adiciona `rato-compose.yml` à release **somente depois** das duas imagens estarem prontas. O homelab consulta a release estável e baixa as imagens; não recebe conexões do GitHub.
+1. Cada push em `main`, inclusive por merge, dispara o workflow. Após as verificações, o Release Please abre ou atualiza um único PR de versão. Deixe esse PR aberto para acumular vários `fix:` e `feat:`. Com squash, preserve o prefixo no commit final.
+2. Quando quiser publicar o conjunto, faça merge do PR de versão. O Release Please cria a tag e a GitHub Release. Só então o job **Publish Docker images** publica bot e web no GHCR usando o código da tag.
+3. O workflow anexa `rato-compose.yml` à release após publicar as duas imagens. O homelab baixa as imagens sem receber conexões do GitHub.
 
-No GitHub, permita que Actions criem PRs e tenham as permissões necessárias. Commits `feat:` e `fix:` geram alterações de versão; ao usar squash, mantenha o prefixo no commit final. Se a publicação das imagens falhar, execute o workflow **Release and publish images** manualmente, informando a tag da release. Uma release que já tenha `rato-compose.yml` não é republicada. O `GITHUB_TOKEN` padrão não dispara workflows para o PR de release; se regras de proteção exigirem essas verificações, configure uma GitHub App com permissões mínimas para o Release Please.
+Em **Settings → Actions → General → Workflow permissions**, habilite **Allow GitHub Actions to create and approve pull requests**. O workflow usa essa permissão para criar o PR e deixa o merge para o mantenedor. Se a criação do PR falhar por falta de permissão, corrija a configuração e reexecute o job que falhou.
+
+Se a publicação das imagens falhar, execute o workflow **Release and publish images** manualmente, informando a tag da release. Uma release que já tenha `rato-compose.yml` não é republicada. O `GITHUB_TOKEN` padrão não dispara workflows para o PR de release; se regras de proteção exigirem essas verificações, configure uma GitHub App com permissões mínimas para o Release Please.
 
 ## Primeira migração
 
