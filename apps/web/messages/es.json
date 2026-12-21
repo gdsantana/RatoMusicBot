@@ -183,6 +183,7 @@
         "discord": "DISCORD",
         "browser": "BROWSER"
       },
+      "mixer": { "title": "Mezclador de Discord", "copy": "Reproduce de dos a cuatro pistas juntas.", "queue": "Cola", "mixer": "Mezclador", "query": "Pista {number}", "queryPlaceholder": "URL de YouTube o búsqueda...", "volume": "Volumen", "addSource": "Añadir fuente", "removeSource": "Quitar fuente", "start": "Iniciar mezclador", "add": "Añadir pista", "stop": "Detener mezclador", "trackVolume": "Volumen de {title}", "mute": "Silenciar", "unmute": "Activar sonido", "pause": "Pausar", "resume": "Reanudar", "remove": "Quitar" },
       "loopTitle": "[ LOOP_MODE ]",
       "loopCopy": "Cambia el comportamiento de la cola activa.",
       "nowPlaying": "[ NOW_PLAYING ]",

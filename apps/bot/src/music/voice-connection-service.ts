@@ -35,7 +35,8 @@ export type ConnectToVoiceChannelResult = {
 export async function connectToVoiceChannelById(
   client: Client,
   guildId: string,
-  channelId: string
+  channelId: string,
+  requireIdleQueue = false
 ): Promise<ConnectToVoiceChannelResult> {
   if (!client.isReady() || !client.user) {
     throw new VoiceConnectionServiceError('BOT_NOT_READY', 503, 'Bot is not ready yet.');
@@ -70,6 +71,14 @@ export async function connectToVoiceChannelById(
     );
   }
 
+  let queue = getQueue(guild.id);
+  if (queue?.mode === 'mixer') {
+    throw new VoiceConnectionServiceError('VOICE_CONNECTION_FAILED', 409, 'Mixer playback is active in this guild.');
+  }
+  if (requireIdleQueue && queue && (queue.currentSong || queue.songs.length)) {
+    throw new VoiceConnectionServiceError('VOICE_CONNECTION_FAILED', 409, 'Queue playback is active in this guild.');
+  }
+
   let connection: VoiceConnection;
 
   try {
@@ -81,8 +90,6 @@ export async function connectToVoiceChannelById(
   } catch (error) {
     throw new VoiceConnectionServiceError('VOICE_CONNECTION_FAILED', 502, 'Failed to connect to the voice channel.');
   }
-
-  let queue = getQueue(guild.id);
 
   if (queue) {
     queue.setVoiceConnection(channel, connection);

@@ -19,6 +19,8 @@ import type {
   BotVoiceChannel,
   BotVoiceChannelsResponse,
   LoopMode,
+  MixerState,
+  MixerTrack,
   PlaybackTarget,
   Song,
 } from "@/types/bot-api";
@@ -52,6 +54,8 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
   const [currentSong, setCurrentSong] = useState<Song | null>(null);
   const [queuedSongs, setQueuedSongs] = useState<Song[]>([]);
   const [loop, setLoop] = useState<LoopMode>("off");
+  const [mixer, setMixer] = useState<MixerState | null>(null);
+  const [mode, setMode] = useState<"queue" | "mixer">("queue");
   const [playbackTarget, setPlaybackTarget] = useState<PlaybackTarget>("discord");
   const [isQueueExpanded, setIsQueueExpanded] = useState(false);
   const [browserSessionId] = useState(() => crypto.randomUUID());
@@ -63,6 +67,11 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const browserTelemetry = useRef(new Map<string, { proof: string; sent: Set<string> }>());
   const playbackEventEpochRef = useRef(0);
+
+  useEffect(() => {
+    setMixer(null);
+    setMode("queue");
+  }, [selectedGuildId]);
 
   const selectedGuild = guilds.find((guild) => guild.id === selectedGuildId) ?? null;
   const selectedChannel = channels.find((channel) => channel.id === selectedChannelId) ?? null;
@@ -184,9 +193,10 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
       setCurrentSong(snapshot.currentSong);
       setQueuedSongs(snapshot.songs);
       setLoop(snapshot.loop);
-      setPlaybackState(snapshot.status);
+      setMixer(snapshot.mixer);
+      setPlaybackState(snapshot.mixer ? snapshot.mixer.status : snapshot.status);
       setErrorMessage(null);
-      setStatusMessage(snapshot.currentSong ? t("status.queueLoaded") : t("status.noTrack"));
+      setStatusMessage(snapshot.currentSong ? t("status.queueLoaded") : snapshot.mixer ? t("mixer.title") : t("status.noTrack"));
     };
 
     events.addEventListener("snapshot", handleSnapshot);
@@ -636,6 +646,7 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
           onAddToQueue={(item) => handlePlaylistItemCommand(item, "queue")}
           onPlay={(item) => handlePlaylistItemCommand(item, "play")}
         />
+        {!isBrowserPlayback && selectedGuildId && <MixerPanel key={selectedGuildId} guildId={selectedGuildId} channelId={selectedChannelId} mixer={mixer} mode={mode} onMode={setMode} />}
       </div>
 
       <DashboardFooter
@@ -1230,6 +1241,8 @@ function parsePlaybackSnapshot(value: string): BotPlaybackSnapshotEvent | null {
     }
 
     const snapshot = data as Partial<BotPlaybackSnapshotEvent>;
+    snapshot.mode ??= "queue";
+    snapshot.mixer ??= null;
     const validStatus = snapshot.status === "idle" || snapshot.status === "buffering" || snapshot.status === "playing" || snapshot.status === "paused";
     const validLoop = snapshot.loop === "off" || snapshot.loop === "song" || snapshot.loop === "queue";
 
@@ -1245,6 +1258,8 @@ function parsePlaybackSnapshot(value: string): BotPlaybackSnapshotEvent | null {
       (snapshot.voiceChannelId !== null && typeof snapshot.voiceChannelId !== "string") ||
       !validStatus ||
       !validLoop ||
+      (snapshot.mode !== "queue" && snapshot.mode !== "mixer") ||
+      (snapshot.mixer !== null && !isMixer(snapshot.mixer)) ||
       !Array.isArray(snapshot.songs) ||
       !isSong(snapshot.currentSong)
     ) {
@@ -1255,6 +1270,206 @@ function parsePlaybackSnapshot(value: string): BotPlaybackSnapshotEvent | null {
   } catch {
     return null;
   }
+}
+
+function isMixer(value: unknown): value is MixerState {
+  if (!value || typeof value !== "object") return false;
+  const mixer = value as Partial<MixerState>;
+  return typeof mixer.id === "string" && ["buffering", "playing", "paused"].includes(mixer.status ?? "") && Array.isArray(mixer.tracks) && mixer.tracks.every((track) => {
+    const item = track as Partial<MixerTrack>;
+    return typeof item.id === "string" && isSong(item.song) && typeof item.muted === "boolean" && typeof item.volume === "number" && item.volume >= 0 && item.volume <= 100 && ["buffering", "playing", "paused", "ended", "error"].includes(item.status ?? "");
+  });
+}
+
+function MixerPanel({ guildId, channelId, mixer, mode, onMode }: { guildId: string; channelId: string; mixer: MixerState | null; mode: "queue" | "mixer"; onMode: (value: "queue" | "mixer") => void }) {
+  const t = useTranslations("dashboard.control.mixer");
+  const [queries, setQueries] = useState(["", ""]);
+  const [addQuery, setAddQuery] = useState("");
+  const [volume, setVolume] = useState(100);
+  const [busy, setBusy] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [error, setError] = useState("");
+  const sessionId = mixer?.id ?? "";
+  const previousSessionId = useRef("");
+  useEffect(() => {
+    if (sessionId && sessionId !== previousSessionId.current) onMode("mixer");
+    previousSessionId.current = sessionId;
+  }, [sessionId, onMode]);
+  async function command(name: string, data: Record<string, unknown>) {
+    if (name !== "volume") setBusy(true);
+    setError("");
+    try {
+      await fetchJson<{ ok: true; message: string }>(`/api/bot/commands/mixer-${name}`, {
+        method: "POST",
+        body: JSON.stringify({ guildId, ...data }),
+      });
+      if (name === "add") setQueries((old) => ["", ...old.slice(1)]);
+      return true;
+    }
+    catch (reason) { setError(getErrorMessage(reason)); return false; }
+    finally { if (name !== "volume") setBusy(false); if (name === "start") setStarting(false); }
+  }
+  const tracks = mixer?.tracks ?? [];
+  return (
+    <Card>
+      <CardContent className="grid gap-3 p-4">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="font-semibold">{t("title")}</h2>
+            <p className="text-xs text-muted-foreground">{t("copy")}</p>
+          </div>
+          <ToggleGroup
+            aria-label={t("title")}
+            type="single"
+            value={mode}
+            variant="outline"
+            onValueChange={(value) => {
+              if (value) onMode(value as "queue" | "mixer");
+            }}
+          >
+            <ToggleGroupItem value="queue">{t("queue")}</ToggleGroupItem>
+            <ToggleGroupItem value="mixer">{t("mixer")}</ToggleGroupItem>
+          </ToggleGroup>
+        </div>
+        {mode === "mixer" && (
+          <>
+            {!mixer && !starting ? (
+              <>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {queries.map((query, index) => (
+                    <div className="flex gap-2" key={index}>
+                      <Input
+                        aria-label={t("query", { number: index + 1 })}
+                        placeholder={t("queryPlaceholder")}
+                        value={query}
+                        onChange={(event) => setQueries((old) => old.map((item, i) => i === index ? event.target.value : item))}
+                      />
+                      {queries.length > 2 && (
+                        <Button
+                          aria-label={t("removeSource")}
+                          variant="outline"
+                          onClick={() => setQueries((old) => old.filter((_, i) => i !== index))}
+                        >
+                          {t("removeSource")}
+                        </Button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <Button variant="outline" disabled={queries.length >= 4} onClick={() => setQueries((old) => [...old, ""])}>
+                    {t("addSource")}
+                  </Button>
+                  <label className="flex items-center gap-2 text-sm">
+                    {t("volume")}
+                    <input aria-label={t("volume")} type="range" min="0" max="100" value={volume} onChange={(event) => setVolume(Number(event.target.value))} />
+                    {volume}%
+                  </label>
+                  <Button
+                    disabled={busy || !channelId || queries.some((query) => !query.trim())}
+                    onClick={() => { setStarting(true); void command("start", {
+                      voiceChannelId: channelId,
+                      tracks: queries.map((query) => ({ query: query.trim(), volume })),
+                    }); }}
+                  >
+                    {t("start")}
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <>
+                {starting && !mixer && <p className="text-sm text-muted-foreground">{t("start")}</p>}
+                <div className="grid gap-3">
+                  {tracks.map((track) => (
+                    <MixerTrackRow key={`${sessionId}:${track.id}`} track={track} sessionId={sessionId} onCommand={command} busy={busy} t={t} />
+                  ))}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Input
+                    aria-label={t("query", { number: tracks.length + 1 })}
+                    placeholder={t("queryPlaceholder")}
+                    value={addQuery}
+                    onChange={(event) => setAddQuery(event.target.value)}
+                  />
+                  <Button variant="outline" disabled={busy || !mixer || tracks.length >= 4 || !addQuery.trim()} onClick={() => void command("add", { sessionId, query: addQuery.trim(), volume }).then((ok) => { if (ok) setAddQuery(""); })}>
+                    {t("add")}
+                  </Button>
+                  <Button variant="destructive" disabled={!sessionId} onClick={() => void command("stop", { sessionId })}>
+                    {t("stop")}
+                  </Button>
+                  {mixer && <Button variant="outline" disabled={busy} onClick={() => void command(mixer.status === "paused" ? "resume" : "pause", { sessionId })}>{mixer.status === "paused" ? t("resume") : t("pause")}</Button>}
+                </div>
+              </>
+            )}
+            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function MixerTrackRow({ track, sessionId, onCommand, busy, t }: { track: MixerTrack; sessionId: string; onCommand: (name: string, data: Record<string, unknown>) => Promise<boolean>; busy: boolean; t: ReturnType<typeof useTranslations> }) {
+  const [value, setValue] = useState(track.volume);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pending = useRef(false);
+  const latest = useRef<number | null>(null);
+  const send = async (volume: number) => {
+    latest.current = volume;
+    if (pending.current) return;
+    pending.current = true;
+    while (latest.current !== null) {
+      const next = latest.current;
+      latest.current = null;
+      if (!await onCommand("volume", { sessionId, trackId: track.id, volume: next })) {
+        latest.current = null;
+        setValue(track.volume);
+        break;
+      }
+    }
+    pending.current = false;
+  };
+  useEffect(() => { if (!timer.current) setValue(track.volume); }, [track.volume]);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  return (
+    <div className="grid gap-2 rounded-lg border p-3 sm:grid-cols-[1fr_auto] sm:items-center">
+      <div className="min-w-0">
+        <p className="truncate font-medium">{track.song.title}</p>
+        <p className="text-xs text-muted-foreground">{track.status}</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          aria-label={t("trackVolume", { title: track.song.title })}
+          type="range"
+          min="0"
+          max="100"
+          value={value}
+          disabled={busy}
+          onChange={(event) => {
+            const next = Number(event.target.value);
+            setValue(next);
+            if (timer.current) clearTimeout(timer.current);
+            timer.current = setTimeout(() => { timer.current = null; send(next); }, 250);
+          }}
+          onPointerUp={(event) => {
+            if (timer.current) clearTimeout(timer.current);
+            timer.current = null;
+            send(Number(event.currentTarget.value));
+          }}
+        />
+        <span className="w-10 text-right text-sm">{value}%</span>
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => void onCommand("mute", { sessionId, trackId: track.id, muted: !track.muted })}>
+          {track.muted ? t("unmute") : t("mute")}
+        </Button>
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => void onCommand(track.status === "paused" ? "resume" : "pause", { sessionId, trackId: track.id })}>
+          {track.status === "paused" ? t("resume") : t("pause")}
+        </Button>
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => void onCommand("remove", { sessionId, trackId: track.id })}>
+          {t("remove")}
+        </Button>
+      </div>
+    </div>
+  );
 }
 
 function isSong(value: unknown): value is Song | null {

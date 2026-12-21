@@ -183,6 +183,7 @@
         "discord": "DISCORD",
         "browser": "BROWSER"
       },
+      "mixer": { "title": "Discord mixer", "copy": "Play two to four tracks together.", "queue": "Queue", "mixer": "Mixer", "query": "Track {number}", "queryPlaceholder": "YouTube URL or search...", "volume": "Volume", "addSource": "Add source", "removeSource": "Remove source", "start": "Start mixer", "add": "Add track", "stop": "Stop mixer", "trackVolume": "Volume for {title}", "mute": "Mute", "unmute": "Unmute", "pause": "Pause", "resume": "Resume", "remove": "Remove" },
       "loopTitle": "[ LOOP_MODE ]",
       "loopCopy": "Change how the active queue behaves.",
       "nowPlaying": "[ NOW_PLAYING ]",

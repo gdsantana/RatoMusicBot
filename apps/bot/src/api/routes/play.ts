@@ -89,6 +89,7 @@ const playRouteSchema = {
       required: ['ok', 'message', 'data']
     },
     400: errorResponseSchema,
+    409: errorResponseSchema,
     403: errorResponseSchema,
     404: errorResponseSchema,
     502: errorResponseSchema,
@@ -102,6 +103,8 @@ function getPlayErrorStatusCode(code: PlayErrorCode): number {
     case 'INVALID_VOICE_CHANNEL':
     case 'SONG_RESOLVE_FAILED':
       return 400;
+    case 'MIXER_ACTIVE':
+      return 409;
     case 'MISSING_VOICE_PERMISSIONS':
       return 403;
     case 'GUILD_NOT_FOUND':

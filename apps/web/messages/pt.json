@@ -183,6 +183,7 @@
         "discord": "DISCORD",
         "browser": "BROWSER"
       },
+      "mixer": { "title": "Mixer do Discord", "copy": "Toque de duas a quatro faixas juntas.", "queue": "Fila", "mixer": "Mixer", "query": "Faixa {number}", "queryPlaceholder": "Link do YouTube ou busca...", "volume": "Volume", "addSource": "Adicionar fonte", "removeSource": "Remover fonte", "start": "Iniciar mixer", "add": "Adicionar faixa", "stop": "Parar mixer", "trackVolume": "Volume de {title}", "mute": "Silenciar", "unmute": "Ativar som", "pause": "Pausar", "resume": "Retomar", "remove": "Remover" },
       "loopTitle": "[ LOOP_MODE ]",
       "loopCopy": "Altere o comportamento da fila ativa.",
       "nowPlaying": "[ NOW_PLAYING ]",

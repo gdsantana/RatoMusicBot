@@ -33,7 +33,7 @@ const errorResponseSchema = {
     error: {
       type: 'object',
       properties: {
-        code: { type: 'string', enum: ['INVALID_GUILD_ID', 'INVALID_LOOP_MODE', 'QUEUE_NOT_FOUND'] }
+        code: { type: 'string', enum: ['INVALID_GUILD_ID', 'INVALID_LOOP_MODE', 'QUEUE_NOT_FOUND', 'MIXER_ACTIVE'] }
       },
       required: ['code']
     }
@@ -73,7 +73,8 @@ const loopRouteSchema = {
       required: ['ok', 'message', 'data']
     },
     400: errorResponseSchema,
-    404: errorResponseSchema
+    404: errorResponseSchema,
+    409: errorResponseSchema
   }
 } as const;
 
@@ -84,6 +85,8 @@ function getLoopErrorStatusCode(code: LoopPlaybackErrorCode): number {
       return 400;
     case 'QUEUE_NOT_FOUND':
       return 404;
+    case 'MIXER_ACTIVE':
+      return 409;
   }
 }
 

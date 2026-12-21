@@ -16,6 +16,7 @@ import {
   publishGuildPlayback,
   type PlaybackStatus
 } from './playback-sync';
+import type { MixerSnapshot } from './playback-sync';
 
 export type LoopMode = 'off' | 'song' | 'queue';
 
@@ -48,6 +49,9 @@ export class GuildQueue {
   songs: Song[];
   loop: LoopMode;
   currentSong: Song | null;
+  mixer: MixerSnapshot | null = null;
+  mode: 'queue' | 'mixer' = 'queue';
+  mixerSession: { stop(): void; pause?(): void; resume?(): void } | null = null;
   private songEvents: WeakMap<Song, QueueEvents>;
   private readonly epoch: number;
   private status: PlaybackStatus = 'idle';
@@ -179,8 +183,14 @@ export class GuildQueue {
       currentSong: this.currentSong,
       songs: this.songs,
       loop: this.loop,
+      mode: this.mode,
+      mixer: this.mixer,
       voiceChannelId: this.destroyed ? null : this.voiceChannel.id
     });
+  }
+
+  publishMixer(): void {
+    this.publish(this.mixer?.status === 'paused' ? 'paused' : this.mixer?.status === 'playing' ? 'playing' : 'buffering');
   }
 
   /**
@@ -251,6 +261,18 @@ export class GuildQueue {
    * Lógica executada quando o player fica ocioso (Idle)
    */
   onPlayerIdle(): void {
+    if (this.mode === 'mixer') {
+      if (this.mixerSession && this.player.state.status === AudioPlayerStatus.Idle) {
+        this.mixerSession.stop();
+        this.mixerSession = null;
+        this.mixer = null;
+        this.mode = 'queue';
+        this.currentSong = null;
+        this.publish('idle');
+        this.scheduleInactivityDisconnect();
+      }
+      return;
+    }
     if (this.destroyed || this.suppressNextIdle) {
       this.suppressNextIdle = false;
       return;
@@ -293,6 +315,7 @@ export class GuildQueue {
    * Adiciona uma música à fila
    */
   addSong(song: Song, events?: QueueEvents) {
+    if (this.mode === 'mixer') return false;
     this.clearInactivityDisconnect();
 
     if (events) {
@@ -310,6 +333,7 @@ export class GuildQueue {
       const { onQueued } = events;
       void this.notifySongEvent(song, () => onQueued(song));
     }
+    return true;
   }
 
   private async notifySongEvent(song: Song, callback: () => void | Promise<void>): Promise<void> {
@@ -353,6 +377,7 @@ export class GuildQueue {
   }
 
   setLoop(mode: LoopMode): void {
+    if (this.mode === 'mixer') return;
     if (this.loop === mode) return;
     this.loop = mode;
     this.publish();
@@ -377,6 +402,12 @@ export class GuildQueue {
    * Pausa a reprodução
    */
   pause(): boolean {
+    if (this.mode === 'mixer') {
+      if (this.player.state.status !== AudioPlayerStatus.Playing || !this.player.pause()) return false;
+      this.mixerSession?.pause?.();
+      this.publish('paused');
+      return true;
+    }
     if (this.player.state.status === AudioPlayerStatus.Playing) {
       this.player.pause();
       this.publish('paused');
@@ -390,6 +421,12 @@ export class GuildQueue {
    * Retoma a reprodução
    */
   resume(): boolean {
+    if (this.mode === 'mixer') {
+      if (this.player.state.status !== AudioPlayerStatus.Paused || !this.player.unpause()) return false;
+      this.mixerSession?.resume?.();
+      this.publish('playing');
+      return true;
+    }
     if (this.player.state.status === AudioPlayerStatus.Paused) {
       this.player.unpause();
       this.publish('playing');
@@ -403,6 +440,7 @@ export class GuildQueue {
    * Pula a música atual
    */
   skip(): boolean {
+    if (this.mode === 'mixer') return false;
     if (this.player.state.status !== AudioPlayerStatus.Idle) {
       // Parar o player dispara o evento Idle automaticamente, que chama a próxima música
       this.player.stop();
@@ -419,6 +457,10 @@ export class GuildQueue {
     this.generation += 1;
     this.songs = [];
     this.currentSong = null;
+    this.mixerSession?.stop();
+    this.mixerSession = null;
+    this.mixer = null;
+    this.mode = 'queue';
     this.loop = 'off';
     this.streamAbortController?.abort();
     this.streamAbortController = null;
@@ -433,6 +475,10 @@ export class GuildQueue {
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.mixerSession?.stop();
+    this.mixerSession = null;
+    this.mixer = null;
+    this.mode = 'queue';
     this.clearInactivityDisconnect();
     this.streamAbortController?.abort();
     this.streamAbortController = null;
