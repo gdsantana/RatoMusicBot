@@ -20,8 +20,10 @@ test('mixer routes are protected and validate payloads before execution', async 
     const invalid = await app.inject({ method: 'POST', url: '/commands/mixer-volume', headers: { authorization: 'Bearer test-token' }, payload: { guildId: '123', sessionId: 's1', trackId: 't1', volume: 101 } });
     assert.equal(invalid.statusCode, 400, invalid.body);
 
-    const incomplete = await app.inject({ method: 'POST', url: '/commands/mixer-start', headers: { authorization: 'Bearer test-token' }, payload: { guildId: '123', voiceChannelId: '456', tracks: [{ query: 'a', volume: 50 }] } });
+    const incomplete = await app.inject({ method: 'POST', url: '/commands/mixer-start', headers: { authorization: 'Bearer test-token' }, payload: { guildId: '123', voiceChannelId: '456', tracks: [] } });
     assert.equal(incomplete.statusCode, 400, incomplete.body);
+    const bothAddSources = await app.inject({ method: 'POST', url: '/commands/mixer-add', headers: { authorization: 'Bearer test-token' }, payload: { guildId: '123', sessionId: 's1', query: 'a', queueIndex: 0 } });
+    assert.equal(bothAddSources.statusCode, 400, bothAddSources.body);
   } finally {
     await app.close();
     if (previousToken === undefined) delete process.env.BOT_API_TOKEN;

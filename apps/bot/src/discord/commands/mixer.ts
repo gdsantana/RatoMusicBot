@@ -19,8 +19,12 @@ export async function handleMixerCommand(client: Client, interaction: Interactio
     requester: interaction.user.username,
     sessionId: action === 'start' ? undefined : snapshot.mixer?.id,
     voiceChannelId: voice?.id,
-    tracks: action === 'start' ? [1, 2].map(index => ({ query: interaction.options.getString(`track${index}`, true), volume: interaction.options.getInteger(`volume${index}`) ?? 100 })) : undefined,
-    query: action === 'add' ? interaction.options.getString('query', true) : undefined,
+    tracks: action === 'start' ? [1, 2, 3, 4].flatMap(index => {
+      const query = interaction.options.getString(`track${index}`);
+      return query ? [{ query, volume: interaction.options.getInteger(`volume${index}`) ?? 100 }] : [];
+    }) : undefined,
+    query: action === 'add' ? interaction.options.getString('query') ?? undefined : undefined,
+    queueIndex: action === 'add' ? (interaction.options.getInteger('position') === null ? undefined : interaction.options.getInteger('position')! - 1) : undefined,
     trackId: action === 'remove' || action === 'volume' || action === 'mute' ? interaction.options.getString('track', true) : action === 'pause' || action === 'resume' ? interaction.options.getString('track') ?? undefined : undefined,
     volume: action === 'volume' ? interaction.options.getInteger('value', true) : action === 'add' ? interaction.options.getInteger('volume') ?? 100 : undefined,
     muted: action === 'mute' ? interaction.options.getBoolean('muted') ?? true : undefined

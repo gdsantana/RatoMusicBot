@@ -53,6 +53,26 @@ test('MixerSession synchronizes local sources, applies per-track volume, isolate
   assert.equal(session.tracks.get('b').abort.signal.aborted, true);
 });
 
+test('adding a track waits for its first frame and rolls it back when its source fails', async t => {
+  const { MixerSession } = await import('../src/music/mixer/mixer-session.ts');
+  const streams = new Map();
+  const session = new MixerSession({
+    tracks: [{ id: 'base', song: song('base') }],
+    createStream: async track => { const info = source(); streams.set(track.title, info.stream); return info; },
+  });
+  t.after(() => session.stop());
+  const starting = session.start();
+  await new Promise(resolve => setImmediate(resolve));
+  streams.get('base').write(frame(10000));
+  await starting;
+  const adding = session.addTrack({ id: 'bad', song: song('bad') });
+  await new Promise(resolve => setImmediate(resolve));
+  streams.get('bad').end();
+  await assert.rejects(adding);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual([...session.tracks.keys()], ['base']);
+});
+
 test('falha antes do primeiro frame interrompe o início sem aguardar outras fontes', async () => {
   const { MixerSession } = await import('../src/music/mixer/mixer-session.ts');
   let resolveSlow;

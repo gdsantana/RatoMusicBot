@@ -25,9 +25,9 @@ import type {
   Song,
 } from "@/types/bot-api";
 import type { PlaylistItem } from "@/types/playlists";
-import { ChevronUpIcon, SearchIcon } from "lucide-react";
+import { ChevronUpIcon, MusicIcon, PauseIcon, PlayIcon, PlusIcon, SearchIcon, Trash2Icon, Volume2Icon, VolumeXIcon } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
+import { Tabs } from "radix-ui";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -55,7 +55,6 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
   const [queuedSongs, setQueuedSongs] = useState<Song[]>([]);
   const [loop, setLoop] = useState<LoopMode>("off");
   const [mixer, setMixer] = useState<MixerState | null>(null);
-  const [mode, setMode] = useState<"queue" | "mixer">("queue");
   const [playbackTarget, setPlaybackTarget] = useState<PlaybackTarget>("discord");
   const [isQueueExpanded, setIsQueueExpanded] = useState(false);
   const [browserSessionId] = useState(() => crypto.randomUUID());
@@ -67,10 +66,10 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const browserTelemetry = useRef(new Map<string, { proof: string; sent: Set<string> }>());
   const playbackEventEpochRef = useRef(0);
+  const queueVersion = useRef(0);
 
   useEffect(() => {
     setMixer(null);
-    setMode("queue");
   }, [selectedGuildId]);
 
   const selectedGuild = guilds.find((guild) => guild.id === selectedGuildId) ?? null;
@@ -190,13 +189,7 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
 
       latestEpoch = snapshot.epoch;
       latestRevision = snapshot.revision;
-      setCurrentSong(snapshot.currentSong);
-      setQueuedSongs(snapshot.songs);
-      setLoop(snapshot.loop);
-      setMixer(snapshot.mixer);
-      setPlaybackState(snapshot.mixer ? snapshot.mixer.status : snapshot.status);
-      setErrorMessage(null);
-      setStatusMessage(snapshot.currentSong ? t("status.queueLoaded") : snapshot.mixer ? t("mixer.title") : t("status.noTrack"));
+      syncQueue(snapshot, snapshot.status);
     };
 
     events.addEventListener("snapshot", handleSnapshot);
@@ -262,6 +255,7 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
         setErrorMessage(null);
         setStatusMessage(t("status.loadingGuild"));
 
+        const version = queueVersion.current;
         const [channelsData, queueData] = await Promise.all([
           fetchJson<BotVoiceChannelsResponse>(`/api/bot/guilds/${selectedGuildId}/channels`),
           fetchJson<BotQueueResponse>(`/api/bot/guilds/${selectedGuildId}/queue`).catch(() => null),
@@ -280,10 +274,8 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
           setSelectedChannelId("");
         }
 
-        if (queueData?.ok) {
-          syncQueue(queueData as BotQueueResponse);
-          setPlaybackState(queueData.data.currentSong ? "playing" : "idle");
-          setStatusMessage(queueData.data.currentSong ? t("status.queueLoaded") : t("status.noTrack"));
+        if (queueData?.ok && version === queueVersion.current) {
+          syncQueue(queueData.data);
         }
       } catch (error) {
         if (!ignore) {
@@ -313,18 +305,19 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
     });
   }
 
-  async function refreshQueue(nextState?: PlaybackState) {
+  async function refreshQueue(epoch: number) {
+    if (epoch !== playbackEventEpochRef.current) return;
     if (isBrowserPlayback) {
       const queueData = await fetchJson<BotBrowserQueueResponse>(`/api/bot/browser/${browserSessionId}/queue`).catch(() => null);
 
       if (queueData?.ok) {
         syncBrowserQueue(queueData.data);
-        setPlaybackState(nextState ?? (queueData.data.currentSong ? "playing" : "idle"));
+        setPlaybackState("playing");
       } else {
         setCurrentSong(null);
         setQueuedSongs([]);
         setBrowserAudioUrl(null);
-        setPlaybackState(nextState ?? "idle");
+        setPlaybackState("playing");
       }
 
       return;
@@ -334,18 +327,31 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
       return;
     }
 
-    const queueData = await fetchJson<BotQueueResponse>(`/api/bot/guilds/${selectedGuildId}/queue`).catch(() => null);
-
-    if (queueData?.ok) {
-      syncQueue(queueData);
-      setPlaybackState(nextState ?? (queueData.data.currentSong ? "playing" : "idle"));
+    const version = ++queueVersion.current;
+    try {
+      const queueData = await fetchJson<BotQueueResponse>(`/api/bot/guilds/${selectedGuildId}/queue`);
+      if (epoch === playbackEventEpochRef.current && version === queueVersion.current) {
+        syncQueue(queueData.data);
+      }
+    } catch (error) {
+      if (epoch === playbackEventEpochRef.current && version === queueVersion.current) throw error;
     }
   }
 
-  function syncQueue(queueData: BotQueueResponse) {
-    setCurrentSong(queueData.data.currentSong);
-    setQueuedSongs(queueData.data.songs);
-    setLoop(queueData.data.loop);
+  function syncQueue(data: BotQueueResponse["data"], status?: PlaybackState) {
+    // A slower HTTP response must not overwrite a newer playback event.
+    queueVersion.current += 1;
+    const active = data.mixer ?? null;
+    const song = active?.tracks.length
+      ? { ...active.tracks[0].song, mix: active.tracks.map(({ song, volume, muted }) => ({ song, volume, muted })) }
+      : data.currentSong;
+    setCurrentSong(song);
+    setQueuedSongs(data.songs);
+    setLoop(data.loop);
+    setMixer(active);
+    setPlaybackState(active?.status ?? status ?? (song ? "playing" : "idle"));
+    setErrorMessage(null);
+    setStatusMessage(song ? t("status.queueLoaded") : t("status.noTrack"));
   }
 
   function syncBrowserPlay(data: BotBrowserPlayResponse["data"]) {
@@ -363,6 +369,7 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
   }
 
   function handlePlay() {
+    const epoch = playbackEventEpochRef.current;
     runCommand(async () => {
       if (!youtubeLink.trim() || (!isBrowserPlayback && (!selectedGuildId || !selectedChannelId))) {
         throw new Error(isBrowserPlayback ? t("errors.missingBrowserPlayContext") : t("errors.missingPlayContext"));
@@ -385,13 +392,12 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
 
       setYoutubeLink("");
       setStatusMessage(isBrowserPlayback ? t("status.browserPlaying") : t("status.playing"));
-       if (isBrowserPlayback) {
-         await refreshQueue("playing");
-       }
+      await refreshQueue(epoch);
     });
   }
 
   function handlePlaylistItemCommand(item: PlaylistItem, action: "play" | "queue") {
+    const epoch = playbackEventEpochRef.current;
     runCommand(async () => {
       if (!isBrowserPlayback && (!selectedGuildId || !selectedChannelId)) {
         throw new Error(isBrowserPlayback ? t("errors.missingBrowserPlaylistTarget") : t("errors.missingPlaylistTarget"));
@@ -412,9 +418,25 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
         });
       }
 
-       if (isBrowserPlayback) {
-         await refreshQueue("playing");
-       }
+      await refreshQueue(epoch);
+    });
+  }
+
+  function handlePlayAlong(source: { query: string } | { queueIndex: number }) {
+    const epoch = playbackEventEpochRef.current;
+    runCommand(async () => {
+      if (mixer) {
+        await fetchJson<BotCommandResponse>("/api/bot/commands/mixer-add", {
+          method: "POST",
+          body: JSON.stringify({ guildId: selectedGuildId, sessionId: mixer.id, ...source }),
+        });
+      } else if ("query" in source) {
+        await fetchJson<BotCommandResponse>("/api/bot/commands/mixer-start", {
+          method: "POST",
+          body: JSON.stringify({ guildId: selectedGuildId, voiceChannelId: selectedChannelId, tracks: [{ query: source.query, volume: 100 }] }),
+        });
+      }
+      await refreshQueue(epoch);
     });
   }
 
@@ -621,56 +643,102 @@ export function DashboardControlPanel({ displayName }: DashboardControlPanelProp
   }
 
   return (
-    <section className="pb-56 sm:pb-40 lg:pb-24" aria-label={t("aria")}>
-      <div className="grid gap-5">
-        <SessionDock
-          channels={channels}
-          canUseQueueCommands={canUseQueueCommands}
-          errorMessage={errorMessage}
-          guilds={guilds}
-          loop={loop}
-          onChannelChange={setSelectedChannelId}
-          onGuildChange={setSelectedGuildId}
-          onLoopChange={handleLoopChange}
-          onPlaybackTargetChange={setPlaybackTarget}
-          playbackTarget={playbackTarget}
-          selectedChannel={selectedChannel}
-          selectedChannelId={selectedChannelId}
-          selectedGuild={selectedGuild}
-          selectedGuildId={selectedGuildId}
-          statusMessage={statusMessage}
-          t={t}
-        />
-        <PlaylistExplorer
-          canControl={canControl}
-          onAddToQueue={(item) => handlePlaylistItemCommand(item, "queue")}
-          onPlay={(item) => handlePlaylistItemCommand(item, "play")}
-        />
-        {!isBrowserPlayback && selectedGuildId && <MixerPanel key={selectedGuildId} guildId={selectedGuildId} channelId={selectedChannelId} mixer={mixer} mode={mode} onMode={setMode} />}
+    <section className="grid h-full grid-rows-[minmax(0,1fr)_auto]" aria-label={t("aria")}>
+      <div className="grid min-h-0 grid-rows-[minmax(0,1fr)_auto] gap-2 p-2 lg:grid-cols-[minmax(0,7fr)_minmax(0,3fr)] lg:grid-rows-1 lg:gap-3 lg:px-4 lg:py-3">
+        <div className="flex min-h-0 min-w-0 flex-col gap-2 overflow-y-auto overscroll-contain">
+          <SessionDock
+            channels={channels}
+            canUseQueueCommands={canUseQueueCommands}
+            errorMessage={errorMessage}
+            guilds={guilds}
+            loop={loop}
+            onChannelChange={setSelectedChannelId}
+            onGuildChange={setSelectedGuildId}
+            onLoopChange={handleLoopChange}
+            onPlaybackTargetChange={setPlaybackTarget}
+            playbackTarget={playbackTarget}
+            selectedChannel={selectedChannel}
+            selectedChannelId={selectedChannelId}
+            selectedGuild={selectedGuild}
+            selectedGuildId={selectedGuildId}
+            statusMessage={statusMessage}
+            t={t}
+          />
+          <PlaylistExplorer
+            canControl={canControl}
+            onAddToQueue={(item) => handlePlaylistItemCommand(item, "queue")}
+            onPlay={(item) => handlePlaylistItemCommand(item, "play")}
+            canPlayAlong={!isBrowserPlayback}
+            onPlayAlong={(item) => handlePlayAlong({ query: item.youtubeUrl })}
+          />
+        </div>
+
+        <aside className="group/sidebar flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border bg-card">
+          <label className="flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-sm has-focus-visible:ring-2 has-focus-visible:ring-inset has-focus-visible:ring-ring lg:hidden">
+            <input type="checkbox" className="peer sr-only" aria-controls="playback-sidebar" />
+            {t("mixer.title")} / {t("queueCount", { count: queuedSongs.length })}
+            <ChevronUpIcon aria-hidden="true" className="size-4 peer-checked:rotate-180" />
+          </label>
+          <Tabs.Root
+            id="playback-sidebar"
+            className="hidden min-h-0 flex-col group-has-checked/sidebar:flex max-lg:h-[min(35dvh,calc(100dvh-18rem))] max-lg:min-h-20 lg:flex lg:flex-1"
+            value={isQueueExpanded ? "queue" : "mixer"}
+            onValueChange={(value) => setIsQueueExpanded(value === "queue")}
+          >
+            <Tabs.List aria-label={t("playbackControls")} className="grid shrink-0 grid-cols-2 border-b text-xs xl:text-sm">
+              <Tabs.Trigger className="min-h-10 border-b-2 border-transparent px-1 hover:bg-muted data-[state=active]:border-primary data-[state=active]:text-primary" value="mixer">
+                {t("mixer.title")}
+              </Tabs.Trigger>
+              <Tabs.Trigger className="min-h-10 border-b-2 border-transparent px-1 hover:bg-muted data-[state=active]:border-secondary data-[state=active]:text-secondary" value="queue">
+                {t("queueDrawerTitle")} ({queuedSongs.length})
+              </Tabs.Trigger>
+            </Tabs.List>
+            <Tabs.Content forceMount value="mixer" className="min-h-0 flex-1 overflow-y-auto overscroll-contain data-[state=inactive]:hidden">
+              {!isBrowserPlayback && selectedGuildId ? (
+                <MixerPanel key={selectedGuildId} guildId={selectedGuildId} mixer={mixer} />
+              ) : (
+                <p className="p-3 text-sm text-muted-foreground">{t("emptyCopy")}</p>
+              )}
+            </Tabs.Content>
+            <Tabs.Content value="queue" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+              <QueueDrawer
+                canUseQueueCommands={canUseQueueCommands}
+                canPromoteQueueItem={!isBrowserPlayback && Boolean(mixer)}
+                commandBusy={commandBusy}
+                onMoveQueueItem={handleQueueMove}
+                onPlayQueueItemNow={handleQueuePlayNow}
+                onPlayQueueItemAlong={(index) => handlePlayAlong({ queueIndex: index })}
+                onRemoveQueueItem={handleQueueRemove}
+                queuedSongs={queuedSongs}
+                t={t}
+              />
+            </Tabs.Content>
+          </Tabs.Root>
+        </aside>
       </div>
 
-      <DashboardFooter
-        canControl={canControl}
-        canUseQueueCommands={canUseQueueCommands}
-        commandBusy={commandBusy}
-        currentSong={currentSong}
-        isQueueExpanded={isQueueExpanded}
-        isPending={isPending}
-        onMoveQueueItem={handleQueueMove}
-        onPause={() => handleSimpleCommand("pause", "paused", t("status.pausing"))}
-        onPlay={() => handleSimpleCommand("resume", "playing", t("status.resuming"))}
-        onPlayQueueItemNow={handleQueuePlayNow}
-        onRemoveQueueItem={handleQueueRemove}
-        onSkip={() => handleSimpleCommand("skip", "playing", t("status.skipping"))}
-        onStop={() => handleSimpleCommand("stop", "stopped", t("status.stopping"))}
-        onSubmitTrack={handlePlay}
-        onToggleQueueExpanded={() => setIsQueueExpanded((expanded) => !expanded)}
-        playbackState={playbackState}
-        queuedSongs={queuedSongs}
-        t={t}
-        youtubeLink={youtubeLink}
-        onYoutubeLinkChange={setYoutubeLink}
-      />
+      <footer className="grid min-w-0 items-center gap-2 border-t bg-card/95 px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] backdrop-blur md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] md:px-4" aria-label={t("footerAria")}>
+        <FooterYoutubeInput
+          canControl={canControl}
+          commandBusy={commandBusy}
+          isPending={isPending}
+          onSubmitTrack={handlePlay}
+          t={t}
+          youtubeLink={youtubeLink}
+          onYoutubeLinkChange={setYoutubeLink}
+        />
+        <FloatingPlayer
+          canUseQueueCommands={canUseQueueCommands}
+          commandBusy={commandBusy}
+          currentSong={currentSong}
+          onPause={() => handleSimpleCommand("pause", "paused", t("status.pausing"))}
+          onPlay={() => handleSimpleCommand("resume", "playing", t("status.resuming"))}
+          onSkip={() => handleSimpleCommand("skip", "playing", t("status.skipping"))}
+          onStop={() => handleSimpleCommand("stop", "stopped", t("status.stopping"))}
+          playbackState={playbackState}
+          t={t}
+        />
+      </footer>
       <audio
         className="hidden"
         onEnded={handleBrowserEnded}
@@ -732,44 +800,35 @@ function SessionDock({
   t: DashboardTranslations;
 }) {
   return (
-    <Card className="neon-cyan-border min-w-0">
-      <CardContent>
-      <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(360px,0.52fr)] xl:items-start">
-        <div className="min-w-0">
-          <div className="grid gap-3 md:grid-cols-2">
-            <Field>
-              <FieldLabel>{t("guildLabel")}</FieldLabel>
-              <Select onValueChange={onGuildChange} value={selectedGuildId}>
-                <SelectTrigger className="w-full"><SelectValue placeholder={t("guildPlaceholder")} /></SelectTrigger>
-                <SelectContent>
-                  {guilds.map((guild) => (
-                    <SelectItem key={guild.id} value={guild.id}>{guild.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
+    <Card className="neon-cyan-border min-w-0 shrink-0 py-2">
+      <CardContent className="px-3">
+        <div className="grid grid-cols-2 items-end gap-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto]">
+          <Field className="min-w-0 gap-1">
+            <FieldLabel className="text-xs">{t("guildLabel")}</FieldLabel>
+            <Select onValueChange={onGuildChange} value={selectedGuildId}>
+              <SelectTrigger className="w-full"><SelectValue placeholder={t("guildPlaceholder")} /></SelectTrigger>
+              <SelectContent>
+                {guilds.map((guild) => (
+                  <SelectItem key={guild.id} value={guild.id}>{guild.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
 
-            <Field>
-              <FieldLabel>{t("channelLabel")}</FieldLabel>
-              <Select disabled={!selectedGuildId || channels.length === 0} onValueChange={onChannelChange} value={selectedChannelId}>
-                <SelectTrigger className="w-full"><SelectValue placeholder={t("channelPlaceholder")} /></SelectTrigger>
-                <SelectContent>
-                  {channels.map((channel) => (
-                    <SelectItem key={channel.id} value={channel.id}>{channel.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-          </div>
-        </div>
-
-        <div className="min-w-0 rounded-lg border bg-muted/20 p-3">
-          <div className="mb-3">
-            <div className="mb-2 flex items-center justify-between gap-3">
-              <p className="text-sm font-medium">{t("playbackTargetTitle")}</p>
-              <p className="hidden truncate text-xs text-muted-foreground md:block">{t("playbackTargetCopy")}</p>
-            </div>
-            <ToggleGroup aria-label={t("playbackTargetTitle")} className="grid w-full grid-cols-2" onValueChange={(value) => { if (value) onPlaybackTargetChange(value as PlaybackTarget); }} type="single" value={playbackTarget} variant="outline">
+          <Field className="min-w-0 gap-1">
+            <FieldLabel className="text-xs">{t("channelLabel")}</FieldLabel>
+            <Select disabled={!selectedGuildId || channels.length === 0} onValueChange={onChannelChange} value={selectedChannelId}>
+              <SelectTrigger className="w-full"><SelectValue placeholder={t("channelPlaceholder")} /></SelectTrigger>
+              <SelectContent>
+                {channels.map((channel) => (
+                  <SelectItem key={channel.id} value={channel.id}>{channel.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+          <div className="min-w-0">
+            <p className="mb-1 text-xs font-medium" title={t("playbackTargetCopy")}>{t("playbackTargetTitle")}</p>
+            <ToggleGroup aria-label={t("playbackTargetTitle")} spacing={0} className="grid w-full grid-cols-2 *:min-w-0 *:px-1 *:text-xs md:*:px-2" onValueChange={(value) => { if (value) onPlaybackTargetChange(value as PlaybackTarget); }} type="single" value={playbackTarget} variant="outline">
               {playbackTargets.map((target) => (
                 <ToggleGroupItem
                   key={target}
@@ -780,158 +839,33 @@ function SessionDock({
               ))}
             </ToggleGroup>
           </div>
-          <div className="mb-2 flex items-center justify-between gap-3">
-            <p className="text-sm font-medium">{t("loopTitle")}</p>
-            <p className="hidden truncate text-xs text-muted-foreground md:block">{t("loopCopy")}</p>
+          <div className="min-w-0">
+            <p className="mb-1 text-xs font-medium" title={t("loopCopy")}>{t("loopTitle")}</p>
+            <ToggleGroup aria-label={t("loopTitle")} spacing={0} className="grid w-full grid-cols-3 *:min-w-0 *:px-0.5 *:text-xs md:*:px-2" disabled={!canUseQueueCommands} onValueChange={(value) => { if (value) onLoopChange(value as LoopMode); }} type="single" value={loop} variant="outline">
+              {loopModes.map((mode) => (
+                <ToggleGroupItem
+                  key={mode}
+                  value={mode}
+                >
+                  {getLoopLabel(mode, t)}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
           </div>
-          <ToggleGroup aria-label={t("loopTitle")} className="grid w-full grid-cols-3" disabled={!canUseQueueCommands} onValueChange={(value) => { if (value) onLoopChange(value as LoopMode); }} type="single" value={loop} variant="outline">
-            {loopModes.map((mode) => (
-              <ToggleGroupItem
-                key={mode}
-                value={mode}
-              >
-                {getLoopLabel(mode, t)}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
         </div>
-      </div>
 
-      <Alert aria-live="polite" className="mt-3">
-        <AlertDescription className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <p className="min-w-0 break-words" role={errorMessage ? "alert" : undefined}>
-          {errorMessage ?? statusMessage}
-        </p>
-        <p className="shrink-0 truncate font-mono text-xs text-muted-foreground">
-          guild:{selectedGuild?.name ?? t("noGuild")} // {playbackTarget === "browser" ? "browser:local" : `voice:${selectedChannel?.name ?? t("noChannel")}`}
-        </p>
-        </AlertDescription>
-      </Alert>
+        <Alert aria-live="polite" className="mt-1 border-0 bg-transparent p-0">
+          <AlertDescription className="flex min-w-0 items-center justify-between gap-2 text-xs [&_p:not(:last-child)]:mb-0">
+            <p className="min-w-0 break-words" role={errorMessage ? "alert" : undefined}>
+              {errorMessage ?? statusMessage}
+            </p>
+            <p className="hidden max-w-1/2 truncate font-mono text-xs text-muted-foreground sm:block">
+              guild:{selectedGuild?.name ?? t("noGuild")} // {playbackTarget === "browser" ? "browser:local" : `voice:${selectedChannel?.name ?? t("noChannel")}`}
+            </p>
+          </AlertDescription>
+        </Alert>
       </CardContent>
     </Card>
-  );
-}
-
-function DashboardFooter({
-  canControl,
-  canUseQueueCommands,
-  commandBusy,
-  currentSong,
-  isQueueExpanded,
-  isPending,
-  onMoveQueueItem,
-  onPause,
-  onPlay,
-  onPlayQueueItemNow,
-  onRemoveQueueItem,
-  onSkip,
-  onStop,
-  onSubmitTrack,
-  onToggleQueueExpanded,
-  onYoutubeLinkChange,
-  playbackState,
-  queuedSongs,
-  t,
-  youtubeLink,
-}: {
-  canControl: boolean;
-  canUseQueueCommands: boolean;
-  commandBusy: boolean;
-  currentSong: Song | null;
-  isQueueExpanded: boolean;
-  isPending: boolean;
-  onMoveQueueItem: (fromIndex: number, toIndex: number) => void;
-  onPause: () => void;
-  onPlay: () => void;
-  onPlayQueueItemNow: (index: number) => void;
-  onRemoveQueueItem: (index: number) => void;
-  onSkip: () => void;
-  onStop: () => void;
-  onSubmitTrack: () => void;
-  onToggleQueueExpanded: () => void;
-  onYoutubeLinkChange: (link: string) => void;
-  playbackState: PlaybackState;
-  queuedSongs: Song[];
-  t: DashboardTranslations;
-  youtubeLink: string;
-}) {
-  const footerClassName = `fixed inset-x-0 bottom-0 z-50 border-t bg-card/95 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur transition-[max-height] duration-300 ${isQueueExpanded ? "max-h-[82vh] overflow-hidden" : "max-h-44 overflow-hidden"}`;
-
-  return (
-    <footer className={footerClassName} aria-label={t("footerAria")}>
-      <QueueToggleButton isQueueExpanded={isQueueExpanded} onToggleQueueExpanded={onToggleQueueExpanded} queuedSongs={queuedSongs} t={t} />
-      <div className={`mx-auto max-w-[1536px] pr-14 ${isQueueExpanded ? "grid h-full gap-3" : "grid items-center gap-3 lg:grid-cols-[minmax(280px,1fr)_minmax(430px,0.9fr)]"}`}>
-        {isQueueExpanded ? (
-          <>
-            <FloatingPlayer
-              canUseQueueCommands={canUseQueueCommands}
-              commandBusy={commandBusy}
-              currentSong={currentSong}
-              onPause={onPause}
-              onPlay={onPlay}
-              onSkip={onSkip}
-              onStop={onStop}
-              playbackState={playbackState}
-              t={t}
-            />
-            <QueueDrawer
-              canUseQueueCommands={canUseQueueCommands}
-              commandBusy={commandBusy}
-              isQueueExpanded={isQueueExpanded}
-              onMoveQueueItem={onMoveQueueItem}
-              onPlayQueueItemNow={onPlayQueueItemNow}
-              onRemoveQueueItem={onRemoveQueueItem}
-              queuedSongs={queuedSongs}
-              t={t}
-            />
-            <FooterYoutubeInput canControl={canControl} commandBusy={commandBusy} isPending={isPending} onSubmitTrack={onSubmitTrack} onYoutubeLinkChange={onYoutubeLinkChange} t={t} youtubeLink={youtubeLink} />
-          </>
-        ) : (
-          <>
-            <FooterYoutubeInput canControl={canControl} commandBusy={commandBusy} isPending={isPending} onSubmitTrack={onSubmitTrack} onYoutubeLinkChange={onYoutubeLinkChange} t={t} youtubeLink={youtubeLink} />
-            <FloatingPlayer
-              canUseQueueCommands={canUseQueueCommands}
-              commandBusy={commandBusy}
-              currentSong={currentSong}
-              onPause={onPause}
-              onPlay={onPlay}
-              onSkip={onSkip}
-              onStop={onStop}
-              playbackState={playbackState}
-              t={t}
-            />
-          </>
-        )}
-      </div>
-    </footer>
-  );
-}
-
-function QueueToggleButton({
-  isQueueExpanded,
-  onToggleQueueExpanded,
-  queuedSongs,
-  t,
-}: {
-  isQueueExpanded: boolean;
-  onToggleQueueExpanded: () => void;
-  queuedSongs: Song[];
-  t: DashboardTranslations;
-}) {
-  return (
-    <Button
-      aria-expanded={isQueueExpanded}
-      aria-label={isQueueExpanded ? t("queueDrawerClose") : t("queueDrawerToggle")}
-      className="absolute right-4 top-3 z-10"
-      onClick={onToggleQueueExpanded}
-      size="icon-lg"
-      type="button"
-      variant="secondary"
-    >
-      <span className="sr-only">{isQueueExpanded ? t("queueDrawerClose") : t("queueDrawerToggle")}</span>
-      <ChevronUpIcon aria-hidden="true" className={`transition-transform ${isQueueExpanded ? "rotate-180" : ""}`} />
-      <Badge className="absolute -bottom-2 -right-2 min-w-5 justify-center px-1" variant="outline">{queuedSongs.length}</Badge>
-    </Button>
   );
 }
 
@@ -953,7 +887,7 @@ function FooterYoutubeInput({
   youtubeLink: string;
 }) {
   return (
-    <form className="self-center" onSubmit={(event) => { event.preventDefault(); onSubmitTrack(); }}>
+    <form className="min-w-0 self-center" onSubmit={(event) => { event.preventDefault(); onSubmitTrack(); }}>
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
         <div className="relative">
           <SearchIcon aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 z-10 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -1001,18 +935,18 @@ function FloatingPlayer({
   const canControlTrack = canUseQueueCommands && hasTrack && !commandBusy;
 
   return (
-    <aside aria-label={t("nowPlaying")} aria-live="polite" className="grid items-center gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
-      <div className="flex min-h-10 min-w-0 items-center rounded-lg border bg-background px-3">
+    <aside aria-label={t("nowPlaying")} aria-live="polite" className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1 sm:gap-2">
+      <div className="flex min-h-10 min-w-0 items-center rounded-lg border bg-background px-1.5 sm:px-3">
         <div className="flex min-w-0 flex-1 items-center gap-3">
           <Equalizer active={playbackState === "playing" && hasTrack} />
           <div className="min-w-0">
-            <p className="font-mono text-xs leading-none text-secondary">{t("nowPlaying")}</p>
-            <h3 className="mt-1 truncate text-xs font-medium leading-tight">{currentSong?.title ?? t("playerEmpty")}</h3>
+            <p className="truncate font-mono text-xs leading-none text-secondary">{t("nowPlaying")}</p>
+            <h3 className="mt-1 truncate text-xs font-medium leading-tight">{currentSong?.mix?.length ? currentSong.mix.map((track) => track.song.title).join(" · ") : currentSong?.title ?? t("playerEmpty")}</h3>
           </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-4 gap-2 sm:shrink-0" role="group" aria-label={t("playbackControls")}>
+      <div className="grid grid-cols-4 gap-1 sm:gap-2" role="group" aria-label={t("playbackControls")}>
         <PlayerIconButton disabled={!canResume} label={t("buttons.play")} icon="play" onClick={onPlay} />
         <PlayerIconButton disabled={!canControlTrack || playbackState === "paused"} label={t("buttons.pause")} icon="pause" onClick={onPause} secondary />
         <PlayerIconButton disabled={!canControlTrack} label={t("buttons.stop")} icon="stop" onClick={onStop} />
@@ -1024,42 +958,42 @@ function FloatingPlayer({
 
 function QueueDrawer({
   canUseQueueCommands,
+  canPromoteQueueItem,
   commandBusy,
-  isQueueExpanded,
   onMoveQueueItem,
   onPlayQueueItemNow,
+  onPlayQueueItemAlong,
   onRemoveQueueItem,
   queuedSongs,
   t,
 }: {
   canUseQueueCommands: boolean;
+  canPromoteQueueItem: boolean;
   commandBusy: boolean;
-  isQueueExpanded: boolean;
   onMoveQueueItem: (fromIndex: number, toIndex: number) => void;
   onPlayQueueItemNow: (index: number) => void;
+  onPlayQueueItemAlong: (index: number) => void;
   onRemoveQueueItem: (index: number) => void;
   queuedSongs: Song[];
   t: DashboardTranslations;
 }) {
   return (
-    <section className={`min-h-0 overflow-hidden rounded-xl border bg-background transition-[opacity,transform] delay-75 duration-300 ${isQueueExpanded ? "translate-y-0 opacity-100" : "translate-y-4 opacity-0"}`} aria-label={t("queueDrawerTitle")}>
-      <div className="flex items-center justify-between gap-3 border-b px-3 py-2">
-        <h2 className="text-sm font-medium">{t("queueDrawerTitle")}</h2>
-        <Badge variant="secondary">{t("queueCount", { count: queuedSongs.length })}</Badge>
-      </div>
+    <section aria-label={t("queueDrawerTitle")}>
       {queuedSongs.length === 0 ? (
         <p className="px-3 py-6 text-sm text-muted-foreground">{t("queueEmpty")}</p>
       ) : (
-        <ol className="max-h-[42vh] overflow-y-auto px-2 py-2">
+        <ol className="grid gap-2 p-2">
           {queuedSongs.map((song, index) => (
             <QueueSongRow
               canUseQueueCommands={canUseQueueCommands}
+              canPromoteQueueItem={canPromoteQueueItem}
               commandBusy={commandBusy}
               index={index}
               isLast={index === queuedSongs.length - 1}
               key={`${song.url}-${index}`}
               onMoveQueueItem={onMoveQueueItem}
               onPlayQueueItemNow={onPlayQueueItemNow}
+              onPlayQueueItemAlong={onPlayQueueItemAlong}
               onRemoveQueueItem={onRemoveQueueItem}
               song={song}
               t={t}
@@ -1073,21 +1007,25 @@ function QueueDrawer({
 
 function QueueSongRow({
   canUseQueueCommands,
+  canPromoteQueueItem,
   commandBusy,
   index,
   isLast,
   onMoveQueueItem,
   onPlayQueueItemNow,
+  onPlayQueueItemAlong,
   onRemoveQueueItem,
   song,
   t,
 }: {
   canUseQueueCommands: boolean;
+  canPromoteQueueItem: boolean;
   commandBusy: boolean;
   index: number;
   isLast: boolean;
   onMoveQueueItem: (fromIndex: number, toIndex: number) => void;
   onPlayQueueItemNow: (index: number) => void;
+  onPlayQueueItemAlong: (index: number) => void;
   onRemoveQueueItem: (index: number) => void;
   song: Song;
   t: DashboardTranslations;
@@ -1095,7 +1033,7 @@ function QueueSongRow({
   const controlsDisabled = !canUseQueueCommands || commandBusy;
 
   return (
-    <li className="grid gap-2 border-b px-2 py-3 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+    <li className="grid min-w-0 gap-2 rounded-lg border bg-background p-2">
       <div className="grid min-w-0 grid-cols-[72px_minmax(0,1fr)] items-center gap-3">
         <div className="relative h-12 w-[72px] overflow-hidden rounded-md border bg-muted">
           {song.thumbnailUrl ? (
@@ -1113,10 +1051,11 @@ function QueueSongRow({
         </div>
         <div className="min-w-0">
           <p className="font-mono text-xs text-secondary">#{index + 1} // {song.duration}</p>
-          <h3 className="mt-1 truncate text-sm font-medium">{song.title}</h3>
+          <h3 className="mt-1 line-clamp-2 break-words text-sm font-medium">{song.mix?.length ? song.mix.map((track) => track.song.title).join(" · ") : song.title}</h3>
         </div>
       </div>
-      <div className="grid grid-cols-4 gap-1.5 sm:flex sm:shrink-0">
+      <div className="flex flex-wrap justify-end gap-1.5">
+        {canPromoteQueueItem ? <QueueActionButton disabled={controlsDisabled} label={t("queueAddToMixer")} onClick={() => onPlayQueueItemAlong(index)}>＋</QueueActionButton> : null}
         <QueueActionButton disabled={controlsDisabled} label={t("queuePlayNow")} onClick={() => onPlayQueueItemNow(index)}>
           ▶
         </QueueActionButton>
@@ -1181,7 +1120,7 @@ function Equalizer({ active }: { active: boolean }) {
   const bars = [40, 72, 52, 88, 62];
 
   return (
-    <div className="flex h-6 items-end gap-1" aria-hidden="true">
+    <div className="hidden h-6 items-end gap-1 sm:flex" aria-hidden="true">
       {bars.map((height, index) => (
         <span
           className={`equalizer-bar w-1.5 rounded-sm bg-secondary ${active ? "equalizer-bar-active" : "opacity-35"}`}
@@ -1281,131 +1220,54 @@ function isMixer(value: unknown): value is MixerState {
   });
 }
 
-function MixerPanel({ guildId, channelId, mixer, mode, onMode }: { guildId: string; channelId: string; mixer: MixerState | null; mode: "queue" | "mixer"; onMode: (value: "queue" | "mixer") => void }) {
+function MixerPanel({ guildId, mixer }: { guildId: string; mixer: MixerState | null }) {
   const t = useTranslations("dashboard.control.mixer");
-  const [queries, setQueries] = useState(["", ""]);
-  const [addQuery, setAddQuery] = useState("");
-  const [volume, setVolume] = useState(100);
+  const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
-  const [starting, setStarting] = useState(false);
   const [error, setError] = useState("");
+  const tracks = mixer?.tracks ?? [];
   const sessionId = mixer?.id ?? "";
-  const previousSessionId = useRef("");
-  useEffect(() => {
-    if (sessionId && sessionId !== previousSessionId.current) onMode("mixer");
-    previousSessionId.current = sessionId;
-  }, [sessionId, onMode]);
+
   async function command(name: string, data: Record<string, unknown>) {
-    if (name !== "volume") setBusy(true);
+    setBusy(true);
     setError("");
     try {
       await fetchJson<{ ok: true; message: string }>(`/api/bot/commands/mixer-${name}`, {
         method: "POST",
         body: JSON.stringify({ guildId, ...data }),
       });
-      if (name === "add") setQueries((old) => ["", ...old.slice(1)]);
       return true;
+    } catch (reason) {
+      setError(getErrorMessage(reason));
+      return false;
+    } finally {
+      setBusy(false);
     }
-    catch (reason) { setError(getErrorMessage(reason)); return false; }
-    finally { if (name !== "volume") setBusy(false); if (name === "start") setStarting(false); }
   }
-  const tracks = mixer?.tracks ?? [];
+
+  function submit() {
+    const cleanQuery = query.trim();
+    if (!cleanQuery || busy || tracks.length >= 4 || !mixer) return;
+    void command("add", { sessionId, query: cleanQuery, volume: 100 })
+      .then((ok) => { if (ok) setQuery(""); });
+  }
+
+  if (!mixer) return <p className="p-3 text-sm text-muted-foreground">{t("copy")}</p>;
+
   return (
-    <Card>
-      <CardContent className="grid gap-3 p-4">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h2 className="font-semibold">{t("title")}</h2>
-            <p className="text-xs text-muted-foreground">{t("copy")}</p>
-          </div>
-          <ToggleGroup
-            aria-label={t("title")}
-            type="single"
-            value={mode}
-            variant="outline"
-            onValueChange={(value) => {
-              if (value) onMode(value as "queue" | "mixer");
-            }}
-          >
-            <ToggleGroupItem value="queue">{t("queue")}</ToggleGroupItem>
-            <ToggleGroupItem value="mixer">{t("mixer")}</ToggleGroupItem>
-          </ToggleGroup>
-        </div>
-        {mode === "mixer" && (
-          <>
-            {!mixer && !starting ? (
-              <>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {queries.map((query, index) => (
-                    <div className="flex gap-2" key={index}>
-                      <Input
-                        aria-label={t("query", { number: index + 1 })}
-                        placeholder={t("queryPlaceholder")}
-                        value={query}
-                        onChange={(event) => setQueries((old) => old.map((item, i) => i === index ? event.target.value : item))}
-                      />
-                      {queries.length > 2 && (
-                        <Button
-                          aria-label={t("removeSource")}
-                          variant="outline"
-                          onClick={() => setQueries((old) => old.filter((_, i) => i !== index))}
-                        >
-                          {t("removeSource")}
-                        </Button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-                <div className="flex flex-wrap items-center gap-3">
-                  <Button variant="outline" disabled={queries.length >= 4} onClick={() => setQueries((old) => [...old, ""])}>
-                    {t("addSource")}
-                  </Button>
-                  <label className="flex items-center gap-2 text-sm">
-                    {t("volume")}
-                    <input aria-label={t("volume")} type="range" min="0" max="100" value={volume} onChange={(event) => setVolume(Number(event.target.value))} />
-                    {volume}%
-                  </label>
-                  <Button
-                    disabled={busy || !channelId || queries.some((query) => !query.trim())}
-                    onClick={() => { setStarting(true); void command("start", {
-                      voiceChannelId: channelId,
-                      tracks: queries.map((query) => ({ query: query.trim(), volume })),
-                    }); }}
-                  >
-                    {t("start")}
-                  </Button>
-                </div>
-              </>
-            ) : (
-              <>
-                {starting && !mixer && <p className="text-sm text-muted-foreground">{t("start")}</p>}
-                <div className="grid gap-3">
-                  {tracks.map((track) => (
-                    <MixerTrackRow key={`${sessionId}:${track.id}`} track={track} sessionId={sessionId} onCommand={command} busy={busy} t={t} />
-                  ))}
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <Input
-                    aria-label={t("query", { number: tracks.length + 1 })}
-                    placeholder={t("queryPlaceholder")}
-                    value={addQuery}
-                    onChange={(event) => setAddQuery(event.target.value)}
-                  />
-                  <Button variant="outline" disabled={busy || !mixer || tracks.length >= 4 || !addQuery.trim()} onClick={() => void command("add", { sessionId, query: addQuery.trim(), volume }).then((ok) => { if (ok) setAddQuery(""); })}>
-                    {t("add")}
-                  </Button>
-                  <Button variant="destructive" disabled={!sessionId} onClick={() => void command("stop", { sessionId })}>
-                    {t("stop")}
-                  </Button>
-                  {mixer && <Button variant="outline" disabled={busy} onClick={() => void command(mixer.status === "paused" ? "resume" : "pause", { sessionId })}>{mixer.status === "paused" ? t("resume") : t("pause")}</Button>}
-                </div>
-              </>
-            )}
-            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-          </>
-        )}
-      </CardContent>
-    </Card>
+    <div className="grid grid-cols-1 gap-2 p-2">
+      <p className="text-xs text-muted-foreground">{t("copy")}</p>
+      {tracks.map((track) => (
+        <MixerTrackRow key={`${sessionId}:${track.id}`} track={track} sessionId={sessionId} onCommand={command} busy={busy} t={t} />
+      ))}
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+        <Input className="text-sm" aria-label={t("query", { number: tracks.length + 1 })} placeholder={t("queryPlaceholder")} value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") submit(); }} />
+        <Button size="icon" variant="outline" aria-label={t("add")} title={t("add")} disabled={busy || tracks.length >= 4 || !query.trim() || !mixer} onClick={submit}>
+          <PlusIcon aria-hidden="true" />
+        </Button>
+      </div>
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    </div>
   );
 }
 
@@ -1431,42 +1293,59 @@ function MixerTrackRow({ track, sessionId, onCommand, busy, t }: { track: MixerT
   };
   useEffect(() => { if (!timer.current) setValue(track.volume); }, [track.volume]);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  const muteLabel = track.muted ? t("unmute") : t("mute");
+  const pauseLabel = track.status === "paused" ? t("resume") : t("pause");
+
   return (
-    <div className="grid gap-2 rounded-lg border p-3 sm:grid-cols-[1fr_auto] sm:items-center">
-      <div className="min-w-0">
-        <p className="truncate font-medium">{track.song.title}</p>
-        <p className="text-xs text-muted-foreground">{track.status}</p>
+    <div role="group" aria-label={track.song.title} className="grid min-w-0 gap-2 rounded-lg border bg-background p-2">
+      <div className="grid grid-cols-[72px_minmax(0,1fr)] items-center gap-2 sm:grid-cols-[80px_minmax(0,1fr)]">
+        <div className="grid h-12 place-items-center overflow-hidden rounded-md bg-muted sm:h-14">
+          {track.song.thumbnailUrl ? (
+            <img className="h-full w-full -outline-offset-1 object-cover outline outline-1 outline-white/10" src={track.song.thumbnailUrl} alt="" loading="lazy" />
+          ) : (
+            <MusicIcon className="size-5 text-muted-foreground" aria-hidden="true" />
+          )}
+        </div>
+        <div className="min-w-0">
+          <p className="line-clamp-2 break-words text-sm font-medium leading-5" title={track.song.title}>{track.song.title}</p>
+          <p className="text-xs text-muted-foreground">{track.status}</p>
+        </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <input
-          aria-label={t("trackVolume", { title: track.song.title })}
-          type="range"
-          min="0"
-          max="100"
-          value={value}
-          disabled={busy}
-          onChange={(event) => {
-            const next = Number(event.target.value);
-            setValue(next);
-            if (timer.current) clearTimeout(timer.current);
-            timer.current = setTimeout(() => { timer.current = null; send(next); }, 250);
-          }}
-          onPointerUp={(event) => {
-            if (timer.current) clearTimeout(timer.current);
-            timer.current = null;
-            send(Number(event.currentTarget.value));
-          }}
-        />
-        <span className="w-10 text-right text-sm">{value}%</span>
-        <Button size="sm" variant="outline" disabled={busy} onClick={() => void onCommand("mute", { sessionId, trackId: track.id, muted: !track.muted })}>
-          {track.muted ? t("unmute") : t("mute")}
-        </Button>
-        <Button size="sm" variant="outline" disabled={busy} onClick={() => void onCommand(track.status === "paused" ? "resume" : "pause", { sessionId, trackId: track.id })}>
-          {track.status === "paused" ? t("resume") : t("pause")}
-        </Button>
-        <Button size="sm" variant="outline" disabled={busy} onClick={() => void onCommand("remove", { sessionId, trackId: track.id })}>
-          {t("remove")}
-        </Button>
+        <div className="flex min-w-32 flex-1 items-center gap-2">
+          <input
+            className="min-w-0 flex-1"
+            aria-label={t("trackVolume", { title: track.song.title })}
+            type="range"
+            min="0"
+            max="100"
+            value={value}
+            disabled={busy}
+            onChange={(event) => {
+              const next = Number(event.target.value);
+              setValue(next);
+              if (timer.current) clearTimeout(timer.current);
+              timer.current = setTimeout(() => { timer.current = null; send(next); }, 250);
+            }}
+            onPointerUp={(event) => {
+              if (timer.current) clearTimeout(timer.current);
+              timer.current = null;
+              send(Number(event.currentTarget.value));
+            }}
+          />
+          <span className="w-9 text-right text-xs tabular-nums">{value}%</span>
+        </div>
+        <div className="ml-auto flex gap-1.5">
+          <Button size="icon" variant="outline" aria-label={muteLabel} title={muteLabel} disabled={busy} onClick={() => void onCommand("mute", { sessionId, trackId: track.id, muted: !track.muted })}>
+            {track.muted ? <Volume2Icon aria-hidden="true" /> : <VolumeXIcon aria-hidden="true" />}
+          </Button>
+          <Button size="icon" variant="outline" aria-label={pauseLabel} title={pauseLabel} disabled={busy} onClick={() => void onCommand(track.status === "paused" ? "resume" : "pause", { sessionId, trackId: track.id })}>
+            {track.status === "paused" ? <PlayIcon aria-hidden="true" /> : <PauseIcon aria-hidden="true" />}
+          </Button>
+          <Button size="icon" variant="destructive" aria-label={t("remove")} title={t("remove")} disabled={busy} onClick={() => void onCommand("remove", { sessionId, trackId: track.id })}>
+            <Trash2Icon aria-hidden="true" />
+          </Button>
+        </div>
       </div>
     </div>
   );

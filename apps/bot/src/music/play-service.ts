@@ -15,7 +15,6 @@ export type PlayErrorCode =
   | 'INVALID_VOICE_CHANNEL'
   | 'MISSING_VOICE_PERMISSIONS'
   | 'VOICE_CONNECTION_FAILED'
-  | 'MIXER_ACTIVE'
   | 'SONG_RESOLVE_FAILED';
 
 export type ExecutePlayInput = {
@@ -71,18 +70,10 @@ export async function executePlay(input: ExecutePlayInput): Promise<ExecutePlayR
   }
 
   try {
-    const existingQueue = getQueue(input.guildId);
-    if (existingQueue?.mode === 'mixer') {
-      return { ok: false, code: 'MIXER_ACTIVE', message: 'O mixer está ativo. Adicione a música pelo controle do mixer.' };
-    }
     const { song, warnings } = await resolveSong(query, input.requester);
-    const latestQueue = getQueue(input.guildId);
-    if (latestQueue?.mode === 'mixer') {
-      return { ok: false, code: 'MIXER_ACTIVE', message: 'O mixer está ativo. Adicione a música pelo controle do mixer.' };
-    }
     const { queue } = await connectToVoiceChannelById(input.client, input.guildId, input.voiceChannelId);
-    if (queue.mode === 'mixer' || getQueue(input.guildId) !== queue) {
-      return { ok: false, code: 'MIXER_ACTIVE', message: 'O mixer está ativo. Adicione a música pelo controle do mixer.' };
+    if (getQueue(input.guildId) !== queue) {
+      return { ok: false, code: 'VOICE_CONNECTION_FAILED', message: 'Playback queue changed while connecting.' };
     }
     const status: 'started' | 'queued' = queue.currentSong ? 'queued' : 'started';
     const songContext = { ...context, videoId: getYouTubeVideoId(song.url) ?? undefined };

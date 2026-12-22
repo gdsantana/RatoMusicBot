@@ -96,7 +96,7 @@ function StatusShell({
       <aside aria-label={`${compactLabel} ${value}`} aria-live="polite" className="flex min-h-8 items-center gap-2" role="status">
         <span aria-hidden="true" className={`size-2 shrink-0 rounded-full bg-current ${compactToneClass}`} />
         <span className="min-w-0 truncate font-mono text-xs font-medium tabular-nums">
-          <span className="opacity-70">{compactLabel}</span> <span className={compactToneClass}>{value}</span>
+          <span className="hidden opacity-70 sm:inline">{compactLabel}</span> <span className={compactToneClass}>{value}</span>
         </span>
       </aside>
     );

@@ -19,8 +19,10 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 type PlaylistExplorerProps = {
   canControl: boolean;
+  canPlayAlong: boolean;
   onAddToQueue: (item: PlaylistItem) => void;
   onPlay: (item: PlaylistItem) => void;
+  onPlayAlong: (item: PlaylistItem) => void;
 };
 
 type PlaylistsResponse = {
@@ -72,7 +74,7 @@ type PlaylistFilter = "all" | "owned" | "recent";
 const playlistLimit = 12;
 const itemLimit = 25;
 
-export function PlaylistExplorer({ canControl, onAddToQueue, onPlay }: PlaylistExplorerProps) {
+export function PlaylistExplorer({ canControl, canPlayAlong, onAddToQueue, onPlay, onPlayAlong }: PlaylistExplorerProps) {
   const t = useTranslations("dashboard.control");
   const pathname = usePathname();
   const router = useRouter();
@@ -385,14 +387,15 @@ export function PlaylistExplorer({ canControl, onAddToQueue, onPlay }: PlaylistE
   ];
 
   return (
-    <Card className="neon-purple-border min-h-[620px] min-w-0 rounded-[22px] p-3 sm:rounded-[30px] sm:p-5 lg:min-h-[calc(100dvh-260px)]" aria-label={t("playlistsAria")}>
-      <div className="flex h-full min-h-[580px] flex-col overflow-hidden rounded-xl border bg-background">
+    <Card className="neon-purple-border min-w-0 shrink-0 grow p-0" aria-label={t("playlistsAria")}>
+      <div className="flex min-w-0 flex-1 flex-col bg-background">
         {notice ? (
           <Alert aria-live="polite" className="rounded-none border-x-0 border-t-0 border-success/40 text-success"><AlertDescription>{notice}</AlertDescription></Alert>
         ) : null}
         {selectedPlaylist ? (
             <PlaylistDetail
               canControl={canControl}
+              canPlayAlong={canPlayAlong}
               deleteItemId={deleteItemId}
               error={itemError}
               isLoading={isLoadingItems}
@@ -408,6 +411,7 @@ export function PlaylistExplorer({ canControl, onAddToQueue, onPlay }: PlaylistE
               onDeleteItem={handleDeleteItem}
               onLoadMore={loadMoreItems}
               onPlay={onPlay}
+              onPlayAlong={onPlayAlong}
               onRetry={() => setItemRefreshKey((current) => current + 1)}
               onSearchChange={(value) => {
                 setItemSearch(value);
@@ -422,13 +426,13 @@ export function PlaylistExplorer({ canControl, onAddToQueue, onPlay }: PlaylistE
             />
         ) : (
           <>
-            <div className="flex flex-col gap-3 border-b p-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-col gap-2 border-b p-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0 max-w-3xl">
                 <p className="font-mono text-xs text-secondary">{t("playlistsEyebrow")}</p>
-                <h3 className="mt-1 text-balance text-2xl font-semibold sm:text-3xl">
+                <h3 className="break-words text-xl font-semibold">
                   {t("playlistsTitle")}
                 </h3>
-                <p className="mt-2 max-w-2xl text-pretty text-sm text-muted-foreground">{t("playlistsCopy")}</p>
+                <p className="mt-1 max-w-2xl text-pretty text-sm text-muted-foreground">{t("playlistsCopy")}</p>
               </div>
               <div className="flex shrink-0 flex-wrap gap-2">
                 <Button onClick={() => setShowCreatePlaylist(true)} type="button">
@@ -450,9 +454,9 @@ export function PlaylistExplorer({ canControl, onAddToQueue, onPlay }: PlaylistE
               />
             ) : null}
 
-            <div className="grid gap-3 border-b p-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
+            <div className="grid gap-2 border-b p-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
               <PlaylistToolbar label={t("playlistsSearchLabel")} onSearchChange={setPlaylistSearch} placeholder={t("playlistsSearchPlaceholder")} search={playlistSearch} />
-              <ToggleGroup aria-label={t("playlistsFiltersAria")} className="overflow-x-auto" onValueChange={(value) => { if (value) setPlaylistFilter(value as PlaylistFilter); }} type="single" value={playlistFilter} variant="outline">
+              <ToggleGroup aria-label={t("playlistsFiltersAria")} className="max-w-full overflow-x-auto" onValueChange={(value) => { if (value) setPlaylistFilter(value as PlaylistFilter); }} type="single" value={playlistFilter} variant="outline">
                 {playlistFilters.map((filter) => (
                   <ToggleGroupItem
                     key={filter.value}
@@ -464,7 +468,7 @@ export function PlaylistExplorer({ canControl, onAddToQueue, onPlay }: PlaylistE
               </ToggleGroup>
             </div>
 
-            <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
+            <div className="min-w-0 flex-1 p-2 sm:p-3">
               {playlistError ? <PlaylistErrorState message={playlistError} onRetry={() => setPlaylistRefreshKey((current) => current + 1)} retryLabel={t("playlistsRetry")} title={t("playlistsErrorTitle")} /> : null}
               {!playlistError && isLoadingPlaylists ? <PlaylistSkeleton rows={6} /> : null}
               {!playlistError && !isLoadingPlaylists && visiblePlaylists.length === 0 ? (
@@ -475,7 +479,7 @@ export function PlaylistExplorer({ canControl, onAddToQueue, onPlay }: PlaylistE
               ) : null}
               {!playlistError && !isLoadingPlaylists && visiblePlaylists.length > 0 ? (
                 <>
-                  <div className="grid content-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                  <div className="grid content-start gap-2 sm:grid-cols-2 2xl:grid-cols-3">
                     {visiblePlaylists.map((playlist) => (
                       <PlaylistFolderCard
                         itemsLabel={t("playlistItemsLabel")}

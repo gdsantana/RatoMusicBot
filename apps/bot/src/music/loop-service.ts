@@ -2,7 +2,7 @@ import { getQueue, type LoopMode } from './queue-manager';
 
 export const LOOP_MODES = ['off', 'song', 'queue'] as const satisfies readonly LoopMode[];
 
-export type LoopPlaybackErrorCode = 'INVALID_GUILD_ID' | 'INVALID_LOOP_MODE' | 'QUEUE_NOT_FOUND' | 'MIXER_ACTIVE';
+export type LoopPlaybackErrorCode = 'INVALID_GUILD_ID' | 'INVALID_LOOP_MODE' | 'QUEUE_NOT_FOUND';
 
 export type LoopPlaybackInput = {
   guildId: string | null | undefined;
@@ -61,10 +61,6 @@ export function executeLoop(input: LoopPlaybackInput): LoopPlaybackResult {
       message: '❌ Não há nenhuma música tocando para configurar o loop.',
       code: 'QUEUE_NOT_FOUND'
     };
-  }
-
-  if (queue.mode === 'mixer') {
-    return { ok: false, message: '❌ O loop não pode ser alterado durante o mixer.', code: 'MIXER_ACTIVE' };
   }
 
   queue.setLoop(input.mode);

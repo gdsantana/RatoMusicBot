@@ -15,6 +15,7 @@ type DashboardTranslations = ReturnType<typeof useTranslations<"dashboard.contro
 
 type PlaylistDetailProps = {
   canControl: boolean;
+  canPlayAlong: boolean;
   createItemError: string | null;
   deleteItemId: string | null;
   error: string | null;
@@ -30,6 +31,7 @@ type PlaylistDetailProps = {
   onDeleteItem: (item: PlaylistItem) => void;
   onLoadMore: () => void;
   onPlay: (item: PlaylistItem) => void;
+  onPlayAlong: (item: PlaylistItem) => void;
   onRetry: () => void;
   onSearchChange: (value: string) => void;
   onShowDeletePlaylist: () => void;
@@ -40,24 +42,24 @@ type PlaylistDetailProps = {
   t: DashboardTranslations;
 };
 
-export function PlaylistDetail({ canControl, createItemError, deleteItemId, error, isCreatingItem, isDeletingPlaylist, isLoading, items, onAddToQueue, onBack, onCancelDeletePlaylist, onConfirmDeletePlaylist, onCreateItem, onDeleteItem, onLoadMore, onPlay, onRetry, onSearchChange, onShowDeletePlaylist, pagination, playlist, search, showDeletePlaylist, t }: PlaylistDetailProps) {
+export function PlaylistDetail({ canControl, canPlayAlong, createItemError, deleteItemId, error, isCreatingItem, isDeletingPlaylist, isLoading, items, onAddToQueue, onBack, onCancelDeletePlaylist, onConfirmDeletePlaylist, onCreateItem, onDeleteItem, onLoadMore, onPlay, onPlayAlong, onRetry, onSearchChange, onShowDeletePlaylist, pagination, playlist, search, showDeletePlaylist, t }: PlaylistDetailProps) {
   const hasSearch = search.trim().length > 0;
   const canEditPlaylist = playlist.access === "owner" || playlist.access === "editor";
   const canDeletePlaylist = playlist.access === "owner";
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="border-b p-4">
+    <div className="flex min-w-0 flex-1 flex-col">
+      <div className="border-b p-3">
         <PlaylistBreadcrumb onBack={onBack} playlist={playlist} rootLabel={t("playlistsBreadcrumbRoot")} />
-        <div className="mt-3 grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px] lg:items-end">
+        <div className="mt-2 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
           <div className="min-w-0">
             <p className="font-mono text-xs text-secondary">{t("playlistDetailEyebrow")}</p>
-            <h3 className="mt-1 text-balance text-2xl font-semibold sm:text-3xl">
+            <h3 className="break-words text-xl font-semibold">
               {playlist.name}
             </h3>
-            <p className="mt-2 max-w-3xl text-sm text-muted-foreground">{playlist.description || t("playlistNoDescription")}</p>
+            <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{playlist.description || t("playlistNoDescription")}</p>
           </div>
-          <Card className="grid gap-2 p-3">
+          <Card className="grid grid-cols-3 gap-2 bg-transparent p-0 ring-0 sm:grid-cols-1 sm:gap-1">
             <Meta label={t("playlistItemsLabel")} value={String(playlist.itemsCount)} />
             <Meta label={t("playlistAccessLabel")} value={playlist.access} />
             <Meta label={t("playlistVisibilityLabel")} value={playlist.visibility} />
@@ -65,7 +67,7 @@ export function PlaylistDetail({ canControl, createItemError, deleteItemId, erro
         </div>
       </div>
 
-      <div className="grid gap-3 border-b p-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
+      <div className="grid gap-2 border-b p-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
         <PlaylistToolbar label={t("playlistItemsSearchLabel")} onSearchChange={onSearchChange} placeholder={t("playlistItemsSearchPlaceholder")} search={search} />
         <div className="flex flex-nowrap gap-2 overflow-x-auto">
           {canEditPlaylist ? (
@@ -76,10 +78,10 @@ export function PlaylistDetail({ canControl, createItemError, deleteItemId, erro
           ) : null}
           <Button onClick={onBack} size="icon" type="button" variant="secondary" aria-label={t("playlistBackToListAria")} title={t("playlistBackToListAria")}><ArrowLeftIcon /></Button>
         </div>
-        {createItemError ? <p className="text-xs text-destructive-foreground lg:col-span-2" aria-live="polite">{createItemError}</p> : null}
+        {createItemError ? <p className="text-xs text-destructive-foreground sm:col-span-2" aria-live="polite">{createItemError}</p> : null}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
+      <div className="min-w-0 flex-1 p-2 sm:p-3">
         {error ? <PlaylistErrorState message={error} onRetry={onRetry} retryLabel={t("playlistsRetry")} title={t("playlistsErrorTitle")} /> : null}
         {!error && isLoading ? <PlaylistSkeleton rows={5} variant="items" /> : null}
         {!error && !isLoading && items.length === 0 ? (
@@ -94,6 +96,7 @@ export function PlaylistDetail({ canControl, createItemError, deleteItemId, erro
               {items.map((item) => (
                 <PlaylistItemRow
                   canControl={canControl}
+                  canPlayAlong={canPlayAlong}
                   item={item}
                   key={item.id}
                   labels={{
@@ -104,6 +107,7 @@ export function PlaylistDetail({ canControl, createItemError, deleteItemId, erro
                     durationFallback: t("playlistDurationFallback"),
                     play: t("playlistPlayItem"),
                     playAria: t("playlistPlayItemAria", { title: item.name }),
+                    playAlongAria: t("playlistPlayAlongAria", { title: item.name }),
                     thumbnailAlt: t("playlistItemThumbnailAlt", { title: item.name }),
                   }}
                   onAddToQueue={onAddToQueue}
@@ -111,6 +115,7 @@ export function PlaylistDetail({ canControl, createItemError, deleteItemId, erro
                   isDeleting={deleteItemId === item.id}
                   onDelete={onDeleteItem}
                   onPlay={onPlay}
+                  onPlayAlong={onPlayAlong}
                 />
               ))}
             </ul>
@@ -146,7 +151,7 @@ export function PlaylistDetail({ canControl, createItemError, deleteItemId, erro
 
 function Meta({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex min-w-0 items-center justify-between gap-3 rounded-lg border px-3 py-2">
+    <div className="flex min-w-0 flex-col gap-0.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
       <span className="text-xs text-muted-foreground">{label}</span>
       <span className="truncate font-mono text-xs text-secondary">{value}</span>
     </div>

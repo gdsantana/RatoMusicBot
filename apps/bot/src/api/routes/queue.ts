@@ -1,7 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 
-import type { LoopMode, Song } from '../../music/queue-manager';
-import { executeQueue, type QueueErrorCode } from '../../music/queue-service';
+import { executeQueue, type QueueErrorCode, type QueueState } from '../../music/queue-service';
 
 type QueueParams = {
   guildId: string;
@@ -10,12 +9,7 @@ type QueueParams = {
 type QueueResponse = {
   ok: true;
   message: string;
-  data: {
-    guildId: string;
-    currentSong: Song | null;
-    songs: Song[];
-    loop: LoopMode;
-  };
+  data: QueueState;
 };
 
 type ErrorResponse = {
@@ -33,7 +27,15 @@ const songResponseSchema = {
     url: { type: 'string' },
     duration: { type: 'string' },
     requester: { type: 'string' },
-    thumbnailUrl: { type: 'string' }
+    thumbnailUrl: { type: 'string' },
+    mix: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { song: { type: 'object', properties: { title: { type: 'string' }, url: { type: 'string' }, duration: { type: 'string' }, requester: { type: 'string' }, thumbnailUrl: { type: 'string' } }, required: ['title', 'url', 'duration', 'requester'] }, volume: { type: 'number' }, muted: { type: 'boolean' } },
+        required: ['song', 'volume']
+      }
+    }
   },
   required: ['title', 'url', 'duration', 'requester']
 } as const;
@@ -76,6 +78,7 @@ const queueRouteSchema = {
           type: 'object',
           properties: {
             guildId: { type: 'string' },
+            mixer: { type: 'object', nullable: true, additionalProperties: true },
             currentSong: { ...songResponseSchema, nullable: true },
             songs: {
               type: 'array',

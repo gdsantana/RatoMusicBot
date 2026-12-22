@@ -61,12 +61,14 @@ export type Song = {
   thumbnailUrl?: string;
   title: string;
   url: string;
+  mix?: { song: Song; volume: number; muted?: boolean }[];
 };
 
 export type BotQueueResponse = {
   ok: true;
   data: {
     currentSong: Song | null;
+    mixer?: MixerState | null;
     guildId: string;
     loop: LoopMode;
     songs: Song[];

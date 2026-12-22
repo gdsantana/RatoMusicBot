@@ -183,7 +183,20 @@
         "discord": "DISCORD",
         "browser": "BROWSER"
       },
-      "mixer": { "title": "Mixer do Discord", "copy": "Toque de duas a quatro faixas juntas.", "queue": "Fila", "mixer": "Mixer", "query": "Faixa {number}", "queryPlaceholder": "Link do YouTube ou busca...", "volume": "Volume", "addSource": "Adicionar fonte", "removeSource": "Remover fonte", "start": "Iniciar mixer", "add": "Adicionar faixa", "stop": "Parar mixer", "trackVolume": "Volume de {title}", "mute": "Silenciar", "unmute": "Ativar som", "pause": "Pausar", "resume": "Retomar", "remove": "Remover" },
+      "mixer": {
+        "title": "Mixer do Discord",
+        "copy": "Toque até quatro faixas juntas.",
+        "query": "Faixa {number}",
+        "queryPlaceholder": "Link do YouTube ou busca...",
+        "volume": "Volume",
+        "add": "Adicionar faixa",
+        "trackVolume": "Volume de {title}",
+        "mute": "Silenciar",
+        "unmute": "Ativar som",
+        "pause": "Pausar",
+        "resume": "Retomar",
+        "remove": "Remover"
+      },
       "loopTitle": "[ LOOP_MODE ]",
       "loopCopy": "Altere o comportamento da fila ativa.",
       "nowPlaying": "[ NOW_PLAYING ]",
@@ -271,6 +284,7 @@
       "playlistEmptyDescription": "Esta playlist ainda não possui faixas salvas.",
       "playlistPlayItem": "PLAY",
       "playlistPlayItemAria": "Tocar {title}",
+      "playlistPlayAlongAria": "Tocar {title} junto com as faixas atuais",
       "playlistAddToQueue": "QUEUE",
       "playlistAddToQueueAria": "Adicionar {title} à fila",
       "playlistDeleteItem": "Remover item",
@@ -345,7 +359,8 @@
         "missingGuild": "Selecione um servidor antes de enviar comandos.",
         "missingPlaylistTarget": "Selecione servidor e canal de voz antes de tocar itens da playlist.",
         "missingBrowserPlaylistTarget": "Selecione servidor antes de tocar itens da playlist no browser."
-      }
+      },
+      "queueAddToMixer": "Adicionar ao mixer"
     }
   },
   "accessDenied": {

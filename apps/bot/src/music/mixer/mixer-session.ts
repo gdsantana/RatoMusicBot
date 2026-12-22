@@ -8,7 +8,7 @@ import type { Song } from '../queue-manager';
 import { mixPcmFrame, PCM_FRAME_BYTES } from './pcm-mixer';
 
 export type MixerSessionState = 'idle' | 'starting' | 'playing' | 'paused' | 'stopped' | 'failed';
-export type MixerTrackInput = { id: string; song: Song; volume?: number };
+export type MixerTrackInput = { id: string; song: Song; volume?: number; muted?: boolean };
 type Track = MixerTrackInput & { frames: Buffer[]; partial: Buffer; lostFrames: number; consumed: boolean; gain: number; targetGain: number; muted: boolean; paused: boolean; ended: boolean; notified: boolean; error?: string; abort: AbortController; source?: Readable; decoder?: NodeJS.ReadableStream & { pause(): unknown; resume(): unknown }; ready?: () => void };
 export type MixerSessionOptions = { tracks: MixerTrackInput[]; onStateChange?: (state: MixerSessionState) => void; onTrackChange?: (track: ReturnType<MixerSession['getSnapshot']>[number]) => void; createStream?: typeof createDiscordYouTubeStream };
 
@@ -33,7 +33,7 @@ export class MixerSession {
     if (!input.id || this.tracks.has(input.id)) throw new Error(`Track inválida ou duplicada: ${input.id}`);
     const volume = input.volume ?? 100;
     if (!Number.isFinite(volume) || volume < 0 || volume > 100) throw new Error('Volume deve estar entre 0 e 100');
-    const track: Track = { ...input, frames: [], partial: Buffer.alloc(0), lostFrames: 0, consumed: false, gain: volume / 100, targetGain: volume / 100, muted: false, paused: false, ended: false, notified: false, abort: new AbortController() };
+    const track: Track = { ...input, frames: [], partial: Buffer.alloc(0), lostFrames: 0, consumed: false, gain: volume / 100, targetGain: volume / 100, muted: input.muted ?? false, paused: false, ended: false, notified: false, abort: new AbortController() };
     this.tracks.set(input.id, track); return track;
   }
   private async open(track: Track): Promise<void> {
@@ -65,7 +65,7 @@ export class MixerSession {
     } catch (error) { if (!track.abort.signal.aborted) this.failTrack(track, error); track.ended = true; track.ready?.(); }
   }
   async start() {
-    if (this.state !== 'idle' || this.tracks.size < 2) throw new Error('Mixer precisa de duas tracks e pode iniciar uma vez');
+    if (this.state !== 'idle' || !this.tracks.size) throw new Error('Mixer precisa de uma track e pode iniciar uma vez');
     this.setState('starting');
     const initialTracks = [...this.tracks.values()];
     let timeout: NodeJS.Timeout | undefined;
@@ -116,7 +116,12 @@ export class MixerSession {
       if (!this.stopped) this.setState('stopped');
     }
   }
-  async addTrack(input: MixerTrackInput): Promise<void> { const track = this.addTrackRecord(input); if (this.state === 'playing' || this.state === 'paused') void this.open(track); }
+  async addTrack(input: MixerTrackInput): Promise<void> {
+    const track = this.addTrackRecord(input);
+    if (this.state !== 'playing' && this.state !== 'paused') return;
+    try { await this.open(track); await this.waitForFrame(track); }
+    catch (error) { this.closeTrack(track); this.tracks.delete(track.id); throw error; }
+  }
   removeTrack(id: string): void { const track = this.requireTrack(id); this.closeTrack(track); this.tracks.delete(id); }
   setVolume(id: string, volume: number): void { if (!Number.isFinite(volume) || volume < 0 || volume > 100) throw new Error('Volume deve estar entre 0 e 100'); const track = this.requireTrack(id); track.targetGain = volume / 100; }
   setMuted(id: string, muted: boolean): void { this.requireTrack(id).muted = muted; }
@@ -125,7 +130,7 @@ export class MixerSession {
   pause(): void { if (this.state === 'playing') this.setState('paused'); }
   resume(): void { if (this.state === 'paused') this.setState('playing'); }
   stop(): void { if (this.stopped) return; this.stopped = true; this.stopStart(); for (const track of this.tracks.values()) this.closeTrack(track); this.output?.destroy(); this.setState('stopped'); }
-  getSnapshot() { return [...this.tracks.values()].map(({ id, song, targetGain, muted, paused, ended, error }) => ({ id, song, volume: Math.round(targetGain * 100), muted, paused, status: error ? 'error' : ended ? 'ended' : 'playing', error })); }
+  getSnapshot() { return [...this.tracks.values()].map(({ id, song, targetGain, muted, paused, ended, frames, error }) => ({ id, song, volume: Math.round(targetGain * 100), muted, paused, status: error ? 'error' : ended && !frames.length ? 'ended' : paused ? 'paused' : 'playing', error })); }
   private notifyTrack(track: Track): void { if (this.tracks.get(track.id) !== track || track.notified) return; track.notified = true; const snapshot = this.getSnapshot().find(item => item.id === track.id); if (snapshot) this.options.onTrackChange?.(snapshot); }
   private failTrack(track: Track, error: unknown): void { track.error = error instanceof Error ? error.message : String(error); this.notifyTrack(track); this.emitError(error instanceof Error ? error : new Error(track.error)); }
   private closeTrack(track: Track): void {

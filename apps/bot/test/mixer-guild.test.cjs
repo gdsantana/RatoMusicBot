@@ -20,7 +20,7 @@ test('mixer start rejects invalid input before voice connection', async () => {
   });
 
   assert.deepEqual(result, {
-    ok: false, code: 'INVALID_TRACKS', message: 'Informe de duas a quatro tracks válidas com volume entre 0 e 100.'
+    ok: false, code: 'INVALID_TRACKS', message: 'Informe de uma a quatro tracks válidas com volume entre 0 e 100.'
   });
   assert.equal(getQueue('mixer-invalid'), undefined);
 });
@@ -42,16 +42,17 @@ test('queue playback blocks mixer start and keeps queue snapshot mode', async ()
   queue.destroy();
 });
 
-test('queue rejects direct additions and loop changes while mixer mode is active', () => {
+test('queue keeps additions and loop changes while mixer mode is active', () => {
   const queue = makeQueue('mixer-guards');
   queue.mode = 'mixer';
   queue.mixer = { id: 'session', status: 'playing', tracks: [] };
+  queue.currentSong = { title: 'Current', url: 'https://example.test/current', duration: '1:00', requester: 'test' };
   queue.setLoop('queue');
   const added = queue.addSong({ title: 'No', url: 'https://example.test', duration: '1:00', requester: 'test' });
 
-  assert.equal(added, false);
-  assert.equal(queue.songs.length, 0);
-  assert.equal(queue.loop, 'off');
+  assert.equal(added, true);
+  assert.equal(queue.songs.length, 1);
+  assert.equal(queue.loop, 'queue');
   queue.destroy();
 });
 
@@ -64,6 +65,7 @@ test('mixer commands publish volume and pause state to guild snapshots', async (
   queue.mixer = { id: 'session-a', status: 'playing', tracks: [] };
   queue.mixerSession = {
     tracks: new Map([[track.id, track]]),
+    getSnapshot() { return [...this.tracks.values()].map(item => ({ id: item.id, song: item.song, volume: Math.round(item.targetGain * 100), muted: item.muted, paused: item.paused, status: item.paused ? 'paused' : 'playing' })); },
     setVolume(id, volume) { assert.equal(id, track.id); track.targetGain = volume / 100; },
     pause() { calls.push('pause'); },
     resume() { calls.push('resume'); },

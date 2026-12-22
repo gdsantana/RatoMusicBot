@@ -41,8 +41,6 @@ function getDiscordPlayErrorMessage(result: FailedExecutePlayResult): string {
       return '❌ Não foi possível conectar ao canal de voz.';
     case 'SONG_RESOLVE_FAILED':
       return `❌ ${result.message}`;
-    case 'MIXER_ACTIVE':
-      return '❌ O mixer está ativo. Use `/mixer add` para adicionar uma faixa.';
   }
 }
 

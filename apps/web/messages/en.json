@@ -183,7 +183,20 @@
         "discord": "DISCORD",
         "browser": "BROWSER"
       },
-      "mixer": { "title": "Discord mixer", "copy": "Play two to four tracks together.", "queue": "Queue", "mixer": "Mixer", "query": "Track {number}", "queryPlaceholder": "YouTube URL or search...", "volume": "Volume", "addSource": "Add source", "removeSource": "Remove source", "start": "Start mixer", "add": "Add track", "stop": "Stop mixer", "trackVolume": "Volume for {title}", "mute": "Mute", "unmute": "Unmute", "pause": "Pause", "resume": "Resume", "remove": "Remove" },
+      "mixer": {
+        "title": "Discord mixer",
+        "copy": "Play up to four tracks together.",
+        "query": "Track {number}",
+        "queryPlaceholder": "YouTube URL or search...",
+        "volume": "Volume",
+        "add": "Add track",
+        "trackVolume": "Volume for {title}",
+        "mute": "Mute",
+        "unmute": "Unmute",
+        "pause": "Pause",
+        "resume": "Resume",
+        "remove": "Remove"
+      },
       "loopTitle": "[ LOOP_MODE ]",
       "loopCopy": "Change how the active queue behaves.",
       "nowPlaying": "[ NOW_PLAYING ]",
@@ -271,6 +284,7 @@
       "playlistEmptyDescription": "This playlist does not have saved tracks yet.",
       "playlistPlayItem": "PLAY",
       "playlistPlayItemAria": "Play {title}",
+      "playlistPlayAlongAria": "Play {title} along with current tracks",
       "playlistAddToQueue": "QUEUE",
       "playlistAddToQueueAria": "Add {title} to queue",
       "playlistDeleteItem": "Remove item",
@@ -345,7 +359,8 @@
         "missingGuild": "Select a server before sending commands.",
         "missingPlaylistTarget": "Select a server and voice channel before playing playlist items.",
         "missingBrowserPlaylistTarget": "Select a server before playing playlist items in the browser."
-      }
+      },
+      "queueAddToMixer": "Add to mixer"
     }
   },
   "accessDenied": {
