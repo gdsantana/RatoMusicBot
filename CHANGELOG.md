@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.3.0](https://github.com/gdsantana/RatoMusicBot/compare/v2.2.1...v2.3.0) (2026-12-23)
+
+
+### Features
+
+* adiciona mixer de áudio com volume por faixa no Discord e no dashboard ([#49](https://github.com/gdsantana/RatoMusicBot/issues/49)) ([dafef2b](https://github.com/gdsantana/RatoMusicBot/commit/dafef2b390e00cab9d9b5d565afe96487497435d))
+
 ## [2.2.1](https://github.com/gdsantana/RatoMusicBot/compare/v2.2.0...v2.2.1) (2026-12-21)
 
 
