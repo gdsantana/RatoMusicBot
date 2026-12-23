@@ -1,4 +1,5 @@
 import { getQueue, type LoopMode, type Song } from './queue-manager';
+import type { MixerSnapshot } from './playback-sync';
 
 export type QueueErrorCode = 'QUEUE_NOT_FOUND';
 
@@ -7,6 +8,7 @@ export type QueueState = {
   currentSong: Song | null;
   songs: Song[];
   loop: LoopMode;
+  mixer?: MixerSnapshot | null;
 };
 
 export type QueueResult =
@@ -29,21 +31,22 @@ const loopModeLabels: Record<LoopMode, string> = {
   queue: 'Fila Inteira 🔁'
 };
 
-function formatSongLine(song: Song): string {
-  return `🎶 **${song.title}** [${song.duration}] (Solicitado por: *${song.requester}*)`;
+function formatSongLine(song: Song, groupedTitles?: string[]): string {
+  const title = groupedTitles?.length ? groupedTitles.join(' + ') : song.mix?.length ? song.mix.map(({ song: track }) => track.title).join(' + ') : song.title;
+  return `🎶 **${title}** [${song.duration}] (Solicitado por: *${song.requester}*)`;
 }
 
 export function formatQueueMessage(queue: QueueState): string {
   let message = '';
 
   if (queue.currentSong) {
-    message += `**Tocando agora:**\n${formatSongLine(queue.currentSong)}\n\n`;
+    message += `**Tocando agora:**\n${formatSongLine(queue.currentSong, queue.mixer?.tracks.map(({ song }) => song.title))}\n\n`;
   }
 
   if (queue.songs.length > 0) {
     message += '**Próximas Músicas:**\n';
     queue.songs.slice(0, 10).forEach((song, index) => {
-      message += `${index + 1}. **${song.title}** [${song.duration}] (Solicitado por: *${song.requester}*)\n`;
+      message += `${index + 1}. ${formatSongLine(song)}\n`;
     });
 
     if (queue.songs.length > 10) {
@@ -69,9 +72,12 @@ export function executeQueue(guildId: string): QueueResult {
 
   const data: QueueState = {
     guildId,
-    currentSong: queue.currentSong,
+    currentSong: queue.mixer?.tracks.length
+      ? { ...queue.mixer.tracks[0].song, mix: queue.mixer.tracks.map(({ song, volume, muted }) => ({ song, volume, muted })) }
+      : queue.currentSong,
     songs: [...queue.songs],
-    loop: queue.loop
+    loop: queue.loop,
+    mixer: queue.mixer
   };
 
   return {

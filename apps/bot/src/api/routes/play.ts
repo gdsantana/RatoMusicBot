@@ -89,6 +89,7 @@ const playRouteSchema = {
       required: ['ok', 'message', 'data']
     },
     400: errorResponseSchema,
+    409: errorResponseSchema,
     403: errorResponseSchema,
     404: errorResponseSchema,
     502: errorResponseSchema,

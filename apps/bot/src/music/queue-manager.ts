@@ -1,6 +1,5 @@
 import {
   createAudioPlayer,
-  createAudioResource,
   AudioPlayerStatus,
   VoiceConnectionStatus,
   entersState,
@@ -10,17 +9,18 @@ import {
 import type { VoiceBasedChannel } from 'discord.js';
 
 import { getSongLogContext, logOperational } from '../logs/operational-log';
-import { createDiscordYouTubeStream, getStreamHttpStatus } from './youtube-stream';
+import { getStreamHttpStatus } from './youtube-stream';
 import {
   beginGuildPlaybackEpoch,
   publishGuildPlayback,
   type PlaybackStatus
 } from './playback-sync';
+import type { MixerSnapshot } from './playback-sync';
+import { MixerSession } from './mixer/mixer-session';
 
 export type LoopMode = 'off' | 'song' | 'queue';
 
 const INACTIVITY_DISCONNECT_TIMEOUT_MS = 5 * 60 * 1000;
-type LoggedResource = { song: Song; generation: number };
 
 export type Song = {
   title: string;
@@ -28,7 +28,9 @@ export type Song = {
   duration: string;
   requester: string;
   thumbnailUrl?: string;
+  mix?: { song: Song; volume: number; muted?: boolean }[];
 };
+type LoggedResource = { song: Song; generation: number };
 
 export type QueueEvents = {
   onNowPlaying?: (song: Song) => void | Promise<void>;
@@ -48,12 +50,15 @@ export class GuildQueue {
   songs: Song[];
   loop: LoopMode;
   currentSong: Song | null;
+  mixer: MixerSnapshot | null = null;
+  mode: 'queue' | 'mixer' = 'queue';
+  mixerSession: MixerSession | null = null;
+  private sessionId = 0;
   private songEvents: WeakMap<Song, QueueEvents>;
   private readonly epoch: number;
   private status: PlaybackStatus = 'idle';
   private generation = 0;
   private destroyed = false;
-  private advancing = false;
   private loggedGeneration = -1;
   private suppressNextIdle = false;
   private inactivityTimer: NodeJS.Timeout | null = null;
@@ -179,8 +184,83 @@ export class GuildQueue {
       currentSong: this.currentSong,
       songs: this.songs,
       loop: this.loop,
+      mode: this.mode,
+      mixer: this.mixer,
       voiceChannelId: this.destroyed ? null : this.voiceChannel.id
     });
+  }
+
+  publishMixer(): void {
+    if (this.mixerSession) {
+      this.currentSong = this.mixerSession.getSnapshot()[0]?.song ?? null;
+      this.mixer = { id: this.mixer?.id ?? `discord-${this.guildId}-${++this.sessionId}`, status: this.mixerSession.state === 'starting' ? 'buffering' : this.mixerSession.state,
+        tracks: this.mixerSession.getSnapshot().map(track => ({ id: track.id, song: track.song, volume: track.volume, muted: track.muted, status: track.status })) };
+    }
+    this.publish(this.mixer?.status === 'paused' ? 'paused' : this.mixer?.status === 'playing' ? 'playing' : 'buffering');
+  }
+
+  async playGroup(tracks: { song: Song; volume: number; muted?: boolean }[]): Promise<void> {
+    if (!tracks.length || this.destroyed) return;
+    this.clearInactivityDisconnect();
+    if (this.mixerSession) {
+      const session = this.mixerSession;
+      if (session.tracks.size + tracks.length > 4) throw new Error('Mixer track limit exceeded');
+      const added: string[] = [];
+      try {
+        for (const [index, track] of tracks.entries()) {
+          const id = `track-${Date.now()}-${index}`;
+          await session.addTrack({ id, ...track });
+          added.push(id);
+        }
+      } catch (error) {
+        for (const id of added) session.removeTrack(id);
+        throw error;
+      }
+      this.publishMixer();
+      return;
+    }
+    this.currentSong = tracks[0]!.song;
+    this.mode = 'mixer';
+    const session = new MixerSession({ tracks: tracks.map((track, index) => ({ id: `track-${index + 1}`, ...track })),
+      onStateChange: () => { if (this.mixerSession === session) this.publishMixer(); },
+      onTrackChange: () => { if (this.mixerSession === session) this.publishMixer(); } });
+    this.mixerSession = session;
+    this.mixer = { id: `discord-${this.guildId}-${++this.sessionId}`, status: 'buffering', tracks: [] };
+    this.publishMixer();
+    try {
+      const resource = await session.start();
+      if (this.destroyed || this.mixerSession !== session) { session.stop(); return; }
+      const generation = ++this.generation;
+      (resource as unknown as { metadata: LoggedResource }).metadata = { song: this.currentSong!, generation };
+      this.player.play(resource);
+      const callback = this.songEvents.get(this.currentSong!)?.onNowPlaying;
+      if (callback) void this.notifySongEvent(this.currentSong!, () => callback(this.currentSong!));
+      this.publishMixer();
+    } catch (error) {
+      if (this.mixerSession !== session) return;
+      const song = this.currentSong;
+      const playbackError = error instanceof Error ? error : new Error(String(error));
+      if (song) {
+        logOperational({ ...getSongLogContext(song), guildId: this.guildId, level: 'error', stage: 'stream',
+          code: 'STREAM_OPEN_FAILED', message: playbackError.message, httpStatus: getStreamHttpStatus(error) });
+        const callback = this.songEvents.get(song)?.onPlaybackError;
+        if (callback) void this.notifySongEvent(song, () => callback(song, playbackError));
+      }
+      this.transitionCurrent(false, false, false);
+      throw playbackError;
+    }
+  }
+
+  private async advanceAfterGroup(group: Song[], skipped = false, applyLoop = true, snapshot?: ReturnType<MixerSession['getSnapshot']>): Promise<void> {
+    if (this.destroyed) return;
+    const savedGroup = group.length ? { ...group[0]!, mix: snapshot?.length
+      ? snapshot.map(track => ({ song: track.song, volume: track.volume, muted: track.muted }))
+      : group[0]!.mix } : null;
+    if (applyLoop && this.loop === 'queue' && savedGroup) this.songs.push(savedGroup);
+    else if (applyLoop && !skipped && this.loop === 'song' && savedGroup) this.songs.unshift(savedGroup);
+    const next = this.songs.shift();
+    if (next) await this.play(next);
+    else this.scheduleInactivityDisconnect();
   }
 
   /**
@@ -198,95 +278,41 @@ export class GuildQueue {
       return;
     }
 
-    const generation = ++this.generation;
-    this.streamAbortController?.abort();
-    const streamAbortController = new AbortController();
-    this.streamAbortController = streamAbortController;
-    this.currentSong = song;
-    this.publish('buffering');
-
-    try {
-      // Extrai o stream de áudio do YouTube
-      const streamInfo = await createDiscordYouTubeStream(song, streamAbortController.signal);
-
-      if (this.destroyed || generation !== this.generation || this.currentSong !== song) {
-        streamInfo.stream.destroy();
-        return;
-      }
-
-      const resource = createAudioResource(streamInfo.stream, {
-        metadata: { song, generation } satisfies LoggedResource,
-        inputType: streamInfo.type
-      });
-
-      streamInfo.stream.once('close', () => {
-        if (this.streamAbortController === streamAbortController) this.streamAbortController = null;
-      });
-
-      logOperational({ ...getSongLogContext(song), guildId: this.guildId, level: 'info', stage: 'stream',
-        code: 'STREAM_OPENED', message: 'Discord audio stream opened' });
-      this.player.play(resource);
-      this.publish('playing');
-      const callback = this.songEvents.get(song)?.onNowPlaying;
-      if (callback) void this.notifySongEvent(song, () => callback(song));
-    } catch (error) {
-      if (this.streamAbortController === streamAbortController) this.streamAbortController = null;
-      if (this.destroyed || generation !== this.generation || this.currentSong !== song) return;
-      if (!streamAbortController.signal.aborted) {
-        logOperational({ ...getSongLogContext(song), guildId: this.guildId, level: 'error', stage: 'stream',
-          code: 'STREAM_OPEN_FAILED', message: error instanceof Error ? error.message : 'Discord audio stream failed',
-          httpStatus: getStreamHttpStatus(error) });
-      }
-      const playbackError = error instanceof Error ? error : new Error(String(error));
-      const callback = this.songEvents.get(song)?.onPlaybackError;
-      if (callback) void this.notifySongEvent(song, () => callback(song, playbackError));
-      this.publish();
-      // A failed automatic transition still needs to advance to the next song.
-      this.advancing = false;
-      this.onPlayerIdle();
-    }
+    try { await this.playGroup(song.mix ?? [{ song, volume: 100 }]); } catch { /* caller handles command validation failures */ }
   }
 
   /**
    * Lógica executada quando o player fica ocioso (Idle)
    */
   onPlayerIdle(): void {
-    if (this.destroyed || this.suppressNextIdle) {
+    if (this.destroyed || !this.mixerSession) {
       this.suppressNextIdle = false;
       return;
     }
-    if (this.advancing) return;
-    this.advancing = true;
+    this.transitionCurrent(false, false);
+  }
 
-    let nextSong: Song | undefined;
-    if (this.loop === 'song' && this.currentSong) {
-      // Modo repetir música atual
-      nextSong = this.currentSong;
-    } else if (this.loop === 'queue' && this.currentSong) {
-      // Modo repetir fila: re-insere a música atual no final da fila
-      this.songs.push(this.currentSong);
-      nextSong = this.songs.shift();
-    } else {
-      // Sem repetição: toca a próxima música da fila
-      nextSong = this.songs.shift();
+  private transitionCurrent(skipped: boolean, stopPlayer = true, applyLoop = true): void {
+    if (this.destroyed) return;
+    const session = this.mixerSession;
+    const snapshot = session?.getSnapshot();
+    const group = snapshot?.map(track => track.song) ?? (this.currentSong ? [this.currentSong] : []);
+    const finishedSong = this.currentSong;
+    if (session) {
+      this.mixerSession = null;
+      session.stop();
     }
-
-    if (!nextSong) {
-      if (this.currentSong) {
-        const finished = this.songEvents.get(this.currentSong)?.onFinished;
-        if (finished) void this.notifySongEvent(this.currentSong, finished);
-      }
-      this.currentSong = null;
-      this.advancing = false;
-      this.publish('idle');
-      this.scheduleInactivityDisconnect();
-      return;
-    }
-
+    this.mixer = null;
+    this.mode = 'queue';
+    this.currentSong = null;
+    if (stopPlayer) this.player.stop(true);
     this.publish('idle');
-    void this.play(nextSong).finally(() => {
-      this.advancing = false;
-    });
+    const hasNext = this.songs.length > 0 || (this.loop === 'queue' && Boolean(finishedSong));
+    void this.advanceAfterGroup(group, skipped, applyLoop, snapshot);
+    if (finishedSong && !hasNext && this.loop === 'off') {
+      const finished = this.songEvents.get(finishedSong)?.onFinished;
+      if (finished) void this.notifySongEvent(finishedSong, finished);
+    }
   }
 
   /**
@@ -310,6 +336,7 @@ export class GuildQueue {
       const { onQueued } = events;
       void this.notifySongEvent(song, () => onQueued(song));
     }
+    return true;
   }
 
   private async notifySongEvent(song: Song, callback: () => void | Promise<void>): Promise<void> {
@@ -365,9 +392,10 @@ export class GuildQueue {
       return null;
     }
 
-    if (this.player.state.status !== AudioPlayerStatus.Idle) {
-      this.suppressNextIdle = true;
-      this.player.stop();
+    if (this.mode === 'mixer' || this.player.state.status !== AudioPlayerStatus.Idle) {
+      this.generation += 1;
+      this.mixerSession?.stop(); this.mixerSession = null; this.mixer = null; this.mode = 'queue'; this.currentSong = null;
+      this.player.stop(true);
     }
     void this.play(song);
     return song;
@@ -377,6 +405,12 @@ export class GuildQueue {
    * Pausa a reprodução
    */
   pause(): boolean {
+    if (this.mode === 'mixer') {
+      if (this.player.state.status !== AudioPlayerStatus.Playing || !this.player.pause()) return false;
+      this.mixerSession?.pause?.();
+      this.publish('paused');
+      return true;
+    }
     if (this.player.state.status === AudioPlayerStatus.Playing) {
       this.player.pause();
       this.publish('paused');
@@ -390,6 +424,12 @@ export class GuildQueue {
    * Retoma a reprodução
    */
   resume(): boolean {
+    if (this.mode === 'mixer') {
+      if (this.player.state.status !== AudioPlayerStatus.Paused || !this.player.unpause()) return false;
+      this.mixerSession?.resume?.();
+      this.publish('playing');
+      return true;
+    }
     if (this.player.state.status === AudioPlayerStatus.Paused) {
       this.player.unpause();
       this.publish('playing');
@@ -403,12 +443,21 @@ export class GuildQueue {
    * Pula a música atual
    */
   skip(): boolean {
-    if (this.player.state.status !== AudioPlayerStatus.Idle) {
-      // Parar o player dispara o evento Idle automaticamente, que chama a próxima música
-      this.player.stop();
-      return true;
+    if (this.destroyed || (!this.currentSong && !this.songs.length)) return false;
+    this.generation += 1;
+    this.transitionCurrent(true);
+    return true;
+  }
+
+  async promoteQueueItem(index: number, volume = 100, muted = false): Promise<Song | null> {
+    const song = this.removeQueuedSong(index);
+    if (!song) return null;
+    const tracks = song.mix ?? [{ song, volume, muted }];
+    if (this.mixerSession && this.mixerSession.tracks.size + tracks.length > 4) {
+      this.songs.splice(index, 0, song); this.publish(); throw new Error('Mixer track limit exceeded');
     }
-    return false;
+    try { await this.playGroup(tracks); return song; }
+    catch (error) { this.songs.splice(index, 0, song); this.publish(); throw error; }
   }
 
   /**
@@ -419,11 +468,15 @@ export class GuildQueue {
     this.generation += 1;
     this.songs = [];
     this.currentSong = null;
+    this.mixerSession?.stop();
+    this.mixerSession = null;
+    this.mixer = null;
+    this.mode = 'queue';
     this.loop = 'off';
     this.streamAbortController?.abort();
     this.streamAbortController = null;
     this.suppressNextIdle = true;
-    this.player.stop();
+    this.player.stop(true);
     this.destroy();
   }
 
@@ -433,6 +486,10 @@ export class GuildQueue {
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.mixerSession?.stop();
+    this.mixerSession = null;
+    this.mixer = null;
+    this.mode = 'queue';
     this.clearInactivityDisconnect();
     this.streamAbortController?.abort();
     this.streamAbortController = null;

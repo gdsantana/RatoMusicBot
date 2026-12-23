@@ -1,6 +1,8 @@
 import type { LoopMode, Song } from './queue-manager';
 
 export type PlaybackStatus = 'idle' | 'buffering' | 'playing' | 'paused';
+export type MixerTrackSnapshot = { id: string; song: Song; volume: number; muted: boolean; status: string };
+export type MixerSnapshot = { id: string; status: string; tracks: MixerTrackSnapshot[] };
 
 export type GuildPlaybackSnapshot = {
   guildId: string;
@@ -10,6 +12,8 @@ export type GuildPlaybackSnapshot = {
   currentSong: Song | null;
   songs: Song[];
   loop: LoopMode;
+  mode: 'queue' | 'mixer';
+  mixer: MixerSnapshot | null;
   voiceChannelId: string | null;
   updatedAt: string;
 };
@@ -33,6 +37,8 @@ function toSnapshot(state: PlaybackState): GuildPlaybackSnapshot {
     currentSong: state.currentSong ? cloneSong(state.currentSong) : null,
     songs: state.songs.map(cloneSong),
     loop: state.loop,
+    mode: state.mode,
+    mixer: state.mixer ? { ...state.mixer, tracks: state.mixer.tracks.map(track => ({ ...track, song: cloneSong(track.song) })) } : null,
     voiceChannelId: state.voiceChannelId,
     updatedAt: state.updatedAt
   };
@@ -50,6 +56,8 @@ function getOrCreateState(guildId: string): PlaybackState {
     currentSong: null,
     songs: [],
     loop: 'off',
+    mode: 'queue',
+    mixer: null,
     voiceChannelId: null,
     updatedAt: new Date().toISOString(),
     subscribers: new Set()
@@ -78,6 +86,8 @@ export function publishGuildPlayback(
   state.currentSong = snapshot.currentSong ? cloneSong(snapshot.currentSong) : null;
   state.songs = snapshot.songs.map(cloneSong);
   state.loop = snapshot.loop;
+  state.mode = snapshot.mode;
+  state.mixer = snapshot.mixer ? { ...snapshot.mixer, tracks: snapshot.mixer.tracks.map(track => ({ ...track, song: cloneSong(track.song) })) } : null;
   state.voiceChannelId = snapshot.voiceChannelId;
   state.updatedAt = new Date().toISOString();
 

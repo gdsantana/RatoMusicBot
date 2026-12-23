@@ -498,3 +498,16 @@ body::after {
     box-shadow: none;
   }
 }
+
+/* Mixer controls keep their own compact, softly rounded arcade treatment. */
+.mixer-card { border-left-width: 3px; border-radius: 6px !important; }
+.mixer-card .rounded-full { border-radius: 999px !important; }
+.mixer-icon { display: grid; width: 24px; height: 24px; flex-shrink: 0; place-items: center; }
+.mixer-icon:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.mixer-icon:disabled { opacity: .4; }
+.mixer-range { height: 16px; cursor: pointer; }
+.mixer-range:disabled { cursor: not-allowed; opacity: .35; }
+.mixer-range { appearance: none; height: 4px; background: #35313a; }
+.mixer-range::-webkit-slider-thumb { appearance: none; width: 10px; height: 10px; border: 0; border-radius: 50% !important; background: currentColor; }
+.mixer-range::-moz-range-thumb { width: 10px; height: 10px; border: 0; border-radius: 50% !important; background: currentColor; }
+.mixer-range:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }

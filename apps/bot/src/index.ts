@@ -4,6 +4,7 @@ import { logFatal, logOperational, registerOperationalLogRetention } from './log
 import { startApiServer } from './api/server';
 import { createDiscordClient } from './discord/client';
 import { registerDiscordEvents } from './discord/events';
+import { queues } from './music/queue-manager';
 
 async function main(): Promise<void> {
   const client = createDiscordClient();
@@ -15,9 +16,16 @@ async function main(): Promise<void> {
 }
 
 let exiting = false;
+function stopPlaybackSessions(signal: NodeJS.Signals): void {
+  for (const queue of queues.values()) queue.stop();
+  process.kill(process.pid, signal);
+}
+process.once('SIGTERM', () => stopPlaybackSessions('SIGTERM'));
+process.once('SIGINT', () => stopPlaybackSessions('SIGINT'));
 function exitAfterFatal(code: string, reason: unknown): void {
   if (exiting) return;
   exiting = true;
+  for (const queue of queues.values()) queue.stop();
   void logFatal(code, reason);
 }
 

@@ -183,6 +183,27 @@
         "discord": "DISCORD",
         "browser": "BROWSER"
       },
+      "mixer": {
+        "title": "Mixer do Discord",
+        "tab": "Mixer",
+        "queue": "Fila",
+        "occupancy": "{count}/4 canais",
+        "trackError": "Não foi possível reproduzir esta faixa.",
+        "retry": "Tentar novamente",
+        "retryUnavailable": "Repetição indisponível; remova e adicione a faixa novamente.",
+        "status": {"playing": "Tocando", "paused": "Pausado", "buffering": "Carregando", "error": "Erro", "ended": "Finalizado"},
+        "copy": "Toque até quatro faixas juntas.",
+        "query": "Faixa {number}",
+        "queryPlaceholder": "Link do YouTube ou busca...",
+        "volume": "Volume",
+        "add": "Adicionar faixa",
+        "trackVolume": "Volume de {title}",
+        "mute": "Silenciar",
+        "unmute": "Ativar som",
+        "pause": "Pausar",
+        "resume": "Retomar",
+        "remove": "Remover"
+      },
       "loopTitle": "[ LOOP_MODE ]",
       "loopCopy": "Altere o comportamento da fila ativa.",
       "nowPlaying": "[ NOW_PLAYING ]",
@@ -270,6 +291,7 @@
       "playlistEmptyDescription": "Esta playlist ainda não possui faixas salvas.",
       "playlistPlayItem": "PLAY",
       "playlistPlayItemAria": "Tocar {title}",
+      "playlistPlayAlongAria": "Tocar {title} junto com as faixas atuais",
       "playlistAddToQueue": "QUEUE",
       "playlistAddToQueueAria": "Adicionar {title} à fila",
       "playlistDeleteItem": "Remover item",
@@ -344,7 +366,8 @@
         "missingGuild": "Selecione um servidor antes de enviar comandos.",
         "missingPlaylistTarget": "Selecione servidor e canal de voz antes de tocar itens da playlist.",
         "missingBrowserPlaylistTarget": "Selecione servidor antes de tocar itens da playlist no browser."
-      }
+      },
+      "queueAddToMixer": "Adicionar ao mixer"
     }
   },
   "accessDenied": {
@@ -357,6 +380,10 @@
     "footer": "platform_access=false // awaiting_admin_allowlist"
   },
   "status": {
+    "online": "Online",
+    "offline": "Offline",
+    "notReady": "Indisponível",
+    "loading": "Conectando",
     "botUnavailable": "Bot indisponível.",
     "fetchFailed": "Falha ao consultar o bot.",
     "checking": "[ CONSULTANDO ]",

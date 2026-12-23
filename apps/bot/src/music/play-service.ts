@@ -5,6 +5,7 @@ import { getYouTubeVideoId } from './youtube-stream';
 import type { QueueEvents, Song } from './queue-manager';
 import { connectToVoiceChannelById, VoiceConnectionServiceError } from './voice-connection-service';
 import { resolveSong } from './youtube-resolver';
+import { getQueue } from './queue-manager';
 
 export type PlayErrorCode =
   | 'EMPTY_QUERY'
@@ -69,10 +70,12 @@ export async function executePlay(input: ExecutePlayInput): Promise<ExecutePlayR
   }
 
   try {
-    const { queue } = await connectToVoiceChannelById(input.client, input.guildId, input.voiceChannelId);
-    const status: 'started' | 'queued' = queue.currentSong ? 'queued' : 'started';
-
     const { song, warnings } = await resolveSong(query, input.requester);
+    const { queue } = await connectToVoiceChannelById(input.client, input.guildId, input.voiceChannelId);
+    if (getQueue(input.guildId) !== queue) {
+      return { ok: false, code: 'VOICE_CONNECTION_FAILED', message: 'Playback queue changed while connecting.' };
+    }
+    const status: 'started' | 'queued' = queue.currentSong ? 'queued' : 'started';
     const songContext = { ...context, videoId: getYouTubeVideoId(song.url) ?? undefined };
     setSongLogContext(song, songContext);
     logOperational({ ...songContext, level: 'info', stage: 'queue', code: 'PLAY_ACCEPTED', message: 'Track resolved and accepted by the Discord queue' });

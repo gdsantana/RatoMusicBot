@@ -61,12 +61,14 @@ export type Song = {
   thumbnailUrl?: string;
   title: string;
   url: string;
+  mix?: { song: Song; volume: number; muted?: boolean }[];
 };
 
 export type BotQueueResponse = {
   ok: true;
   data: {
     currentSong: Song | null;
+    mixer?: MixerState | null;
     guildId: string;
     loop: LoopMode;
     songs: Song[];
@@ -85,12 +87,17 @@ export type BotPlaybackSnapshotEvent = {
   epoch: number;
   guildId: string;
   loop: LoopMode;
+  mode: "queue" | "mixer";
+  mixer: MixerState | null;
   revision: number;
   songs: Song[];
   status: "idle" | "buffering" | "playing" | "paused";
   updatedAt: string;
   voiceChannelId: string | null;
 };
+
+export type MixerTrack = { id: string; song: Song; muted: boolean; status: "buffering" | "playing" | "paused" | "ended" | "error"; volume: number };
+export type MixerState = { id: string; status: "buffering" | "playing" | "paused"; tracks: MixerTrack[] };
 
 export type BotQueueActionResponse = {
   ok: true;

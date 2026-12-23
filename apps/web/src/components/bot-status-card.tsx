@@ -75,6 +75,7 @@ function StatusShell({
   value: string;
   variant: "card" | "compact" | "inline";
 }) {
+  const t = useTranslations("status");
   const toneClass = {
     danger: "border-destructive/50 bg-destructive/10 text-destructive-foreground",
     neutral: "text-foreground",
@@ -91,13 +92,11 @@ function StatusShell({
 
   if (variant === "compact") {
     const compactLabel = label.replaceAll("[", "").replaceAll("]", "").trim();
+    const compactValue = value === "ONLINE" ? t("online") : value === "OFFLINE" ? t("offline") : value === "NOT_READY" ? t("notReady") : t("loading");
 
     return (
-      <aside aria-label={`${compactLabel} ${value}`} aria-live="polite" className="flex min-h-8 items-center gap-2" role="status">
-        <span aria-hidden="true" className={`size-2 shrink-0 rounded-full bg-current ${compactToneClass}`} />
-        <span className="min-w-0 truncate font-mono text-xs font-medium tabular-nums">
-          <span className="opacity-70">{compactLabel}</span> <span className={compactToneClass}>{value}</span>
-        </span>
+      <aside aria-label={`${compactLabel} ${compactValue}`} title={detail} aria-live="polite" className="flex min-h-8 items-center gap-2" role="status">
+        <span className={`hidden font-mono text-xs font-medium sm:inline ${compactToneClass}`}>{compactValue}</span>
       </aside>
     );
   }

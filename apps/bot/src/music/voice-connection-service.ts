@@ -1,4 +1,4 @@
-import { joinVoiceChannel, type VoiceConnection } from '@discordjs/voice';
+import { joinVoiceChannel, VoiceConnectionStatus, type VoiceConnection } from '@discordjs/voice';
 import { ChannelType, type Client, type VoiceChannel } from 'discord.js';
 
 import { createQueue, getQueue, type GuildQueue } from './queue-manager';
@@ -35,7 +35,8 @@ export type ConnectToVoiceChannelResult = {
 export async function connectToVoiceChannelById(
   client: Client,
   guildId: string,
-  channelId: string
+  channelId: string,
+  requireIdleQueue = false
 ): Promise<ConnectToVoiceChannelResult> {
   if (!client.isReady() || !client.user) {
     throw new VoiceConnectionServiceError('BOT_NOT_READY', 503, 'Bot is not ready yet.');
@@ -70,6 +71,19 @@ export async function connectToVoiceChannelById(
     );
   }
 
+  let queue = getQueue(guild.id);
+  const playbackActive = Boolean(queue && (queue.currentSong || queue.songs.length || queue.mixer));
+  if (playbackActive && queue!.voiceChannel.id !== channel.id) {
+    throw new VoiceConnectionServiceError('VOICE_CONNECTION_FAILED', 409, 'Playback is already active in another voice channel.');
+  }
+  if (requireIdleQueue && playbackActive) {
+    throw new VoiceConnectionServiceError('VOICE_CONNECTION_FAILED', 409, 'Queue playback is active in this guild.');
+  }
+
+  if (queue && queue.voiceChannel.id === channel.id && queue.connection.state.status === VoiceConnectionStatus.Ready) {
+    return { guildId: guild.id, channelId: channel.id, channelName: channel.name, channel, connection: queue.connection, queue };
+  }
+
   let connection: VoiceConnection;
 
   try {
@@ -81,8 +95,6 @@ export async function connectToVoiceChannelById(
   } catch (error) {
     throw new VoiceConnectionServiceError('VOICE_CONNECTION_FAILED', 502, 'Failed to connect to the voice channel.');
   }
-
-  let queue = getQueue(guild.id);
 
   if (queue) {
     queue.setVoiceConnection(channel, connection);

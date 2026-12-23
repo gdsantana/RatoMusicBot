@@ -5,7 +5,7 @@ import { logCommandAudit, requireGuildPermission } from "@/lib/auth/permissions"
 import { fetchBotApi } from "@/lib/bot-api";
 import { fetchPlaybackCommand } from "@/lib/operational-logs.server";
 
-const ALLOWED_COMMANDS = new Set(["loop", "pause", "play", "queue-move", "queue-play-now", "queue-remove", "resume", "skip", "stop"]);
+const ALLOWED_COMMANDS = new Set(["loop", "pause", "play", "queue-move", "queue-play-now", "queue-remove", "resume", "skip", "stop", "mixer-start", "mixer-add", "mixer-remove", "mixer-volume", "mixer-mute", "mixer-pause", "mixer-resume", "mixer-stop"]);
 
 type RouteContext = {
   params: Promise<{

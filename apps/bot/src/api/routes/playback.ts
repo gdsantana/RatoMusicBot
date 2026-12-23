@@ -22,13 +22,15 @@ const snapshotSchema = {
     epoch: { type: 'integer', minimum: 0 },
     revision: { type: 'integer', minimum: 0 },
     status: { type: 'string', enum: ['idle', 'buffering', 'playing', 'paused'] },
+    mode: { type: 'string', enum: ['queue', 'mixer'] },
+    mixer: { type: 'object', nullable: true, additionalProperties: true },
     currentSong: { type: 'object', nullable: true, additionalProperties: true },
     songs: { type: 'array', items: { type: 'object', additionalProperties: true } },
     loop: { type: 'string', enum: ['off', 'song', 'queue'] },
     voiceChannelId: { type: 'string', nullable: true },
     updatedAt: { type: 'string', format: 'date-time' }
   },
-  required: ['guildId', 'epoch', 'revision', 'status', 'currentSong', 'songs', 'loop', 'voiceChannelId', 'updatedAt']
+  required: ['guildId', 'epoch', 'revision', 'status', 'mode', 'mixer', 'currentSong', 'songs', 'loop', 'voiceChannelId', 'updatedAt']
 } as const;
 
 function writeSseEvent(reply: { raw: ServerResponse }, snapshot: GuildPlaybackSnapshot): void {

@@ -183,6 +183,27 @@
         "discord": "DISCORD",
         "browser": "BROWSER"
       },
+      "mixer": {
+        "title": "Discord mixer",
+        "tab": "Mixer",
+        "queue": "Queue",
+        "occupancy": "{count}/4 channels",
+        "trackError": "Could not play this track.",
+        "retry": "Try again",
+        "retryUnavailable": "Retry unavailable; remove and add the track again.",
+        "status": {"playing": "Playing", "paused": "Paused", "buffering": "Loading", "error": "Error", "ended": "Ended"},
+        "copy": "Play up to four tracks together.",
+        "query": "Track {number}",
+        "queryPlaceholder": "YouTube URL or search...",
+        "volume": "Volume",
+        "add": "Add track",
+        "trackVolume": "Volume for {title}",
+        "mute": "Mute",
+        "unmute": "Unmute",
+        "pause": "Pause",
+        "resume": "Resume",
+        "remove": "Remove"
+      },
       "loopTitle": "[ LOOP_MODE ]",
       "loopCopy": "Change how the active queue behaves.",
       "nowPlaying": "[ NOW_PLAYING ]",
@@ -270,6 +291,7 @@
       "playlistEmptyDescription": "This playlist does not have saved tracks yet.",
       "playlistPlayItem": "PLAY",
       "playlistPlayItemAria": "Play {title}",
+      "playlistPlayAlongAria": "Play {title} along with current tracks",
       "playlistAddToQueue": "QUEUE",
       "playlistAddToQueueAria": "Add {title} to queue",
       "playlistDeleteItem": "Remove item",
@@ -344,7 +366,8 @@
         "missingGuild": "Select a server before sending commands.",
         "missingPlaylistTarget": "Select a server and voice channel before playing playlist items.",
         "missingBrowserPlaylistTarget": "Select a server before playing playlist items in the browser."
-      }
+      },
+      "queueAddToMixer": "Add to mixer"
     }
   },
   "accessDenied": {
@@ -357,6 +380,10 @@
     "footer": "platform_access=false // awaiting_admin_allowlist"
   },
   "status": {
+    "online": "Online",
+    "offline": "Offline",
+    "notReady": "Not ready",
+    "loading": "Connecting",
     "botUnavailable": "Bot unavailable.",
     "fetchFailed": "Failed to query the bot.",
     "checking": "[ CHECKING ]",

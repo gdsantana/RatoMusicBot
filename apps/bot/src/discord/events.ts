@@ -4,6 +4,7 @@ import { logOperational } from '../logs/operational-log';
 import { handlePlayCommand, replyGuildOnly } from './commands/play';
 import { handleLoopCommand, handlePauseCommand, handleResumeCommand, handleSkipCommand, handleStopCommand } from './commands/playback';
 import { handleQueueCommand } from './commands/queue';
+import { handleMixerCommand } from './commands/mixer';
 
 type CachedChatInputCommandInteraction = ChatInputCommandInteraction<'cached'>;
 
@@ -38,6 +39,9 @@ async function handleChatInputCommand(client: Client, interaction: CachedChatInp
       return;
     case 'queue':
       await handleQueueCommand(interaction);
+      return;
+    case 'mixer':
+      await handleMixerCommand(client, interaction);
       return;
     default:
       return;

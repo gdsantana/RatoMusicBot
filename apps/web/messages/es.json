@@ -183,6 +183,27 @@
         "discord": "DISCORD",
         "browser": "BROWSER"
       },
+      "mixer": {
+        "title": "Mezclador de Discord",
+        "tab": "Mixer",
+        "queue": "Cola",
+        "occupancy": "{count}/4 canales",
+        "trackError": "No se pudo reproducir esta pista.",
+        "retry": "Intentar de nuevo",
+        "retryUnavailable": "Reintento no disponible; quita y vuelve a añadir la pista.",
+        "status": {"playing": "Reproduciendo", "paused": "Pausado", "buffering": "Cargando", "error": "Error", "ended": "Finalizado"},
+        "copy": "Reproduce hasta cuatro pistas juntas.",
+        "query": "Pista {number}",
+        "queryPlaceholder": "URL de YouTube o búsqueda...",
+        "volume": "Volumen",
+        "add": "Añadir pista",
+        "trackVolume": "Volumen de {title}",
+        "mute": "Silenciar",
+        "unmute": "Activar sonido",
+        "pause": "Pausar",
+        "resume": "Reanudar",
+        "remove": "Quitar"
+      },
       "loopTitle": "[ LOOP_MODE ]",
       "loopCopy": "Cambia el comportamiento de la cola activa.",
       "nowPlaying": "[ NOW_PLAYING ]",
@@ -270,6 +291,7 @@
       "playlistEmptyDescription": "Esta playlist todavía no tiene pistas guardadas.",
       "playlistPlayItem": "PLAY",
       "playlistPlayItemAria": "Reproducir {title}",
+      "playlistPlayAlongAria": "Reproducir {title} junto con las pistas actuales",
       "playlistAddToQueue": "QUEUE",
       "playlistAddToQueueAria": "Agregar {title} a la cola",
       "playlistDeleteItem": "Eliminar ítem",
@@ -344,7 +366,8 @@
         "missingGuild": "Selecciona un servidor antes de enviar comandos.",
         "missingPlaylistTarget": "Selecciona servidor y canal de voz antes de reproducir ítems de la playlist.",
         "missingBrowserPlaylistTarget": "Selecciona servidor antes de reproducir ítems de la playlist en el browser."
-      }
+      },
+      "queueAddToMixer": "Añadir al mezclador"
     }
   },
   "accessDenied": {
@@ -357,6 +380,10 @@
     "footer": "platform_access=false // awaiting_admin_allowlist"
   },
   "status": {
+    "online": "En línea",
+    "offline": "Sin conexión",
+    "notReady": "No disponible",
+    "loading": "Conectando",
     "botUnavailable": "Bot no disponible.",
     "fetchFailed": "Error al consultar el bot.",
     "checking": "[ CONSULTANDO ]",

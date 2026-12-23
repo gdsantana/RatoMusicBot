@@ -37,7 +37,25 @@ const commands = [
     ),
   new SlashCommandBuilder()
     .setName('queue')
-    .setDescription('Exibe a fila de reprodução atual.')
+    .setDescription('Exibe a fila de reprodução atual.'),
+  new SlashCommandBuilder().setName('mixer').setDescription('Controla tracks simultâneas no mixer.')
+    .addSubcommand(s => s.setName('start').setDescription('Inicia até quatro tracks no seu canal de voz.')
+      .addStringOption(o => o.setName('track1').setDescription('Primeira música ou URL').setRequired(true))
+      .addStringOption(o => o.setName('track2').setDescription('Segunda música ou URL'))
+      .addStringOption(o => o.setName('track3').setDescription('Terceira música ou URL'))
+      .addStringOption(o => o.setName('track4').setDescription('Quarta música ou URL'))
+      .addIntegerOption(o => o.setName('volume1').setDescription('Volume da primeira (0 a 100)').setMinValue(0).setMaxValue(100))
+      .addIntegerOption(o => o.setName('volume2').setDescription('Volume da segunda (0 a 100)').setMinValue(0).setMaxValue(100))
+      .addIntegerOption(o => o.setName('volume3').setDescription('Volume da terceira (0 a 100)').setMinValue(0).setMaxValue(100))
+      .addIntegerOption(o => o.setName('volume4').setDescription('Volume da quarta (0 a 100)').setMinValue(0).setMaxValue(100)))
+    .addSubcommand(s => s.setName('add').setDescription('Adiciona uma track.').addStringOption(o => o.setName('query').setDescription('Música ou URL')).addIntegerOption(o => o.setName('position').setDescription('Posição na fila exibida').setMinValue(1)).addIntegerOption(o => o.setName('volume').setDescription('Volume (0 a 100)').setMinValue(0).setMaxValue(100)))
+    .addSubcommand(s => s.setName('remove').setDescription('Remove uma track.').addStringOption(o => o.setName('track').setDescription('ID da track').setRequired(true)))
+    .addSubcommand(s => s.setName('volume').setDescription('Ajusta o volume.').addStringOption(o => o.setName('track').setDescription('ID da track').setRequired(true)).addIntegerOption(o => o.setName('value').setDescription('Volume (0 a 100)').setMinValue(0).setMaxValue(100).setRequired(true)))
+    .addSubcommand(s => s.setName('mute').setDescription('Silencia uma track.').addStringOption(o => o.setName('track').setDescription('ID da track').setRequired(true)).addBooleanOption(o => o.setName('muted').setDescription('Silenciada (padrão: sim)')))
+    .addSubcommand(s => s.setName('pause').setDescription('Pausa o mixer ou uma track.').addStringOption(o => o.setName('track').setDescription('ID opcional da track')))
+    .addSubcommand(s => s.setName('resume').setDescription('Retoma o mixer ou uma track.').addStringOption(o => o.setName('track').setDescription('ID opcional da track')))
+    .addSubcommand(s => s.setName('stop').setDescription('Encerra o mixer.'))
+    .addSubcommand(s => s.setName('list').setDescription('Lista as tracks e seus IDs.'))
 ].map(command => command.toJSON());
 
 // Verifica se as variáveis de ambiente necessárias estão configuradas
