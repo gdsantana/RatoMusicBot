@@ -185,6 +185,13 @@
       },
       "mixer": {
         "title": "Mezclador de Discord",
+        "tab": "Mixer",
+        "queue": "Cola",
+        "occupancy": "{count}/4 canales",
+        "trackError": "No se pudo reproducir esta pista.",
+        "retry": "Intentar de nuevo",
+        "retryUnavailable": "Reintento no disponible; quita y vuelve a añadir la pista.",
+        "status": {"playing": "Reproduciendo", "paused": "Pausado", "buffering": "Cargando", "error": "Error", "ended": "Finalizado"},
         "copy": "Reproduce hasta cuatro pistas juntas.",
         "query": "Pista {number}",
         "queryPlaceholder": "URL de YouTube o búsqueda...",
@@ -373,6 +380,10 @@
     "footer": "platform_access=false // awaiting_admin_allowlist"
   },
   "status": {
+    "online": "En línea",
+    "offline": "Sin conexión",
+    "notReady": "No disponible",
+    "loading": "Conectando",
     "botUnavailable": "Bot no disponible.",
     "fetchFailed": "Error al consultar el bot.",
     "checking": "[ CONSULTANDO ]",

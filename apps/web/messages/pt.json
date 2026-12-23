@@ -185,6 +185,13 @@
       },
       "mixer": {
         "title": "Mixer do Discord",
+        "tab": "Mixer",
+        "queue": "Fila",
+        "occupancy": "{count}/4 canais",
+        "trackError": "Não foi possível reproduzir esta faixa.",
+        "retry": "Tentar novamente",
+        "retryUnavailable": "Repetição indisponível; remova e adicione a faixa novamente.",
+        "status": {"playing": "Tocando", "paused": "Pausado", "buffering": "Carregando", "error": "Erro", "ended": "Finalizado"},
         "copy": "Toque até quatro faixas juntas.",
         "query": "Faixa {number}",
         "queryPlaceholder": "Link do YouTube ou busca...",
@@ -373,6 +380,10 @@
     "footer": "platform_access=false // awaiting_admin_allowlist"
   },
   "status": {
+    "online": "Online",
+    "offline": "Offline",
+    "notReady": "Indisponível",
+    "loading": "Conectando",
     "botUnavailable": "Bot indisponível.",
     "fetchFailed": "Falha ao consultar o bot.",
     "checking": "[ CONSULTANDO ]",
