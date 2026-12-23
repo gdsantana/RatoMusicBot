@@ -4,6 +4,16 @@
 
 Permitir que efeitos sonoros sejam reproduzidos junto da musica atual no canal de voz do Discord, sem interromper a fila, trocar a faixa atual ou alterar suas configuracoes de loop.
 
+## Experiencia na interface web
+
+O Soundpad sera acessado por um botao na interface do mixer. Ao clicar, o botao abre um dialogo com os pontos do Soundpad da guild, incluindo sons padrao e sons personalizados.
+
+O dialogo deve permitir buscar e organizar sons por categoria, disparar um efeito, acompanhar visualmente sua reproducao e ajustar o volume geral do Soundpad sem alterar o volume das tracks musicais. O conteudo do catalogo e o estado dos efeitos ativos devem ser atualizados sem fechar o dialogo.
+
+Usuarios autorizados poderao adicionar sons personalizados pelo proprio dialogo. O fluxo de upload inclui nome, categoria e arquivo, seguido de validacao e feedback de sucesso ou erro. Acoes de editar ou remover sons personalizados tambem ficam nesse dialogo e exigem permissao de gerenciamento da guild. Usuarios sem essa permissao podem visualizar e disparar sons conforme a autorizacao de playback vigente.
+
+O dialogo deve apresentar limites aceitos de formato, duracao e tamanho antes do envio, mostrar o progresso do upload e impedir envios repetidos enquanto uma solicitacao estiver em andamento. Fechar o dialogo nao deve parar um efeito que ja foi disparado.
+
 ## Situacao atual
 
 Cada `GuildQueue` possui um unico `AudioPlayer`, inscrito na `VoiceConnection` em `apps/bot/src/music/queue-manager.ts`. A musica atual e transformada diretamente em `AudioResource` e enviada a esse player.
