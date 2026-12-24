@@ -1,4 +1,4 @@
-const COOLDOWN_MS = 500;
+export const COOLDOWN_MS = 500;
 const lastTrigger = new Map<string, number>();
 
 /** Returns false while the user is still cooling down. State is per web process. */

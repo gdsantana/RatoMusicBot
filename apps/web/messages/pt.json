@@ -81,6 +81,7 @@
       "title": "Atualize ou reverta",
       "steps": [
         "Guarde uma cópia protegida de deploy/bot.env e deploy/web.env. Execute o updater abaixo e confirme a troca. O reinício limpa a fila em memória.",
+        "Na atualização que adiciona o soundpad, baixe 0005_soundpad.sql da release e execute o arquivo uma vez no SQL Editor do seu projeto Supabase. Sem isso, só os sons padrão funcionam. Projetos criados com o setup.sql da mesma versão ou de uma posterior já incluem essa etapa.",
         "Para voltar, pause qualquer agendamento e informe uma tag anterior ao updater, por exemplo ./update-homelab.sh v2.2.0. Confira se a release contém rato-compose.yml. O banco permanece na versão atual."
       ]
     }
@@ -191,7 +192,13 @@
         "trackError": "Não foi possível reproduzir esta faixa.",
         "retry": "Tentar novamente",
         "retryUnavailable": "Repetição indisponível; remova e adicione a faixa novamente.",
-        "status": {"playing": "Tocando", "paused": "Pausado", "buffering": "Carregando", "error": "Erro", "ended": "Finalizado"},
+        "status": {
+          "playing": "Tocando",
+          "paused": "Pausado",
+          "buffering": "Carregando",
+          "error": "Erro",
+          "ended": "Finalizado"
+        },
         "copy": "Toque até quatro faixas juntas.",
         "query": "Faixa {number}",
         "queryPlaceholder": "Link do YouTube ou busca...",
@@ -203,6 +210,53 @@
         "pause": "Pausar",
         "resume": "Retomar",
         "remove": "Remover"
+      },
+      "soundpad": {
+        "open": "Soundpad",
+        "close": "Fechar",
+        "title": "Soundpad",
+        "description": "Dispare efeitos sobre a música no canal de voz.",
+        "loading": "Carregando sons",
+        "retry": "Tentar novamente",
+        "search": "Buscar sons",
+        "category": "Categoria",
+        "allCategories": "Todos",
+        "noResults": "Nenhum som encontrado.",
+        "volume": "Volume do soundpad",
+        "play": "Tocar {name}",
+        "playing": "Tocando",
+        "nowPlaying": "Tocando: {names}",
+        "seconds": "{value, number, ::.0} s",
+        "blocked": {
+          "permission": "Você pode ver os sons, mas não tem permissão para tocá-los neste servidor.",
+          "idle": "Coloque uma música para tocar no Discord e use o soundpad.",
+          "paused": "Retome a música para usar o soundpad."
+        },
+        "categories": {
+          "alerts": "Alertas",
+          "comedy": "Comédia",
+          "effects": "Efeitos"
+        },
+        "defaults": {
+          "airhorn": "Buzina",
+          "correct": "Acertou",
+          "wrong": "Errou",
+          "rimshot": "Ba dum tss",
+          "sad-trombone": "Trombone triste",
+          "laser": "Laser"
+        },
+        "errors": {
+          "UNKNOWN": "Não foi possível concluir a ação. Tente novamente.",
+          "NOT_PLAYING": "Não há música tocando agora.",
+          "EFFECT_LIMIT": "Já há três efeitos tocando. Aguarde um terminar.",
+          "SOUND_COOLDOWN": "Aguarde um instante antes de tocar outro som.",
+          "SOUND_NOT_FOUND": "Este som não existe mais. Reabra o soundpad.",
+          "SOUND_LOAD_FAILED": "Não foi possível carregar este som.",
+          "FORBIDDEN": "Você não tem permissão para isso neste servidor.",
+          "UNAUTHORIZED": "Sua sessão expirou. Entre novamente.",
+          "BOT_API_UNAVAILABLE": "O bot não está respondendo."
+        },
+        "customUnavailable": "Não foi possível carregar os sons customizados deste servidor."
       },
       "loopTitle": "[ LOOP_MODE ]",
       "loopCopy": "Altere o comportamento da fila ativa.",

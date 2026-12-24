@@ -225,7 +225,7 @@ export async function logCommandAudit(
   }
 }
 
-function hasGuildPermission(membership: GuildMembership, permission: GuildPermission): boolean {
+export function hasGuildPermission(membership: GuildMembership, permission: GuildPermission): boolean {
   if (permission === "membership") {
     return true;
   }

@@ -9,7 +9,12 @@ export type SoundpadSound = {
 
 export type SoundpadCatalogResponse = {
   ok: true;
-  data: { sounds: SoundpadSound[] };
+  data: {
+    /** The custom sounds could not be loaded; the built-in ones still work. */
+    customUnavailable: boolean;
+    permissions: { canPlay: boolean };
+    sounds: SoundpadSound[];
+  };
 };
 
 /** Live state published by the bot inside the playback snapshot. */

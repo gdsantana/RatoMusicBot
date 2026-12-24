@@ -14,7 +14,7 @@ O soundpad é uma funcionalidade do dashboard. Todas as guilds têm os sons padr
 |---|---|---|
 | 1 | Motor de mixagem dos efeitos | Implementada |
 | 2 | Tabela e bucket no Supabase, sons padrão e rotas de disparo | Implementada |
-| 3 | Diálogo no dashboard | Pendente |
+| 3 | Diálogo no dashboard | Implementada |
 | 4 | Envio, edição e remoção de sons customizados | Pendente |
 
 ## Responsabilidades
@@ -148,7 +148,7 @@ SoundpadChannel -> PCM por efeito --(ganho x volume do soundpad)-------+
 
 Supabase e web:
 
-- Criar a migração `0005_soundpad.sql` e aplicá-la antes de publicar a versão que a usa.
+- Criar a migração `0005_soundpad.sql` e publicá-la também como arquivo da release, porque o updater não altera o banco. Sem ela, o catálogo mostra só os sons padrão.
 - Incluir a 0005 no `setup.sql` das novas instalações. O workflow `release-please.yml` hoje junta só as migrações 0001 a 0003. Atualizar também `HOMELAB_RELEASES.md` e `SUPABASE_DISCORD_OAUTH_SETUP.md`.
 - Criar um leitor de WAV no web que aceite somente PCM 48 kHz, estéreo, 16 bits e até 10 s, e devolva o PCM. A fase 4 usa o mesmo leitor.
 - Adicionar os sons padrão e seu catálogo tipado. Os atuais são originais, gerados por `apps/web/scripts/generate-default-sounds.mjs`. Ao trocar algum, confirmar que a licença permite redistribuição e registrá-la no catálogo.

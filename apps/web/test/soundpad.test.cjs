@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 
 // In-memory stand-ins for the session, the database, the bucket and the bot.
-const state = { membership: null, rows: [], files: new Map(), downloads: 0, botCalls: [], botStatus: 200, user: 'user-1' };
+const state = { tableMissing: false, membership: null, rows: [], files: new Map(), downloads: 0, botCalls: [], botStatus: 200, user: 'user-1' };
 const rowsQuery = () => {
   const filters = [];
   const matches = () => state.rows.filter(row => filters.every(([key, value]) => row[key] === value));
@@ -12,7 +12,7 @@ const rowsQuery = () => {
     eq: (key, value) => { filters.push([key, value]); return query; },
     order: () => query,
     maybeSingle: async () => ({ data: matches()[0] ?? null, error: null }),
-    then: (resolve, reject) => Promise.resolve({ data: matches(), error: null }).then(resolve, reject),
+    then: (resolve, reject) => Promise.resolve(state.tableMissing ? { data: null, error: { message: 'relation does not exist' } } : { data: matches(), error: null }).then(resolve, reject),
   };
   return query;
 };
@@ -60,7 +60,7 @@ const post = (route, body, guildId) => route.POST(new Request('http://test', { m
 const customId = '11111111-1111-4111-8111-111111111111';
 let user = 0;
 test.beforeEach(() => {
-  Object.assign(state, { membership: dj, rows: [], files: new Map(), downloads: 0, botCalls: [], botStatus: 200, user: `user-${++user}` });
+  Object.assign(state, { tableMissing: false, membership: dj, rows: [], files: new Map(), downloads: 0, botCalls: [], botStatus: 200, user: `user-${++user}` });
 });
 
 test('parseWav returns only the samples and rejects anything but bounded s16le 48 kHz stereo', () => {
@@ -107,6 +107,13 @@ test('catalog lists default sounds plus the custom sounds of that guild only', a
   assert.deepEqual(data.sounds.filter(sound => sound.source === 'custom').map(sound => sound.id), [customId]);
   assert.equal(data.sounds.length, DEFAULT_SOUNDS.length + 1);
   assert.equal(JSON.stringify(data).includes('storage_path'), false);
+  assert.equal(data.customUnavailable, false);
+  assert.deepEqual(data.permissions, { canPlay: true });
+
+  state.tableMissing = true;
+  const degraded = await (await catalogRoute.GET(new Request('http://test'), context())).json();
+  assert.equal(degraded.data.customUnavailable, true);
+  assert.equal(degraded.data.sounds.length, DEFAULT_SOUNDS.length);
 });
 
 test('play sends a default sound to the bot as PCM and enforces the cooldown', async () => {

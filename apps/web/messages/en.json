@@ -81,6 +81,7 @@
       "title": "Update or roll back",
       "steps": [
         "Back up deploy/bot.env and deploy/web.env securely. Run the updater below and confirm. Restarting clears the in-memory queue.",
+        "For the update that adds the soundpad, download 0005_soundpad.sql from the release and run it once in your Supabase project's SQL Editor. Without it, only the built-in sounds work. Projects created with setup.sql from that version or later already include this step.",
         "To roll back, pause scheduled updates and pass an earlier tag, for example ./update-homelab.sh v2.2.0. Check the release contains rato-compose.yml. The database keeps its current schema."
       ]
     }
@@ -191,7 +192,13 @@
         "trackError": "Could not play this track.",
         "retry": "Try again",
         "retryUnavailable": "Retry unavailable; remove and add the track again.",
-        "status": {"playing": "Playing", "paused": "Paused", "buffering": "Loading", "error": "Error", "ended": "Ended"},
+        "status": {
+          "playing": "Playing",
+          "paused": "Paused",
+          "buffering": "Loading",
+          "error": "Error",
+          "ended": "Ended"
+        },
         "copy": "Play up to four tracks together.",
         "query": "Track {number}",
         "queryPlaceholder": "YouTube URL or search...",
@@ -203,6 +210,53 @@
         "pause": "Pause",
         "resume": "Resume",
         "remove": "Remove"
+      },
+      "soundpad": {
+        "open": "Soundpad",
+        "close": "Close",
+        "title": "Soundpad",
+        "description": "Play effects over the music in the voice channel.",
+        "loading": "Loading sounds",
+        "retry": "Try again",
+        "search": "Search sounds",
+        "category": "Category",
+        "allCategories": "All",
+        "noResults": "No sounds found.",
+        "volume": "Soundpad volume",
+        "play": "Play {name}",
+        "playing": "Playing",
+        "nowPlaying": "Playing: {names}",
+        "seconds": "{value, number, ::.0} s",
+        "blocked": {
+          "permission": "You can see the sounds, but you do not have permission to play them in this server.",
+          "idle": "Start a song on Discord to use the soundpad.",
+          "paused": "Resume the music to use the soundpad."
+        },
+        "categories": {
+          "alerts": "Alerts",
+          "comedy": "Comedy",
+          "effects": "Effects"
+        },
+        "defaults": {
+          "airhorn": "Air horn",
+          "correct": "Correct",
+          "wrong": "Wrong",
+          "rimshot": "Ba dum tss",
+          "sad-trombone": "Sad trombone",
+          "laser": "Laser"
+        },
+        "errors": {
+          "UNKNOWN": "The action could not be completed. Try again.",
+          "NOT_PLAYING": "No music is playing right now.",
+          "EFFECT_LIMIT": "Three effects are already playing. Wait for one to finish.",
+          "SOUND_COOLDOWN": "Wait a moment before playing another sound.",
+          "SOUND_NOT_FOUND": "This sound no longer exists. Reopen the soundpad.",
+          "SOUND_LOAD_FAILED": "This sound could not be loaded.",
+          "FORBIDDEN": "You do not have permission to do this in this server.",
+          "UNAUTHORIZED": "Your session expired. Sign in again.",
+          "BOT_API_UNAVAILABLE": "The bot is not responding."
+        },
+        "customUnavailable": "The custom sounds of this server could not be loaded."
       },
       "loopTitle": "[ LOOP_MODE ]",
       "loopCopy": "Change how the active queue behaves.",

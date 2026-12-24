@@ -9,7 +9,6 @@ import ratLogo from "../../rato branco enhanced.png";
 import { BotStatusCard } from "@/components/bot-status-card";
 import { PlaylistExplorer } from "@/components/playlists/playlist-explorer";
 import type {
-  BotApiErrorResponse,
   BotBrowserPlayResponse,
   BotBrowserQueue,
   BotBrowserQueueActionResponse,
@@ -29,6 +28,9 @@ import type {
   Song,
 } from "@/types/bot-api";
 import type { PlaylistItem } from "@/types/playlists";
+import type { SoundpadState } from "@/types/soundpad";
+import { SoundpadDialog } from "@/components/soundpad-dialog";
+import { fetchJson } from "@/lib/fetch-json";
 import { ChevronDownIcon, ChevronUpIcon, Gamepad2Icon, ListIcon, ListMusicIcon, LogOutIcon, MusicIcon, PauseIcon, PlayIcon, PlusIcon, SearchIcon, SlidersHorizontalIcon, Trash2Icon, Volume2Icon, VolumeXIcon, XIcon } from "lucide-react";
 import { DropdownMenu, Tabs } from "radix-ui";
 import { Button } from "@/components/ui/button";
@@ -58,6 +60,7 @@ export function DashboardControlPanel({ displayName, avatarUrl, locale, showLogs
   const [queuedSongs, setQueuedSongs] = useState<Song[]>([]);
   const [loop, setLoop] = useState<LoopMode>("off");
   const [mixer, setMixer] = useState<MixerState | null>(null);
+  const [soundpad, setSoundpad] = useState<SoundpadState | null>(null);
   const [playbackTarget, setPlaybackTarget] = useState<PlaybackTarget>("discord");
   const [isQueueExpanded, setIsQueueExpanded] = useState(false);
   const [browserSessionId] = useState(() => crypto.randomUUID());
@@ -73,6 +76,7 @@ export function DashboardControlPanel({ displayName, avatarUrl, locale, showLogs
 
   useEffect(() => {
     setMixer(null);
+    setSoundpad(null);
   }, [selectedGuildId]);
 
   const isBrowserPlayback = playbackTarget === "browser";
@@ -170,6 +174,7 @@ export function DashboardControlPanel({ displayName, avatarUrl, locale, showLogs
     let latestEpoch = -1;
     let latestRevision = -1;
     let latestPlayback = "";
+    let latestSoundpad: string | undefined;
     const events = new EventSource(`/api/bot/guilds/${encodeURIComponent(selectedGuildId)}/playback/events`);
     events.addEventListener("open", () => {
       // A reconnect may target a restarted bot whose in-memory epoch restarted.
@@ -193,10 +198,14 @@ export function DashboardControlPanel({ displayName, avatarUrl, locale, showLogs
       latestEpoch = snapshot.epoch;
       latestRevision = snapshot.revision;
       // Soundpad effects publish snapshots too; they must not reset playback messages and errors.
-      const { revision: _revision, updatedAt: _updatedAt, soundpad: _soundpad, ...playback } = snapshot;
+      const { revision: _revision, updatedAt: _updatedAt, soundpad: nextSoundpad, ...playback } = snapshot;
+      setSoundpad(nextSoundpad ?? null);
       const playbackKey = JSON.stringify(playback);
-      if (playbackKey === latestPlayback) return;
+      const soundpadKey = JSON.stringify(nextSoundpad);
+      const onlySoundpadChanged = playbackKey === latestPlayback && soundpadKey !== latestSoundpad;
       latestPlayback = playbackKey;
+      latestSoundpad = soundpadKey;
+      if (onlySoundpadChanged) return;
       syncQueue(snapshot, snapshot.status);
     };
 
@@ -687,7 +696,7 @@ export function DashboardControlPanel({ displayName, avatarUrl, locale, showLogs
             </Tabs.List>
             <Tabs.Content forceMount value="mixer" className="min-h-0 flex-1 data-[state=inactive]:hidden">
               {!isBrowserPlayback && selectedGuildId ? (
-                <MixerPanel key={selectedGuildId} guildId={selectedGuildId} mixer={mixer} />
+                <MixerPanel key={selectedGuildId} guildId={selectedGuildId} mixer={mixer} soundpad={soundpad} />
               ) : (
                 <p className="p-3 text-sm text-muted-foreground">{t("emptyCopy")}</p>
               )}
@@ -1075,28 +1084,6 @@ function Equalizer({ active }: { active: boolean }) {
   );
 }
 
-async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, {
-    ...init,
-    cache: "no-store",
-    headers: {
-      "Content-Type": "application/json",
-      ...init?.headers,
-    },
-  });
-  const data = (await response.json().catch(() => null)) as T | BotApiErrorResponse | null;
-
-  if (!response.ok || !data || (typeof data === "object" && "ok" in data && data.ok === false)) {
-    throw new Error(getApiErrorMessage(data as BotApiErrorResponse | null, response.status));
-  }
-
-  return data as T;
-}
-
-function getApiErrorMessage(data: BotApiErrorResponse | null, status: number) {
-  return data?.message ?? data?.error?.message ?? data?.error?.code ?? `Bot API returned HTTP ${status}`;
-}
-
 function getErrorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Unknown dashboard error";
 }
@@ -1142,6 +1129,7 @@ function parsePlaybackSnapshot(value: string): BotPlaybackSnapshotEvent | null {
       !validLoop ||
       (snapshot.mode !== "queue" && snapshot.mode !== "mixer") ||
       (snapshot.mixer !== null && !isMixer(snapshot.mixer)) ||
+      (snapshot.soundpad !== undefined && !isSoundpad(snapshot.soundpad)) ||
       !Array.isArray(snapshot.songs) ||
       !isSong(snapshot.currentSong)
     ) {
@@ -1154,6 +1142,12 @@ function parsePlaybackSnapshot(value: string): BotPlaybackSnapshotEvent | null {
   }
 }
 
+function isSoundpad(value: unknown): value is SoundpadState {
+  if (!value || typeof value !== "object") return false;
+  const soundpad = value as Partial<SoundpadState>;
+  return typeof soundpad.volume === "number" && Array.isArray(soundpad.activeEffects) && soundpad.activeEffects.every((effect) => typeof effect?.id === "string" && typeof effect.soundId === "string");
+}
+
 function isMixer(value: unknown): value is MixerState {
   if (!value || typeof value !== "object") return false;
   const mixer = value as Partial<MixerState>;
@@ -1163,7 +1157,7 @@ function isMixer(value: unknown): value is MixerState {
   });
 }
 
-function MixerPanel({ guildId, mixer }: { guildId: string; mixer: MixerState | null }) {
+function MixerPanel({ guildId, mixer, soundpad }: { guildId: string; mixer: MixerState | null; soundpad: SoundpadState | null }) {
   const t = useTranslations("dashboard.control.mixer");
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1205,9 +1199,12 @@ function MixerPanel({ guildId, mixer }: { guildId: string; mixer: MixerState | n
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col font-mono">
-      <div className="flex shrink-0 items-center justify-between gap-2 px-3 py-4">
-        <h2 className="text-sm font-bold">{t("title")}</h2>
-        <span className="shrink-0 text-[10px] text-muted-foreground">{t("occupancy", { count: tracks.length })}</span>
+      <div className="flex shrink-0 items-center justify-between gap-2 px-3 py-3">
+        <div className="min-w-0">
+          <h2 className="text-sm font-bold">{t("title")}</h2>
+          <span className="text-[10px] text-muted-foreground">{t("occupancy", { count: tracks.length })}</span>
+        </div>
+        <SoundpadDialog guildId={guildId} playback={mixer?.status === "playing" || mixer?.status === "paused" ? mixer.status : "idle"} soundpad={soundpad} />
       </div>
       <div className="shrink-0 px-2 pb-2">
         <div className="flex min-w-0 items-center border border-border bg-background focus-within:ring-1 focus-within:ring-ring">

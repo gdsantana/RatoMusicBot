@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
-import { requireGuildPermission } from "@/lib/auth/permissions";
+import { hasGuildPermission, requireGuildPermission } from "@/lib/auth/permissions";
 import { listCustomSounds } from "@/lib/soundpad/catalog.server";
 import { DEFAULT_SOUNDS } from "@/lib/soundpad/default-sounds";
-import { invalidGuildId, isGuildId, soundpadError, type SoundpadRouteContext } from "@/lib/soundpad/route.server";
+import { invalidGuildId, isGuildId, type SoundpadRouteContext } from "@/lib/soundpad/route.server";
+import type { SoundpadCatalogResponse } from "@/types/soundpad";
 
 export async function GET(_request: Request, context: SoundpadRouteContext) {
   const { guildId } = await context.params;
@@ -11,11 +12,18 @@ export async function GET(_request: Request, context: SoundpadRouteContext) {
   const permission = await requireGuildPermission(guildId, "read_queue");
   if (!permission.ok) return permission.response;
 
-  try {
-    const custom = await listCustomSounds(permission.context.supabase, guildId);
-    return NextResponse.json({ ok: true, data: { sounds: [...DEFAULT_SOUNDS, ...custom] } });
-  } catch (error) {
+  // Built-in sounds need no database, so they survive an outage or a missing migration.
+  const custom = await listCustomSounds(permission.context.supabase, guildId).catch((error: unknown) => {
     console.warn("[Soundpad Catalog Failed]", error instanceof Error ? error.message : error);
-    return soundpadError("SOUNDPAD_LOAD_FAILED", "Failed to load soundpad sounds.", 500);
-  }
+    return null;
+  });
+
+  return NextResponse.json({
+    ok: true,
+    data: {
+      customUnavailable: custom === null,
+      permissions: { canPlay: hasGuildPermission(permission.membership, "control_player") },
+      sounds: [...DEFAULT_SOUNDS, ...(custom ?? [])],
+    },
+  } satisfies SoundpadCatalogResponse);
 }

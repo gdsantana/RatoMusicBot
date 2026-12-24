@@ -14,6 +14,7 @@ const resources: Partial<Record<Section, [string, string][]>> = {
   ],
   discord: [["Discord Developer Portal", "https://discord.com/developers/applications"]],
   oauth: [["Discord OAuth", "https://supabase.com/docs/guides/auth/social-login/auth-discord"]],
+  update: [["0005_soundpad.sql", "https://github.com/gdsantana/RatoMusicBot/releases/latest/download/0005_soundpad.sql"]],
   install: [["install.sh", "https://github.com/gdsantana/RatoMusicBot/releases/latest/download/install.sh"]],
 };
 const snippets: Partial<Record<Section, string>> = {
