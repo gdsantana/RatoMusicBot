@@ -8,16 +8,21 @@ const MAX_FRAMES = (MAX_DURATION_MS / 1000) * SAMPLE_RATE;
 const PADDING_FRAMES = SAMPLE_RATE / 10;
 // Far above the limit because some headers only allow an estimate; the exact check comes after decoding.
 const MAX_ESTIMATED_SECONDS = 60;
+const ESTIMATE_TIMEOUT_MS = 5_000;
 const UPLOAD_TIMEOUT_MS = 60_000;
 
-/** Reads the duration without decoding: a small compressed file can still hold many minutes of audio. */
-function estimateDuration(file: File): Promise<number> {
+/**
+ * Reads the duration without decoding: a small compressed file can still hold many minutes of audio.
+ * Returns null when unknown. Browser recordings report Infinity, and some browsers may not preload metadata.
+ */
+function estimateDuration(file: File): Promise<number | null> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const audio = new Audio();
-    const finish = (settle: () => void) => { URL.revokeObjectURL(url); settle(); };
+    const finish = (settle: () => void) => { clearTimeout(timer); URL.revokeObjectURL(url); settle(); };
+    const timer = setTimeout(() => finish(() => resolve(null)), ESTIMATE_TIMEOUT_MS);
     audio.preload = "metadata";
-    audio.onloadedmetadata = () => finish(() => resolve(audio.duration));
+    audio.onloadedmetadata = () => finish(() => resolve(Number.isFinite(audio.duration) ? audio.duration : null));
     audio.onerror = () => finish(() => reject(new ApiError("The browser could not read the file", "DECODE_FAILED", 0)));
     audio.src = url;
   });
@@ -26,7 +31,8 @@ function estimateDuration(file: File): Promise<number> {
 /** Decodes any audio file the browser supports into the WAV layout the server accepts. */
 export async function convertToWav(file: File): Promise<Uint8Array<ArrayBuffer>> {
   if (file.size > MAX_SOURCE_BYTES) throw new ApiError("Source file is too large", "SOURCE_TOO_LARGE", 0);
-  if (await estimateDuration(file) > MAX_ESTIMATED_SECONDS) throw new ApiError("Sound is too long", "SOUND_TOO_LONG", 0);
+  const estimate = await estimateDuration(file);
+  if (estimate !== null && estimate > MAX_ESTIMATED_SECONDS) throw new ApiError("Sound is too long", "SOUND_TOO_LONG", 0);
 
   let decoded: AudioBuffer;
   try {

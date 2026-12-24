@@ -120,6 +120,13 @@ jobs:
         run: |
           cp deploy/compose.release.yml rato-compose.yml
           # 0004 is for legacy database logs. New installations use files.
-          cat supabase/migrations/000{1,2,3,5}_*.sql > setup.sql
-          gh release upload "$RELEASE_TAG" scripts/update-homelab.sh setup.sql supabase/migrations/0005_soundpad.sql scripts/install.sh --repo "$GITHUB_REPOSITORY" --clobber
+          cat supabase/migrations/000{1,2,3}_*.sql > setup.sql
+          files=(scripts/update-homelab.sh setup.sql scripts/install.sh)
+          # Retried tags older than the soundpad do not have this migration.
+          soundpad=supabase/migrations/0005_soundpad.sql
+          if [ -f "$soundpad" ]; then
+            cat "$soundpad" >> setup.sql
+            files+=("$soundpad")
+          fi
+          gh release upload "$RELEASE_TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
           gh release upload "$RELEASE_TAG" rato-compose.yml --repo "$GITHUB_REPOSITORY"
