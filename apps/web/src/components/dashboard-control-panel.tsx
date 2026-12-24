@@ -169,11 +169,13 @@ export function DashboardControlPanel({ displayName, avatarUrl, locale, showLogs
 
     let latestEpoch = -1;
     let latestRevision = -1;
+    let latestPlayback = "";
     const events = new EventSource(`/api/bot/guilds/${encodeURIComponent(selectedGuildId)}/playback/events`);
     events.addEventListener("open", () => {
       // A reconnect may target a restarted bot whose in-memory epoch restarted.
       latestEpoch = -1;
       latestRevision = -1;
+      latestPlayback = "";
     });
     const handleSnapshot = (event: MessageEvent<string>) => {
       const snapshot = parsePlaybackSnapshot(event.data);
@@ -190,6 +192,11 @@ export function DashboardControlPanel({ displayName, avatarUrl, locale, showLogs
 
       latestEpoch = snapshot.epoch;
       latestRevision = snapshot.revision;
+      // Soundpad effects publish snapshots too; they must not reset playback messages and errors.
+      const { revision: _revision, updatedAt: _updatedAt, soundpad: _soundpad, ...playback } = snapshot;
+      const playbackKey = JSON.stringify(playback);
+      if (playbackKey === latestPlayback) return;
+      latestPlayback = playbackKey;
       syncQueue(snapshot, snapshot.status);
     };
 

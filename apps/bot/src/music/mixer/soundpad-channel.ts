@@ -37,7 +37,7 @@ export class SoundpadChannel {
   /** Silent on purpose: it runs while a session closes, and that transition publishes its own state. */
   clear(): void { this.effects.clear(); }
   get full(): boolean { return this.effects.size >= MAX_ACTIVE_EFFECTS; }
-  get audible(): boolean { return this.effects.size > 0 && this.volume > 0; }
+  get audible(): boolean { return this.volume > 0 && [...this.effects.values()].some(effect => effect.gain > 0); }
   getSnapshot(): SoundpadSnapshot { return { volume: this.volume, activeEffects: [...this.effects.values()].map(({ id, soundId }) => ({ id, soundId })) }; }
 
   nextFrame(): Array<{ frame: Buffer; gain: number }> {
