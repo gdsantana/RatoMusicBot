@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 
 // In-memory stand-ins for the session, the database, the bucket and the bot.
-const state = { tableMissing: false, membership: null, rows: [], files: new Map(), downloads: 0, botCalls: [], botStatus: 200, user: 'user-1' };
+const state = { insertError: null, removeError: null, tableMissing: false, membership: null, rows: [], files: new Map(), downloads: 0, botCalls: [], botStatus: 200, user: 'user-1' };
 const rowsQuery = () => {
   const filters = [];
   const matches = () => state.rows.filter(row => filters.every(([key, value]) => row[key] === value));
@@ -26,7 +26,36 @@ const supabase = {
     return query;
   },
 };
-const admin = { storage: { from: () => ({
+// Writes go through the admin client, like in production.
+const adminTable = () => {
+  const filters = [];
+  let run = () => ({ data: null, count: matches().length, error: null });
+  const matches = () => state.rows.filter(row => filters.every(([key, value]) => row[key] === value));
+  const conflict = (name, except) => state.rows.some(row => row !== except && row.guild_id === '1' && row.name.toLowerCase() === name?.toLowerCase());
+  const settle = async () => run();
+  const query = {
+    select: () => query,
+    eq: (key, value) => { filters.push([key, value]); return query; },
+    insert: row => { run = () => {
+      if (state.insertError) return { data: null, error: state.insertError };
+      if (conflict(row.name)) return { data: null, error: { code: '23505', message: 'duplicate' } };
+      const saved = { gain: 1, ...row }; state.rows.push(saved); return { data: saved, error: null };
+    }; return query; },
+    update: changes => { run = () => {
+      const [row] = matches();
+      if (row && conflict(changes.name, row)) return { data: null, error: { code: '23505', message: 'duplicate' } };
+      return { data: row ? Object.assign(row, changes) : null, error: null };
+    }; return query; },
+    delete: () => { run = () => { const [row] = matches(); state.rows = state.rows.filter(item => item !== row); return { data: row ?? null, error: null }; }; return query; },
+    single: settle,
+    maybeSingle: settle,
+    then: (resolve, reject) => settle().then(resolve, reject),
+  };
+  return query;
+};
+const admin = { from: adminTable, storage: { from: () => ({
+  upload: async (path, file) => { state.files.set(path, Buffer.from(file)); return { error: null }; },
+  remove: async paths => { if (state.removeError) return { error: state.removeError }; paths.forEach(path => state.files.delete(path)); return { error: null }; },
   download: async path => { state.downloads++; const file = state.files.get(path); return file ? { data: new Blob([file]), error: null } : { data: null, error: { message: 'missing' } }; },
 }) } };
 const stub = (path, exports) => {
@@ -37,13 +66,15 @@ stub('../src/lib/supabase/server.ts', { createSupabaseServerClient: async () => 
 stub('../src/lib/supabase/admin.ts', { createSupabaseAdminClient: () => admin });
 stub('../src/lib/bot-api.ts', { fetchBotApi: async (path, init) => { state.botCalls.push({ path, init }); return Response.json({ ok: state.botStatus === 200 }, { status: state.botStatus }); } });
 
-const { parseWav } = require('../src/lib/soundpad/wav.ts');
+const { encodeWav, parseWav } = require('../src/lib/soundpad/wav.ts');
 const { DEFAULT_SOUNDS } = require('../src/lib/soundpad/default-sounds.ts');
 const { takeCooldown } = require('../src/lib/soundpad/cooldown.ts');
 const base = '../src/app/api/bot/guilds/[guildId]/soundpad';
 const catalogRoute = require(`${base}/route.ts`);
 const playRoute = require(`${base}/play/route.ts`);
 const volumeRoute = require(`${base}/volume/route.ts`);
+const soundsRoute = require(`${base}/sounds/route.ts`);
+const soundRoute = require(`${base}/sounds/[soundId]/route.ts`);
 
 function makeWav(pcmBytes, { rate = 48000, channels = 2, bits = 16, format = 1 } = {}) {
   const wav = Buffer.alloc(44 + pcmBytes, 1);
@@ -60,7 +91,7 @@ const post = (route, body, guildId) => route.POST(new Request('http://test', { m
 const customId = '11111111-1111-4111-8111-111111111111';
 let user = 0;
 test.beforeEach(() => {
-  Object.assign(state, { tableMissing: false, membership: dj, rows: [], files: new Map(), downloads: 0, botCalls: [], botStatus: 200, user: `user-${++user}` });
+  Object.assign(state, { insertError: null, removeError: null, tableMissing: false, membership: dj, rows: [], files: new Map(), downloads: 0, botCalls: [], botStatus: 200, user: `user-${++user}` });
 });
 
 test('parseWav returns only the samples and rejects anything but bounded s16le 48 kHz stereo', () => {
@@ -108,7 +139,7 @@ test('catalog lists default sounds plus the custom sounds of that guild only', a
   assert.equal(data.sounds.length, DEFAULT_SOUNDS.length + 1);
   assert.equal(JSON.stringify(data).includes('storage_path'), false);
   assert.equal(data.customUnavailable, false);
-  assert.deepEqual(data.permissions, { canPlay: true });
+  assert.deepEqual(data.permissions, { canManage: false, canPlay: true });
 
   state.tableMissing = true;
   const degraded = await (await catalogRoute.GET(new Request('http://test'), context())).json();
@@ -160,4 +191,103 @@ test('soundpad routes enforce permissions and forward bot refusals', async () =>
   assert.equal((await post(playRoute, { soundId: 'laser' })).status, 409);
   for (const volume of [-1, 101, '10', null]) assert.equal((await post(volumeRoute, { volume })).status, 400);
   assert.equal((await post(volumeRoute, { volume: 10 }, 'abc')).status, 400);
+});
+
+const owner = { ...viewer, role: 'owner' };
+const upload = (body, { name = 'Oi', category = 'Memes', guildId } = {}) =>
+  soundsRoute.POST(new Request(`http://test?${new URLSearchParams({ name, category })}`, { method: 'POST', body, headers: { 'Content-Type': 'audio/wav' }, duplex: 'half' }), context(guildId));
+const change = (method, soundId, body, guildId = '1') =>
+  soundRoute[method](new Request('http://test', { method, body: body && JSON.stringify(body) }), { params: Promise.resolve({ guildId, soundId }) });
+const errorCode = async response => (await response.json()).error.code;
+
+test('encodeWav round-trips through parseWav', () => {
+  const pcm = Uint8Array.from({ length: 400 }, (_, i) => i % 256);
+  assert.deepEqual(Buffer.from(parseWav(encodeWav(pcm)).pcm), Buffer.from(pcm));
+});
+
+test('only owners and admins manage custom sounds', async () => {
+  // A DJ controls the player but must not inherit sound management from it.
+  state.membership = dj;
+  assert.equal((await upload(makeWav(400))).status, 403);
+  assert.equal((await change('PATCH', customId, { name: 'x' })).status, 403);
+  assert.equal((await change('DELETE', customId)).status, 403);
+  assert.equal(state.files.size, 0);
+  state.membership = { ...viewer, role: 'admin' };
+  assert.equal((await upload(makeWav(400))).status, 201);
+});
+
+test('upload stores a clean WAV and its row under the guild', async () => {
+  state.membership = owner;
+  const wav = makeWav(192000);
+  const secret = Buffer.from([...Buffer.from('LIST'), 4, 0, 0, 0, ...Buffer.from('GPS!')]);
+  const response = await upload(Buffer.concat([wav, secret]), { name: '  Oi  ' });
+  assert.equal(response.status, 201);
+  const { sound } = (await response.json()).data;
+  assert.deepEqual({ ...sound, id: '' }, { id: '', name: 'Oi', category: 'Memes', durationMs: 1000, gain: 1, source: 'custom' });
+  const [row] = state.rows;
+  assert.equal(row.storage_path, `1/${sound.id}.wav`);
+  assert.equal(row.created_by, state.user);
+  assert.equal(row.size_bytes, 192044);
+  assert.equal(state.files.get(row.storage_path).includes('GPS!'), false);
+});
+
+test('upload refuses invalid input without storing anything', async () => {
+  state.membership = owner;
+  assert.equal(await errorCode(await upload(makeWav(1920004))), 'SOUND_TOO_LONG');
+  assert.equal(await errorCode(await upload(makeWav(400, { rate: 44100 }))), 'UNSUPPORTED_WAV');
+  assert.equal(await errorCode(await upload(Buffer.from('<html>'))), 'INVALID_WAV');
+  assert.equal(await errorCode(await upload(undefined)), 'INVALID_WAV');
+  for (const fields of [{ name: ' ' }, { name: 'x'.repeat(41) }, { name: 'a\nb' }, { category: '' }, { category: 'x'.repeat(31) }]) {
+    assert.equal(await errorCode(await upload(makeWav(400), fields)), 'INVALID_SOUND');
+  }
+  // Streamed without Content-Length, so only counting the bytes can stop it.
+  let sent = 0;
+  const endless = new ReadableStream({ pull(controller) { sent++; controller.enqueue(new Uint8Array(1024 * 1024)); } });
+  assert.equal((await upload(endless)).status, 413);
+  assert.ok(sent < 6);
+  assert.equal(state.files.size, 0);
+  assert.equal(state.rows.length, 0);
+});
+
+test('upload enforces the guild limit and removes the file when the row cannot be saved', async () => {
+  state.membership = owner;
+  assert.equal((await upload(makeWav(400))).status, 201);
+  assert.equal(await errorCode(await upload(makeWav(400), { name: 'OI' })), 'SOUND_NAME_TAKEN');
+  assert.equal(state.files.size, 1);
+  state.insertError = { code: 'XX000', message: 'down' };
+  assert.equal(await errorCode(await upload(makeWav(400), { name: 'Outro' })), 'SOUND_SAVE_FAILED');
+  assert.equal(state.files.size, 1);
+
+  state.insertError = null;
+  state.rows = Array.from({ length: 50 }, (_, i) => ({ guild_id: '1', name: `s${i}` }));
+  assert.equal(await errorCode(await upload(makeWav(400), { name: 'Mais um' })), 'SOUND_LIMIT');
+  assert.equal(state.files.size, 1);
+});
+
+test('editing and removing stay inside the guild and validate every field', async () => {
+  state.membership = owner;
+  const path = `1/${customId}.wav`;
+  state.rows = [{ id: customId, guild_id: '1', name: 'Oi', category: 'Memes', gain: 1, duration_ms: 500, storage_path: path }, { id: 'b', guild_id: '1', name: 'Outro' }];
+  state.files.set(path, makeWav(400));
+
+  assert.equal((await change('PATCH', customId, { name: 'Olá', gain: 0.4 })).status, 200);
+  assert.equal(state.rows[0].name, 'Olá');
+  assert.equal(state.rows[0].gain, 0.4);
+  assert.equal(state.rows[0].category, 'Memes');
+  assert.equal(await errorCode(await change('PATCH', customId, { name: 'OUTRO' })), 'SOUND_NAME_TAKEN');
+  for (const body of [{}, { name: '' }, { gain: 2 }, { gain: '1' }, { storage_path: 'x' }]) assert.equal((await change('PATCH', customId, body)).status, 400);
+  assert.equal((await change('PATCH', customId, { name: 'x' }, '2')).status, 404);
+  assert.equal((await change('DELETE', customId, undefined, '2')).status, 404);
+  assert.equal((await change('DELETE', 'laser')).status, 404);
+  assert.equal(state.files.size, 1);
+
+  assert.equal((await change('DELETE', customId)).status, 200);
+  assert.equal(state.files.size, 0);
+  assert.equal((await change('DELETE', customId)).status, 404);
+
+  // The sound is gone for users even when its file could not be deleted.
+  state.rows = [{ id: customId, guild_id: '1', name: 'Oi', storage_path: path }];
+  state.removeError = { message: 'down' };
+  assert.equal((await change('DELETE', customId)).status, 200);
+  assert.equal(state.rows.length, 0);
 });

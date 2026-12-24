@@ -12,7 +12,7 @@ export type SoundpadCatalogResponse = {
   data: {
     /** The custom sounds could not be loaded; the built-in ones still work. */
     customUnavailable: boolean;
-    permissions: { canPlay: boolean };
+    permissions: { canManage: boolean; canPlay: boolean };
     sounds: SoundpadSound[];
   };
 };

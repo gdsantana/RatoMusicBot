@@ -1204,7 +1204,7 @@ function MixerPanel({ guildId, mixer, soundpad }: { guildId: string; mixer: Mixe
           <h2 className="text-sm font-bold">{t("title")}</h2>
           <span className="text-[10px] text-muted-foreground">{t("occupancy", { count: tracks.length })}</span>
         </div>
-        <SoundpadDialog guildId={guildId} playback={mixer?.status === "playing" || mixer?.status === "paused" ? mixer.status : "idle"} soundpad={soundpad} />
+        <SoundpadDialog guildId={guildId} playback={mixer?.status ?? "idle"} soundpad={soundpad} />
       </div>
       <div className="shrink-0 px-2 pb-2">
         <div className="flex min-w-0 items-center border border-border bg-background focus-within:ring-1 focus-within:ring-ring">

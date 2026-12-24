@@ -4,7 +4,7 @@ import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
-export type GuildPermission = "membership" | "read_queue" | "control_player";
+export type GuildPermission = "membership" | "read_queue" | "control_player" | "manage_soundpad";
 
 type GuildMembership = {
   can_control_player: boolean;
@@ -232,6 +232,11 @@ export function hasGuildPermission(membership: GuildMembership, permission: Guil
 
   if (membership.role === "owner" || membership.role === "admin") {
     return true;
+  }
+
+  // Owners and admins only; no membership flag grants it.
+  if (permission === "manage_soundpad") {
+    return false;
   }
 
   if (permission === "read_queue") {

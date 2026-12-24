@@ -45,3 +45,25 @@ export function parseWav(bytes: Uint8Array): { durationMs: number; pcm: Uint8Arr
 
   throw new WavError("INVALID_WAV");
 }
+
+/** Wraps s16le 48 kHz stereo samples in the only WAV layout parseWav accepts. */
+export function encodeWav(pcm: Uint8Array): Uint8Array<ArrayBuffer> {
+  const wav = new Uint8Array(44 + pcm.byteLength);
+  const view = new DataView(wav.buffer);
+  const tag = (offset: number, text: string) => { for (let i = 0; i < text.length; i++) wav[offset + i] = text.charCodeAt(i); };
+
+  tag(0, "RIFF");
+  view.setUint32(4, 36 + pcm.byteLength, true);
+  tag(8, "WAVEfmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, CHANNELS, true);
+  view.setUint32(24, SAMPLE_RATE, true);
+  view.setUint32(28, BYTES_PER_SECOND, true);
+  view.setUint16(32, CHANNELS * 2, true);
+  view.setUint16(34, 16, true);
+  tag(36, "data");
+  view.setUint32(40, pcm.byteLength, true);
+  wav.set(pcm, 44);
+  return wav;
+}

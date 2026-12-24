@@ -230,7 +230,8 @@
         "blocked": {
           "permission": "You can see the sounds, but you do not have permission to play them in this server.",
           "idle": "Start a song on Discord to use the soundpad.",
-          "paused": "Resume the music to use the soundpad."
+          "paused": "Resume the music to use the soundpad.",
+          "buffering": "The song is loading. The soundpad unlocks as soon as it starts."
         },
         "categories": {
           "alerts": "Alerts",
@@ -254,9 +255,43 @@
           "SOUND_LOAD_FAILED": "This sound could not be loaded.",
           "FORBIDDEN": "You do not have permission to do this in this server.",
           "UNAUTHORIZED": "Your session expired. Sign in again.",
-          "BOT_API_UNAVAILABLE": "The bot is not responding."
+          "BOT_API_UNAVAILABLE": "The bot is not responding.",
+          "INVALID_SOUND": "Enter a valid name and category.",
+          "INVALID_WAV": "The uploaded audio is invalid.",
+          "UNSUPPORTED_WAV": "This audio format is not accepted.",
+          "SOUND_TOO_LONG": "The sound is longer than 10 seconds. Trim the file and try again.",
+          "SOUND_TOO_LARGE": "The sound exceeds the maximum upload size.",
+          "SOURCE_TOO_LARGE": "The file is larger than 5 MB.",
+          "DECODE_FAILED": "Your browser could not read this file. Try MP3 or WAV.",
+          "SOUND_LIMIT": "This server already has 50 custom sounds. Remove one to add another.",
+          "SOUND_NAME_TAKEN": "This server already has a sound with that name.",
+          "SOUND_SAVE_FAILED": "The change could not be saved. Try again."
         },
-        "customUnavailable": "The custom sounds of this server could not be loaded."
+        "customUnavailable": "The custom sounds of this server could not be loaded.",
+        "add": "Add sound",
+        "edit": "Edit {name}",
+        "form": {
+          "addTitle": "Add sound",
+          "editTitle": "Edit sound",
+          "file": "Audio file",
+          "fileHint": "Up to {seconds} seconds and {size} MB. Accepts the formats your browser can play, such as MP3 and WAV.",
+          "name": "Name",
+          "category": "Category",
+          "gain": "Volume of this sound: {value}%",
+          "converting": "Preparing the audio",
+          "uploading": "Uploading",
+          "saving": "Saving",
+          "removing": "Removing",
+          "add": "Add",
+          "save": "Save",
+          "cancel": "Cancel",
+          "remove": "Remove",
+          "keep": "Keep",
+          "confirmRemoval": "Remove \"{name}\" for everyone in this server?",
+          "added": "\"{name}\" was added.",
+          "updated": "\"{name}\" was saved.",
+          "removed": "\"{name}\" was removed."
+        }
       },
       "loopTitle": "[ LOOP_MODE ]",
       "loopCopy": "Change how the active queue behaves.",

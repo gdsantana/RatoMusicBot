@@ -22,7 +22,10 @@ export async function GET(_request: Request, context: SoundpadRouteContext) {
     ok: true,
     data: {
       customUnavailable: custom === null,
-      permissions: { canPlay: hasGuildPermission(permission.membership, "control_player") },
+      permissions: {
+        canManage: hasGuildPermission(permission.membership, "manage_soundpad"),
+        canPlay: hasGuildPermission(permission.membership, "control_player"),
+      },
       sounds: [...DEFAULT_SOUNDS, ...(custom ?? [])],
     },
   } satisfies SoundpadCatalogResponse);

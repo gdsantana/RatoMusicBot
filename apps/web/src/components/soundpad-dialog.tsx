@@ -2,22 +2,22 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { AudioLinesIcon, PlayIcon, SearchIcon, Volume2Icon } from "lucide-react";
+import { AudioLinesIcon, PencilIcon, PlayIcon, PlusIcon, SearchIcon, Volume2Icon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ApiError, fetchJson } from "@/lib/fetch-json";
+import { describeError, SoundpadSoundForm, type SoundpadTranslations } from "@/components/soundpad-sound-form";
+import { fetchJson } from "@/lib/fetch-json";
 import { COOLDOWN_MS } from "@/lib/soundpad/cooldown";
 import type { SoundpadCatalogResponse, SoundpadSound, SoundpadState } from "@/types/soundpad";
 
-type SoundpadTranslations = ReturnType<typeof useTranslations<"dashboard.control.soundpad">>;
 type Catalog = SoundpadCatalogResponse["data"];
 
 type SoundpadDialogProps = {
   guildId: string;
-  /** Why effects cannot be played now, if they cannot. */
-  playback: "playing" | "paused" | "idle";
+  /** Effects are only accepted while playing. */
+  playback: "playing" | "paused" | "buffering" | "idle";
   soundpad: SoundpadState | null;
 };
 
@@ -32,7 +32,7 @@ export function SoundpadDialog({ guildId, playback, soundpad }: SoundpadDialogPr
           <AudioLinesIcon aria-hidden="true" />{t("open")}
         </Button>
       </DialogTrigger>
-      <DialogContent closeLabel={t("close")} className="flex max-h-[min(40rem,calc(100dvh-1rem))] max-w-2xl flex-col gap-3 font-mono">
+      <DialogContent closeLabel={t("close")} className="flex max-h-[min(40rem,calc(100dvh-1rem))] max-w-2xl flex-col gap-3 overflow-y-auto font-mono">
         <div className="pr-10">
           <DialogTitle>{t("title")}</DialogTitle>
           <DialogDescription className="text-xs">{t("description")}</DialogDescription>
@@ -51,6 +51,8 @@ function SoundpadPanel({ guildId, playback, soundpad, t }: SoundpadDialogProps &
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
+  const [notice, setNotice] = useState("");
+  const [editing, setEditing] = useState<SoundpadSound | "new" | null>(null);
   const lastPlay = useRef(0);
 
   const load = useCallback(async () => {
@@ -69,6 +71,7 @@ function SoundpadPanel({ guildId, playback, soundpad, t }: SoundpadDialogProps &
     if (Date.now() - lastPlay.current < COOLDOWN_MS) return;
     lastPlay.current = Date.now();
     setError("");
+    setNotice("");
     try {
       await fetchJson(`${url}/play`, { method: "POST", body: JSON.stringify({ soundId: sound.id }) });
     } catch (reason) {
@@ -111,7 +114,22 @@ function SoundpadPanel({ guildId, playback, soundpad, t }: SoundpadDialogProps &
   const visible = sounds.filter((sound) => (!activeCategory || sound.label === activeCategory) && normalize(`${sound.title} ${sound.label}`).includes(needle));
   const activeIds = new Set(soundpad?.activeEffects.map((effect) => effect.soundId));
   const activeTitles = sounds.filter((sound) => activeIds.has(sound.id)).map((sound) => sound.title);
+  const { canManage } = catalog.permissions;
+  const editable = (sound: SoundpadSound) => canManage && sound.source === "custom";
   const blocked = !catalog.permissions.canPlay ? t("blocked.permission") : playback === "playing" ? "" : t(`blocked.${playback}`);
+
+  if (editing) {
+    return (
+      <SoundpadSoundForm
+        categories={[...new Set(catalog.sounds.filter((sound) => sound.source === "custom").map((sound) => sound.category))]}
+        onCancel={() => setEditing(null)}
+        onDone={(message) => { setEditing(null); setNotice(message); void load(); }}
+        sound={editing === "new" ? undefined : editing}
+        t={t}
+        url={`${url}/sounds`}
+      />
+    );
+  }
 
   return (
     <>
@@ -123,9 +141,9 @@ function SoundpadPanel({ guildId, playback, soundpad, t }: SoundpadDialogProps &
         <VolumeSlider disabled={!catalog.permissions.canPlay || playback === "idle"} volume={soundpad?.volume ?? 100} onCommit={changeVolume} t={t} />
       </div>
 
-      <div role="group" aria-label={t("category")} className="flex shrink-0 flex-wrap gap-1.5">
+      <div role="group" aria-label={t("category")} className="flex shrink-0 gap-1.5 overflow-x-auto pb-1">
         {["", ...categories].map((label) => (
-          <button key={label} type="button" aria-pressed={activeCategory === label} onClick={() => setCategory(label)} className="min-h-8 max-w-full truncate border px-2.5 text-[11px] text-muted-foreground hover:border-secondary hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-pressed:border-secondary aria-pressed:text-secondary">
+          <button key={label} type="button" aria-pressed={activeCategory === label} onClick={() => setCategory(label)} className="min-h-8 shrink-0 border px-2.5 text-[11px] text-muted-foreground hover:border-secondary hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:outline-none aria-pressed:border-secondary aria-pressed:text-secondary">
             {label || t("allCategories")}
           </button>
         ))}
@@ -135,14 +153,14 @@ function SoundpadPanel({ guildId, playback, soundpad, t }: SoundpadDialogProps &
       {catalog.customUnavailable && <p className="shrink-0 border-l-2 border-warning bg-muted/40 px-3 py-2 text-xs">{t("customUnavailable")}</p>}
       {error && <p role="alert" className="shrink-0 text-xs text-red-300">{error}</p>}
 
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <div className="min-h-36 flex-1 overflow-y-auto overscroll-contain">
         {visible.length === 0 && <p className="py-6 text-center text-xs text-muted-foreground">{t("noResults")}</p>}
         <ul className="grid grid-cols-2 gap-2 p-0.5 sm:grid-cols-3">
           {visible.map((sound) => {
             const active = activeIds.has(sound.id);
             return (
-              <li key={sound.id} className="min-w-0">
-                <button type="button" disabled={Boolean(blocked)} data-active={active || undefined} aria-label={t("play", { name: sound.title })} title={sound.title} onClick={() => void play(sound)} className="group/sound flex h-16 w-full min-w-0 items-center gap-2.5 border bg-card px-3 text-left transition-[scale,border-color,background-color] duration-150 ease-out hover:border-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 data-active:border-secondary data-active:bg-secondary/10">
+              <li key={sound.id} className="relative min-w-0">
+                <button type="button" disabled={Boolean(blocked)} data-active={active || undefined} aria-label={t("play", { name: sound.title })} title={sound.title} onClick={() => void play(sound)} className={`group/sound flex h-16 w-full min-w-0 items-center gap-2.5 border bg-card px-3 ${editable(sound) ? "pr-11" : ""} text-left transition-[scale,border-color,background-color] duration-150 ease-out hover:border-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 data-active:border-secondary data-active:bg-secondary/10`}>
                   {active
                     ? <AudioLinesIcon aria-hidden="true" className="size-5 shrink-0 text-secondary motion-safe:animate-pulse" />
                     : <PlayIcon aria-hidden="true" className="size-5 shrink-0 text-muted-foreground group-hover/sound:text-primary" />}
@@ -151,10 +169,19 @@ function SoundpadPanel({ guildId, playback, soundpad, t }: SoundpadDialogProps &
                     <span className="block truncate text-[10px] text-muted-foreground">{active ? t("playing") : t("seconds", { value: sound.durationMs / 1000 })} · {sound.label}</span>
                   </span>
                 </button>
+                {editable(sound) && (
+                  <button type="button" aria-label={t("edit", { name: sound.title })} title={t("edit", { name: sound.title })} onClick={() => { setError(""); setNotice(""); setEditing(sound); }} className="absolute inset-y-px right-px grid w-10 place-items-center text-muted-foreground hover:text-secondary focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:outline-none">
+                    <PencilIcon aria-hidden="true" className="size-4" />
+                  </button>
+                )}
               </li>
             );
           })}
         </ul>
+      </div>
+      <div className="flex shrink-0 items-center justify-between gap-3">
+        <p role="status" className="min-w-0 text-xs text-secondary [overflow-wrap:anywhere]">{notice}</p>
+        {canManage && <Button variant="outline" disabled={catalog.customUnavailable} onClick={() => { setError(""); setNotice(""); setEditing("new"); }}><PlusIcon aria-hidden="true" />{t("add")}</Button>}
       </div>
       <p role="status" className="sr-only">{activeTitles.length > 0 && t("nowPlaying", { names: activeTitles.join(", ") })}</p>
     </>
@@ -164,19 +191,36 @@ function SoundpadPanel({ guildId, playback, soundpad, t }: SoundpadDialogProps &
 function VolumeSlider({ disabled, volume, onCommit, t }: { disabled: boolean; volume: number; onCommit: (volume: number) => Promise<boolean>; t: SoundpadTranslations }) {
   const [draft, setDraft] = useState<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pending = useRef<number | null>(null);
+  const sending = useRef(false);
   const value = draft ?? volume;
 
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
-  // The live state arrived: stop overriding it, unless the user is still moving the slider.
-  useEffect(() => { if (!timer.current) setDraft(null); }, [volume]);
+  // One request at a time, always ending on the latest value, so an older one can never win.
+  async function flush() {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    if (sending.current) return;
+    sending.current = true;
+    while (pending.current !== null) {
+      const next = pending.current;
+      pending.current = null;
+      if (!await onCommit(next) && pending.current === null) setDraft(null);
+    }
+    sending.current = false;
+  }
+  const latestFlush = useRef(flush);
+  latestFlush.current = flush;
+
+  // Closing the dialog right after moving the slider must not lose the change.
+  useEffect(() => () => { void latestFlush.current(); }, []);
+  // The live state arrived: stop overriding it, unless the user is still changing the volume.
+  useEffect(() => { if (!timer.current && !sending.current) setDraft(null); }, [volume]);
 
   function change(next: number) {
     setDraft(next);
+    pending.current = next;
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(async () => {
-      timer.current = null;
-      if (!await onCommit(next) && !timer.current) setDraft(null);
-    }, 200);
+    timer.current = setTimeout(() => void latestFlush.current(), 200);
   }
 
   return (
@@ -193,11 +237,6 @@ function describeSound(sound: SoundpadSound, t: SoundpadTranslations): { label: 
   if (sound.source === "custom") return { label: sound.category, title: sound.name };
   const translate = (key: string, fallback: string) => t.has(key as never) ? t(key as never) : fallback;
   return { label: translate(`categories.${sound.category}`, sound.category), title: translate(`defaults.${sound.id}`, sound.name) };
-}
-
-function describeError(error: unknown, t: SoundpadTranslations): string {
-  const key = `errors.${error instanceof ApiError ? error.code : ""}`;
-  return t.has(key as never) ? t(key as never) : t("errors.UNKNOWN");
 }
 
 function normalize(value: string): string {

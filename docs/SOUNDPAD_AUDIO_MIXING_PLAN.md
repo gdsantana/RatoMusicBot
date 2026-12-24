@@ -15,7 +15,7 @@ O soundpad é uma funcionalidade do dashboard. Todas as guilds têm os sons padr
 | 1 | Motor de mixagem dos efeitos | Implementada |
 | 2 | Tabela e bucket no Supabase, sons padrão e rotas de disparo | Implementada |
 | 3 | Diálogo no dashboard | Implementada |
-| 4 | Envio, edição e remoção de sons customizados | Pendente |
+| 4 | Envio, edição e remoção de sons customizados | Implementada |
 
 ## Responsabilidades
 
@@ -55,6 +55,7 @@ Dashboard -> rota web (sessão, permissão, cooldown) -> busca o som -> bot (mix
 | Cooldown por usuário | 500 ms, valor inicial |
 | Sons customizados por guild | 50, valor inicial, cerca de 95 MB no total |
 | Tamanho do WAV | 2 MiB, no bucket e nas rotas |
+| Arquivo original escolhido pelo usuário | 5 MB, para não esgotar a memória do navegador ao decodificar |
 
 ## Permissões
 
@@ -64,7 +65,7 @@ Dashboard -> rota web (sessão, permissão, cooldown) -> busca o som -> bot (mix
 | Disparar e ajustar o volume | `control_player` |
 | Enviar, editar e remover | `manage_soundpad` (nova) |
 
-`manage_soundpad` será criada em `apps/web/src/lib/auth/permissions.ts` e concedida a `owner` e `admin`. Ela usa a coluna `role`, então não exige coluna nova. Novos membros entram como `viewer`, sem `control_player`, e só disparam sons depois de receber essa permissão.
+`manage_soundpad` fica em `apps/web/src/lib/auth/permissions.ts` e é concedida somente a `owner` e `admin`. Controlar o player não a inclui. Ela usa a coluna `role`, então não exige coluna nova. Novos membros entram como `viewer`, sem `control_player`, e só disparam sons depois de receber essa permissão.
 
 ## Armazenamento no Supabase
 
@@ -78,7 +79,7 @@ public.soundpad_sounds                    bucket "soundpad" (privado)
   storage_path  123456789/7f3c....wav  ->
 ```
 
-Criar `supabase/migrations/0005_soundpad.sql`:
+Definido em `supabase/migrations/0005_soundpad.sql`:
 
 ```sql
 create table public.soundpad_sounds (
@@ -149,7 +150,7 @@ SoundpadChannel -> PCM por efeito --(ganho x volume do soundpad)-------+
 Supabase e web:
 
 - Criar a migração `0005_soundpad.sql` e publicá-la também como arquivo da release, porque o updater não altera o banco. Sem ela, o catálogo mostra só os sons padrão.
-- Incluir a 0005 no `setup.sql` das novas instalações. O workflow `release-please.yml` hoje junta só as migrações 0001 a 0003. Atualizar também `HOMELAB_RELEASES.md` e `SUPABASE_DISCORD_OAUTH_SETUP.md`.
+- Incluir a 0005 no `setup.sql` das novas instalações. O workflow `release-please.yml` monta esse arquivo. Atualizar também `HOMELAB_RELEASES.md` e `SUPABASE_DISCORD_OAUTH_SETUP.md`.
 - Criar um leitor de WAV no web que aceite somente PCM 48 kHz, estéreo, 16 bits e até 10 s, e devolva o PCM. A fase 4 usa o mesmo leitor.
 - Adicionar os sons padrão e seu catálogo tipado. Os atuais são originais, gerados por `apps/web/scripts/generate-default-sounds.mjs`. Ao trocar algum, confirmar que a licença permite redistribuição e registrá-la no catálogo.
 - Copiar `apps/web/assets` no estágio final do `apps/web/Dockerfile`, como já ocorre com `messages`.
@@ -208,10 +209,10 @@ O formulário recebe nome, categoria e arquivo, e informa os limites antes do en
 
 Envio:
 
-1. O navegador limita o tamanho do arquivo original, converte com `OfflineAudioContext.decodeAudioData` a 48 kHz e gera o WAV.
+1. O navegador limita o tamanho do arquivo original, recusa mais de 10 s, converte com `OfflineAudioContext.decodeAudioData` a 48 kHz e gera o WAV.
 2. A rota confere `manage_soundpad` e limita o corpo da requisição antes de carregá-lo na memória.
 3. O servidor valida o WAV de novo e calcula duração e tamanho a partir do conteúdo. A conversão no navegador não é uma barreira de segurança.
-4. O servidor confere a cota, gera o ID e grava o arquivo no bucket.
+4. O servidor confere a cota, gera o ID, refaz o WAV só com as amostras e grava o arquivo no bucket. Metadados do original não são guardados.
 5. O servidor insere a linha na tabela. Se a inserção falhar, inclusive por nome repetido, ele apaga o arquivo.
 
 Remoção: apagar primeiro a linha e depois o arquivo. Se a segunda etapa falhar, sobra um arquivo sem uso, que deve ser registrado no log, mas o som some do catálogo.

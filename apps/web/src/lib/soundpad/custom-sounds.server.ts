@@ -1,0 +1,107 @@
+import "server-only";
+
+import { randomUUID } from "node:crypto";
+import { SOUND_COLUMNS, SOUNDPAD_BUCKET, toSound, type SoundRow } from "@/lib/soundpad/catalog.server";
+import { MAX_CATEGORY_LENGTH, MAX_CUSTOM_SOUNDS, MAX_NAME_LENGTH } from "@/lib/soundpad/limits";
+import { encodeWav, parseWav } from "@/lib/soundpad/wav";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import type { SoundpadSound } from "@/types/soundpad";
+
+// The admin client bypasses RLS: callers must check manage_soundpad first, and every query here filters by guild.
+
+type SaveError = "SOUND_LIMIT" | "SOUND_NAME_TAKEN" | "SOUND_NOT_FOUND" | "SOUND_SAVE_FAILED";
+type SaveResult = { ok: true; sound: SoundpadSound } | { ok: false; code: SaveError };
+export type SoundChanges = { category?: string; gain?: number; name?: string };
+
+const UNIQUE_VIOLATION = "23505";
+
+/** Returns null unless the text fits the limit and has no control characters. */
+export function cleanText(value: unknown, maxLength: number): string | null {
+  if (typeof value !== "string") return null;
+  const text = value.trim();
+  return text && text.length <= maxLength && !/\p{Cc}/u.test(text) ? text : null;
+}
+export const cleanName = (value: unknown) => cleanText(value, MAX_NAME_LENGTH);
+export const cleanCategory = (value: unknown) => cleanText(value, MAX_CATEGORY_LENGTH);
+
+/** Throws WavError when the audio is not acceptable. */
+export async function createSound(input: { category: string; guildId: string; name: string; userId: string; wav: Uint8Array }): Promise<SaveResult> {
+  const { durationMs, pcm } = parseWav(input.wav);
+  // Rebuilt from the samples, so metadata and extra chunks from the original file are never stored.
+  const file = encodeWav(pcm);
+  const supabase = createSupabaseAdminClient();
+
+  const { count, error: countError } = await supabase
+    .from("soundpad_sounds")
+    .select("id", { count: "exact", head: true })
+    .eq("guild_id", input.guildId);
+  if (countError || count === null) return saveFailed("count", countError);
+  // Two simultaneous uploads may exceed this by one, which is fine for a usage limit.
+  if (count >= MAX_CUSTOM_SOUNDS) return { ok: false, code: "SOUND_LIMIT" };
+
+  const id = randomUUID();
+  const path = `${input.guildId}/${id}.wav`;
+  const bucket = supabase.storage.from(SOUNDPAD_BUCKET);
+  const { error: uploadError } = await bucket.upload(path, file, { contentType: "audio/wav" });
+  if (uploadError) return saveFailed("upload", uploadError);
+
+  const { data, error } = await supabase
+    .from("soundpad_sounds")
+    .insert({
+      category: input.category,
+      created_by: input.userId,
+      duration_ms: durationMs,
+      guild_id: input.guildId,
+      id,
+      name: input.name,
+      size_bytes: file.byteLength,
+      storage_path: path,
+    })
+    .select(SOUND_COLUMNS)
+    .single();
+
+  if (error) {
+    await removeFile(path);
+    return error.code === UNIQUE_VIOLATION ? { ok: false, code: "SOUND_NAME_TAKEN" } : saveFailed("insert", error);
+  }
+  return { ok: true, sound: toSound(data as SoundRow) };
+}
+
+export async function updateSound(guildId: string, soundId: string, changes: SoundChanges): Promise<SaveResult> {
+  const { data, error } = await createSupabaseAdminClient()
+    .from("soundpad_sounds")
+    .update({ ...changes, updated_at: new Date().toISOString() })
+    .eq("guild_id", guildId)
+    .eq("id", soundId)
+    .select(SOUND_COLUMNS)
+    .maybeSingle();
+
+  if (error) return error.code === UNIQUE_VIOLATION ? { ok: false, code: "SOUND_NAME_TAKEN" } : saveFailed("update", error);
+  return data ? { ok: true, sound: toSound(data as SoundRow) } : { ok: false, code: "SOUND_NOT_FOUND" };
+}
+
+export async function deleteSound(guildId: string, soundId: string): Promise<{ ok: true } | { ok: false; code: SaveError }> {
+  const { data, error } = await createSupabaseAdminClient()
+    .from("soundpad_sounds")
+    .delete()
+    .eq("guild_id", guildId)
+    .eq("id", soundId)
+    .select("storage_path")
+    .maybeSingle();
+
+  if (error) return saveFailed("delete", error);
+  if (!data) return { ok: false, code: "SOUND_NOT_FOUND" };
+  // The row is gone, so the sound is already unavailable even if its file stays behind.
+  await removeFile((data as { storage_path: string }).storage_path);
+  return { ok: true };
+}
+
+async function removeFile(path: string): Promise<void> {
+  const { error } = await createSupabaseAdminClient().storage.from(SOUNDPAD_BUCKET).remove([path]);
+  if (error) console.warn("[Soundpad File Orphaned]", path, error.message);
+}
+
+function saveFailed(step: string, error: { message: string } | null): { ok: false; code: "SOUND_SAVE_FAILED" } {
+  console.warn("[Soundpad Save Failed]", step, error?.message);
+  return { ok: false, code: "SOUND_SAVE_FAILED" };
+}

@@ -230,7 +230,8 @@
         "blocked": {
           "permission": "Puedes ver los sonidos, pero no tienes permiso para reproducirlos en este servidor.",
           "idle": "Reproduce una canción en Discord para usar el soundpad.",
-          "paused": "Reanuda la música para usar el soundpad."
+          "paused": "Reanuda la música para usar el soundpad.",
+          "buffering": "La canción se está cargando. El soundpad se activa en cuanto empiece."
         },
         "categories": {
           "alerts": "Alertas",
@@ -254,9 +255,43 @@
           "SOUND_LOAD_FAILED": "No se pudo cargar este sonido.",
           "FORBIDDEN": "No tienes permiso para hacer esto en este servidor.",
           "UNAUTHORIZED": "Tu sesión expiró. Inicia sesión de nuevo.",
-          "BOT_API_UNAVAILABLE": "El bot no responde."
+          "BOT_API_UNAVAILABLE": "El bot no responde.",
+          "INVALID_SOUND": "Indica un nombre y una categoría válidos.",
+          "INVALID_WAV": "El audio enviado no es válido.",
+          "UNSUPPORTED_WAV": "El formato del audio no se acepta.",
+          "SOUND_TOO_LONG": "El sonido supera los 10 segundos. Recorta el archivo e inténtalo de nuevo.",
+          "SOUND_TOO_LARGE": "El sonido supera el tamaño máximo de envío.",
+          "SOURCE_TOO_LARGE": "El archivo supera los 5 MB.",
+          "DECODE_FAILED": "Tu navegador no pudo leer este archivo. Prueba con MP3 o WAV.",
+          "SOUND_LIMIT": "Este servidor ya tiene 50 sonidos personalizados. Elimina uno para añadir otro.",
+          "SOUND_NAME_TAKEN": "Este servidor ya tiene un sonido con ese nombre.",
+          "SOUND_SAVE_FAILED": "No se pudo guardar el cambio. Inténtalo de nuevo."
         },
-        "customUnavailable": "No se pudieron cargar los sonidos personalizados de este servidor."
+        "customUnavailable": "No se pudieron cargar los sonidos personalizados de este servidor.",
+        "add": "Añadir sonido",
+        "edit": "Editar {name}",
+        "form": {
+          "addTitle": "Añadir sonido",
+          "editTitle": "Editar sonido",
+          "file": "Archivo de audio",
+          "fileHint": "Hasta {seconds} segundos y {size} MB. Acepta los formatos que reproduce tu navegador, como MP3 y WAV.",
+          "name": "Nombre",
+          "category": "Categoría",
+          "gain": "Volumen de este sonido: {value}%",
+          "converting": "Preparando el audio",
+          "uploading": "Subiendo",
+          "saving": "Guardando",
+          "removing": "Eliminando",
+          "add": "Añadir",
+          "save": "Guardar",
+          "cancel": "Cancelar",
+          "remove": "Eliminar",
+          "keep": "Conservar",
+          "confirmRemoval": "¿Eliminar \"{name}\" para todos en este servidor?",
+          "added": "Se añadió \"{name}\".",
+          "updated": "Se guardó \"{name}\".",
+          "removed": "Se eliminó \"{name}\"."
+        }
       },
       "loopTitle": "[ LOOP_MODE ]",
       "loopCopy": "Cambia el comportamiento de la cola activa.",
