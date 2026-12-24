@@ -13,7 +13,7 @@ O soundpad é uma funcionalidade do dashboard. Todas as guilds têm os sons padr
 | Fase | Entrega | Estado |
 |---|---|---|
 | 1 | Motor de mixagem dos efeitos | Implementada |
-| 2 | Tabela e bucket no Supabase, sons padrão e rotas de disparo | Pendente |
+| 2 | Tabela e bucket no Supabase, sons padrão e rotas de disparo | Implementada |
 | 3 | Diálogo no dashboard | Pendente |
 | 4 | Envio, edição e remoção de sons customizados | Pendente |
 
@@ -103,7 +103,7 @@ revoke all on public.soundpad_sounds from public, anon, authenticated;
 grant select on public.soundpad_sounds to authenticated;
 grant select, insert, update, delete on public.soundpad_sounds to service_role;
 
-create policy "Queue readers can read guild soundpad sounds"
+create policy "Guild listeners can read soundpad sounds"
 on public.soundpad_sounds
 for select to authenticated
 using (
@@ -112,7 +112,7 @@ using (
     from public.guild_memberships gm
     where gm.guild_id = soundpad_sounds.guild_id
       and gm.user_id = (select auth.uid())
-      and (gm.can_read_queue or gm.role in ('owner', 'admin'))
+      and (gm.can_read_queue or gm.can_control_player or gm.role in ('owner', 'admin'))
   )
 );
 
@@ -151,7 +151,7 @@ Supabase e web:
 - Criar a migração `0005_soundpad.sql` e aplicá-la antes de publicar a versão que a usa.
 - Incluir a 0005 no `setup.sql` das novas instalações. O workflow `release-please.yml` hoje junta só as migrações 0001 a 0003. Atualizar também `HOMELAB_RELEASES.md` e `SUPABASE_DISCORD_OAUTH_SETUP.md`.
 - Criar um leitor de WAV no web que aceite somente PCM 48 kHz, estéreo, 16 bits e até 10 s, e devolva o PCM. A fase 4 usa o mesmo leitor.
-- Adicionar os sons padrão e seu catálogo tipado. Confirmar que a licença de cada um permite redistribuição e registrá-la no catálogo.
+- Adicionar os sons padrão e seu catálogo tipado. Os atuais são originais, gerados por `apps/web/scripts/generate-default-sounds.mjs`. Ao trocar algum, confirmar que a licença permite redistribuição e registrá-la no catálogo.
 - Copiar `apps/web/assets` no estágio final do `apps/web/Dockerfile`, como já ocorre com `messages`.
 - Manter os sons usados em um cache em memória limitado por bytes, para não baixar do Supabase a cada disparo.
 
@@ -226,7 +226,7 @@ Automática, em `apps/bot/test`, executada pelo CI com `node --import tsx --test
 
 - Fase 1, em `soundpad.test.cjs`: mixagem simultânea, redução da música, volume independente, limite, recusa em pausa, fim da música com disparos repetidos, volume mantido entre faixas e publicação do estado.
 - Fase 2, no bot: rotas protegidas, limite de tamanho, PCM inválido e respostas 409.
-- Fases 2 e 4, no web: leitor de WAV, cooldown, permissões, cota, isolamento entre guilds e limpeza do arquivo quando a inserção falha. O web ainda não tem testes, então é preciso criar essa etapa no CI.
+- Fases 2 e 4, no web: leitor de WAV, cooldown, permissões, cota, isolamento entre guilds e limpeza do arquivo quando a inserção falha. Ficam em `apps/web/test` e também rodam no CI.
 
 Manual, em um canal do Discord e em um projeto Supabase de teste:
 

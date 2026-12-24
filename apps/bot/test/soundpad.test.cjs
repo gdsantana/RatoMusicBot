@@ -76,6 +76,10 @@ test('soundpad volume and sound gain change only the effect, and a silent soundp
   session.soundpad.setVolume(0);
   session.soundpad.trigger({ id: 'b', soundId: 'horn', pcm: pcm(4000, 2) });
   assert.deepEqual(await readFrames(output, 2), [10000, 10000]);
+
+  session.soundpad.setVolume(100);
+  session.soundpad.trigger({ id: 'c', soundId: 'horn', pcm: pcm(4000, 2), gain: 0 });
+  assert.deepEqual(await readFrames(output, 2), [10000, 10000]);
 });
 
 test('repeated effects do not hold the session open after the music ends', async () => {
@@ -176,4 +180,52 @@ test('playback route exposes the soundpad state', async t => {
   await require('../src/api/routes/playback.ts').registerPlaybackRoutes(app);
   const response = await app.inject({ method: 'GET', url: '/guilds/987/playback' });
   assert.deepEqual(response.json().soundpad, { volume: 100, activeEffects: [] });
+});
+
+test('soundpad routes require the token, validate input and report refusals as conflicts', async t => {
+  const { registerBotApiAuth } = require('../src/api/auth.ts');
+  const { registerSoundpadRoutes } = require('../src/api/routes/soundpad.ts');
+  const previousToken = process.env.BOT_API_TOKEN;
+  process.env.BOT_API_TOKEN = 'test-token';
+  const app = require('fastify')();
+  const connection = Object.assign(new EventEmitter(), { subscribe: () => ({}), destroy() {} });
+  const queue = createQueue('4321', { id: 'voice' }, connection);
+  queue.player = { state: { status: 'idle' }, play() { this.state.status = 'playing'; }, stop() {} };
+  t.after(async () => {
+    queue.stop();
+    await app.close();
+    if (previousToken === undefined) delete process.env.BOT_API_TOKEN;
+    else process.env.BOT_API_TOKEN = previousToken;
+  });
+  await app.register(async scope => { await registerBotApiAuth(scope); await registerSoundpadRoutes(scope); });
+
+  const post = (url, payload, type = 'application/octet-stream') => app.inject({ method: 'POST', url, payload, headers: { authorization: 'Bearer test-token', 'content-type': type } });
+  const play = '/guilds/4321/soundpad/play?soundId=horn';
+  assert.equal((await app.inject({ method: 'POST', url: play, payload: pcm(1) })).statusCode, 401);
+
+  const refused = await post(play, pcm(1000));
+  assert.equal(refused.statusCode, 409);
+  assert.equal(refused.json().error.code, 'NOT_PLAYING');
+  assert.equal((await post('/guilds/999/soundpad/play?soundId=horn', pcm(1))).statusCode, 409);
+
+  await queue.playGroup([{ song: makeSong('routes'), volume: 100 }]);
+  assert.equal((await post(play, Buffer.alloc(0))).statusCode, 400);
+  assert.equal((await post(play, Buffer.alloc(5))).statusCode, 400);
+  assert.equal((await post(`${play}&gain=2`, pcm(1))).statusCode, 400);
+  assert.equal((await post('/guilds/4321/soundpad/play?soundId=..%2Fx', pcm(1))).statusCode, 400);
+  assert.equal((await post(play, '{}', 'application/json')).statusCode, 400);
+  assert.equal((await post(play, Buffer.alloc(2 * 1024 * 1024 + 4))).statusCode, 413);
+
+  // A full 10 s effect is above Fastify's default body limit.
+  const longest = await post(`${play}&gain=0.5`, Buffer.alloc(48000 * 4 * 10));
+  assert.equal(longest.statusCode, 200, longest.body);
+  assert.equal(queue.soundpad.nextFrame()[0].gain, 0.5);
+  await post(play, pcm(1));
+  await post(play, pcm(1));
+  assert.equal((await post(play, pcm(1))).json().error.code, 'EFFECT_LIMIT');
+
+  const volume = '/guilds/4321/soundpad/volume';
+  assert.equal((await post(volume, '{"volume":101}', 'application/json')).statusCode, 400);
+  assert.equal((await post(volume, '{"volume":30}', 'application/json')).statusCode, 200);
+  assert.equal(getGuildPlaybackSnapshot('4321').soundpad.volume, 30);
 });

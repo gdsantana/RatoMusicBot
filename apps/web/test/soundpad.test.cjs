@@ -1,0 +1,156 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+
+// In-memory stand-ins for the session, the database, the bucket and the bot.
+const state = { membership: null, rows: [], files: new Map(), downloads: 0, botCalls: [], botStatus: 200, user: 'user-1' };
+const rowsQuery = () => {
+  const filters = [];
+  const matches = () => state.rows.filter(row => filters.every(([key, value]) => row[key] === value));
+  const query = {
+    select: () => query,
+    eq: (key, value) => { filters.push([key, value]); return query; },
+    order: () => query,
+    maybeSingle: async () => ({ data: matches()[0] ?? null, error: null }),
+    then: (resolve, reject) => Promise.resolve({ data: matches(), error: null }).then(resolve, reject),
+  };
+  return query;
+};
+const supabase = {
+  auth: { getUser: async () => ({ data: { user: state.user ? { id: state.user } : null }, error: null }) },
+  from(table) {
+    if (table === 'soundpad_sounds') return rowsQuery();
+    if (table === 'command_audit_logs') return { insert: async () => ({ error: null }) };
+    const data = table === 'platform_allowed_users' ? { user_id: state.user } : state.membership;
+    const query = { select: () => query, eq: () => query, maybeSingle: async () => ({ data, error: null }) };
+    return query;
+  },
+};
+const admin = { storage: { from: () => ({
+  download: async path => { state.downloads++; const file = state.files.get(path); return file ? { data: new Blob([file]), error: null } : { data: null, error: { message: 'missing' } }; },
+}) } };
+const stub = (path, exports) => {
+  const filename = require.resolve(path);
+  require.cache[filename] = { id: filename, filename, loaded: true, exports };
+};
+stub('../src/lib/supabase/server.ts', { createSupabaseServerClient: async () => supabase });
+stub('../src/lib/supabase/admin.ts', { createSupabaseAdminClient: () => admin });
+stub('../src/lib/bot-api.ts', { fetchBotApi: async (path, init) => { state.botCalls.push({ path, init }); return Response.json({ ok: state.botStatus === 200 }, { status: state.botStatus }); } });
+
+const { parseWav } = require('../src/lib/soundpad/wav.ts');
+const { DEFAULT_SOUNDS } = require('../src/lib/soundpad/default-sounds.ts');
+const { takeCooldown } = require('../src/lib/soundpad/cooldown.ts');
+const base = '../src/app/api/bot/guilds/[guildId]/soundpad';
+const catalogRoute = require(`${base}/route.ts`);
+const playRoute = require(`${base}/play/route.ts`);
+const volumeRoute = require(`${base}/volume/route.ts`);
+
+function makeWav(pcmBytes, { rate = 48000, channels = 2, bits = 16, format = 1 } = {}) {
+  const wav = Buffer.alloc(44 + pcmBytes, 1);
+  wav.write('RIFF', 0); wav.writeUInt32LE(36 + pcmBytes, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(format, 20); wav.writeUInt16LE(channels, 22); wav.writeUInt32LE(rate, 24);
+  wav.writeUInt32LE(rate * channels * bits / 8, 28); wav.writeUInt16LE(channels * bits / 8, 32); wav.writeUInt16LE(bits, 34);
+  wav.write('data', 36); wav.writeUInt32LE(pcmBytes, 40);
+  return wav;
+}
+const dj = { guild_id: '1', role: 'dj', can_read_queue: true, can_control_player: true };
+const viewer = { ...dj, role: 'viewer', can_control_player: false };
+const context = (guildId = '1') => ({ params: Promise.resolve({ guildId }) });
+const post = (route, body, guildId) => route.POST(new Request('http://test', { method: 'POST', body: JSON.stringify(body) }), context(guildId));
+const customId = '11111111-1111-4111-8111-111111111111';
+let user = 0;
+test.beforeEach(() => {
+  Object.assign(state, { membership: dj, rows: [], files: new Map(), downloads: 0, botCalls: [], botStatus: 200, user: `user-${++user}` });
+});
+
+test('parseWav returns only the samples and rejects anything but bounded s16le 48 kHz stereo', () => {
+  const parsed = parseWav(makeWav(192000));
+  assert.equal(parsed.pcm.byteLength, 192000);
+  assert.equal(parsed.durationMs, 1000);
+  assert.equal(parseWav(makeWav(1920000)).durationMs, 10000);
+
+  const code = expected => error => error.code === expected;
+  assert.throws(() => parseWav(makeWav(1920004)), code('SOUND_TOO_LONG'));
+  for (const options of [{ rate: 44100 }, { channels: 1 }, { bits: 8 }, { format: 3 }]) {
+    assert.throws(() => parseWav(makeWav(400, options)), code('UNSUPPORTED_WAV'));
+  }
+  assert.throws(() => parseWav(makeWav(0)), code('INVALID_WAV'));
+  assert.throws(() => parseWav(makeWav(6)), code('INVALID_WAV'));
+  assert.throws(() => parseWav(makeWav(400).subarray(0, 200)), code('INVALID_WAV'));
+  assert.throws(() => parseWav(Buffer.from('not audio at all')), code('INVALID_WAV'));
+  assert.throws(() => parseWav(Buffer.alloc(0)), code('INVALID_WAV'));
+});
+
+test('parseWav skips extra chunks before the samples', () => {
+  const wav = makeWav(400);
+  const list = Buffer.from([...Buffer.from('LIST'), 3, 0, 0, 0, 1, 2, 3, 0]);
+  assert.equal(parseWav(Buffer.concat([wav.subarray(0, 36), list, wav.subarray(36)])).pcm.byteLength, 400);
+});
+
+test('every default sound has a valid file and the declared duration', () => {
+  for (const sound of DEFAULT_SOUNDS) {
+    assert.equal(parseWav(readFileSync(`${__dirname}/../assets/soundpad/${sound.id}.wav`)).durationMs, sound.durationMs, sound.id);
+  }
+});
+
+test('cooldown is per user', () => {
+  assert.equal(takeCooldown('a', 1000), true);
+  assert.equal(takeCooldown('a', 1499), false);
+  assert.equal(takeCooldown('b', 1499), true);
+  assert.equal(takeCooldown('a', 1500), true);
+});
+
+test('catalog lists default sounds plus the custom sounds of that guild only', async () => {
+  const row = { name: 'Oi', category: 'memes', gain: 1, duration_ms: 500 };
+  state.rows = [{ ...row, id: customId, guild_id: '1' }, { ...row, id: 'other', guild_id: '2' }];
+  const { data } = await (await catalogRoute.GET(new Request('http://test'), context())).json();
+  assert.deepEqual(data.sounds.filter(sound => sound.source === 'custom').map(sound => sound.id), [customId]);
+  assert.equal(data.sounds.length, DEFAULT_SOUNDS.length + 1);
+  assert.equal(JSON.stringify(data).includes('storage_path'), false);
+});
+
+test('play sends a default sound to the bot as PCM and enforces the cooldown', async () => {
+  const response = await post(playRoute, { soundId: 'laser' });
+  assert.equal(response.status, 200);
+  const [call] = state.botCalls;
+  assert.equal(call.path, '/guilds/1/soundpad/play?soundId=laser&gain=0.7');
+  assert.equal(call.init.headers['Content-Type'], 'application/octet-stream');
+  assert.equal(call.init.body.byteLength, 96000);
+
+  assert.equal((await post(playRoute, { soundId: 'laser' })).status, 429);
+  assert.equal(state.botCalls.length, 1);
+});
+
+test('custom sounds are downloaded once, stay inside their guild and stop when removed', async () => {
+  state.rows = [{ id: customId, guild_id: '1', name: 'Oi', category: 'memes', gain: 0.5, duration_ms: 500, storage_path: `1/${customId}.wav` }];
+  state.files.set(`1/${customId}.wav`, makeWav(96000));
+  const play = guildId => { state.user = `user-${++user}`; return post(playRoute, { soundId: customId }, guildId); };
+
+  assert.equal((await play()).status, 200);
+  assert.equal((await play()).status, 200);
+  assert.equal(state.downloads, 1);
+  assert.equal(state.botCalls[1].init.body.byteLength, 96000);
+  assert.equal((await play('2')).status, 404);
+  state.rows = [];
+  assert.equal((await play()).status, 404);
+  assert.equal(state.botCalls.length, 2);
+});
+
+test('soundpad routes enforce permissions and forward bot refusals', async () => {
+  state.membership = viewer;
+  assert.equal((await post(playRoute, { soundId: 'laser' })).status, 403);
+  assert.equal((await post(volumeRoute, { volume: 10 })).status, 403);
+  assert.equal((await catalogRoute.GET(new Request('http://test'), context())).status, 200);
+  state.membership = null;
+  assert.equal((await catalogRoute.GET(new Request('http://test'), context())).status, 403);
+  state.user = null;
+  assert.equal((await post(playRoute, { soundId: 'laser' })).status, 401);
+  assert.equal(state.botCalls.length, 0);
+
+  state.user = 'refused';
+  state.membership = dj;
+  state.botStatus = 409;
+  assert.equal((await post(playRoute, { soundId: 'laser' })).status, 409);
+  for (const volume of [-1, 101, '10', null]) assert.equal((await post(volumeRoute, { volume })).status, 400);
+  assert.equal((await post(volumeRoute, { volume: 10 }, 'abc')).status, 400);
+});

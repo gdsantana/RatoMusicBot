@@ -40,6 +40,9 @@ jobs:
       - name: Test bot
         working-directory: apps/bot
         run: node --import tsx --test test/*.test.cjs
+      - name: Test web
+        working-directory: apps/web
+        run: node --conditions=react-server --import tsx --test test/*.test.cjs
       - run: bash scripts/test-update-homelab.sh
       - name: Create or update release
         if: github.event_name == 'push'
@@ -117,6 +120,6 @@ jobs:
         run: |
           cp deploy/compose.release.yml rato-compose.yml
           # 0004 is for legacy database logs. New installations use files.
-          cat supabase/migrations/000{1,2,3}_*.sql > setup.sql
+          cat supabase/migrations/000{1,2,3,5}_*.sql > setup.sql
           gh release upload "$RELEASE_TAG" scripts/update-homelab.sh setup.sql scripts/install.sh --repo "$GITHUB_REPOSITORY" --clobber
           gh release upload "$RELEASE_TAG" rato-compose.yml --repo "$GITHUB_REPOSITORY"

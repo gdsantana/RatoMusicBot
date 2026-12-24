@@ -85,7 +85,9 @@ Only `NEXT_PUBLIC_*` values are browser-safe.
 
 ## 5. Apply Supabase Migrations
 
-For a new project, run the release’s `setup.sql` once or apply migrations 0001–0003 in order. Migration 0004 is for legacy database logs.
+For a new project, run the release’s `setup.sql` once or apply migrations 0001–0003 and 0005 in order. Migration 0004 is for legacy database logs.
+
+Existing projects must apply `supabase/migrations/0005_soundpad.sql` once, before deploying the version that includes the soundpad. It creates the `soundpad_sounds` table and the private `soundpad` storage bucket.
 
 The important tables for dashboard access are:
 
