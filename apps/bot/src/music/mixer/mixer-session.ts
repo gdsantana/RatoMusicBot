@@ -6,24 +6,32 @@ import { pipeline } from 'node:stream/promises';
 import { createDiscordYouTubeStream } from '../youtube-stream';
 import type { Song } from '../queue-manager';
 import { mixPcmFrame, PCM_FRAME_BYTES } from './pcm-mixer';
+import { SoundpadChannel } from './soundpad-channel';
+
+const DUCKED_MUSIC_GAIN = 0.7;
+const GAIN_STEP = 0.08;
+const approach = (current: number, target: number) => current + Math.sign(target - current) * Math.min(Math.abs(target - current), GAIN_STEP);
 
 export type MixerSessionState = 'idle' | 'starting' | 'playing' | 'paused' | 'stopped' | 'failed';
 export type MixerTrackInput = { id: string; song: Song; volume?: number; muted?: boolean };
 type Track = MixerTrackInput & { frames: Buffer[]; partial: Buffer; lostFrames: number; consumed: boolean; gain: number; targetGain: number; muted: boolean; paused: boolean; ended: boolean; notified: boolean; error?: string; abort: AbortController; source?: Readable; decoder?: NodeJS.ReadableStream & { pause(): unknown; resume(): unknown }; ready?: () => void };
-export type MixerSessionOptions = { tracks: MixerTrackInput[]; onStateChange?: (state: MixerSessionState) => void; onTrackChange?: (track: ReturnType<MixerSession['getSnapshot']>[number]) => void; createStream?: typeof createDiscordYouTubeStream };
+export type MixerSessionOptions = { tracks: MixerTrackInput[]; soundpad?: SoundpadChannel; onStateChange?: (state: MixerSessionState) => void; onTrackChange?: (track: ReturnType<MixerSession['getSnapshot']>[number]) => void; createStream?: typeof createDiscordYouTubeStream };
 
 export class MixerSession {
   readonly tracks = new Map<string, Track>();
+  readonly soundpad: SoundpadChannel;
   state: MixerSessionState = 'idle';
   resource: ReturnType<typeof createAudioResource> | null = null;
   private output: Readable | null = null;
   private limiter = { gain: 1 };
+  private duck = 1;
   private stopped = false;
   private stopStart!: () => void;
   private readonly startStopped = new Promise<void>(resolve => { this.stopStart = resolve; });
   private listeners: Array<(error: Error) => void> = [];
 
   constructor(private readonly options: MixerSessionOptions) {
+    this.soundpad = options.soundpad ?? new SoundpadChannel();
     for (const input of options.tracks) this.addTrackRecord(input);
   }
   on(event: 'error', listener: (error: Error) => void): this { if (event === 'error') this.listeners.push(listener); return this; }
@@ -97,21 +105,24 @@ export class MixerSession {
     const encoder = new OpusScript(48000, 2, OpusScript.Application.AUDIO);
     try { while (!this.stopped) {
       const tracks = [...this.tracks.values()];
+      // Effects never keep the session alive: repeated triggers would hold back the next song.
       if (!tracks.length || tracks.every(track => track.ended && !track.frames.length)) break;
       for (const track of tracks) if (track.ended && !track.frames.length) this.notifyTrack(track);
-      for (const track of tracks) {
-        if (track.targetGain !== track.gain) track.gain += Math.sign(track.targetGain - track.gain) * Math.min(Math.abs(track.targetGain - track.gain), 0.08);
-      }
-      const frame = mixPcmFrame(tracks.map(track => {
+      for (const track of tracks) track.gain = approach(track.gain, track.targetGain);
+      this.duck = approach(this.duck, this.soundpad.audible ? DUCKED_MUSIC_GAIN : 1);
+      const music = tracks.map(track => {
         const pcm = track.paused ? undefined : track.frames.shift();
         if (pcm) track.consumed = true;
         else if (!track.paused && track.consumed && !track.ended) track.lostFrames++;
         if (pcm && track.frames.length < 10) track.decoder?.resume();
-        return { frame: track.muted ? undefined : pcm, gain: track.gain };
-      }), this.limiter);
+        return { frame: track.muted ? undefined : pcm, gain: track.gain * this.duck };
+      });
+      const frame = mixPcmFrame([...music, ...this.soundpad.nextFrame()], this.limiter);
       yield encoder.encode(frame, 960);
     } } finally {
       encoder.delete();
+      // stop() already cleared it, and the shared channel may belong to the next session by now.
+      if (!this.stopped) this.soundpad.clear();
       for (const track of this.tracks.values()) this.closeTrack(track);
       if (!this.stopped) this.setState('stopped');
     }
@@ -129,7 +140,7 @@ export class MixerSession {
   resumeTrack(id: string): void { this.requireTrack(id).paused = false; }
   pause(): void { if (this.state === 'playing') this.setState('paused'); }
   resume(): void { if (this.state === 'paused') this.setState('playing'); }
-  stop(): void { if (this.stopped) return; this.stopped = true; this.stopStart(); for (const track of this.tracks.values()) this.closeTrack(track); this.output?.destroy(); this.setState('stopped'); }
+  stop(): void { if (this.stopped) return; this.stopped = true; this.stopStart(); this.soundpad.clear(); for (const track of this.tracks.values()) this.closeTrack(track); this.output?.destroy(); this.setState('stopped'); }
   getSnapshot() { return [...this.tracks.values()].map(({ id, song, targetGain, muted, paused, ended, frames, error }) => ({ id, song, volume: Math.round(targetGain * 100), muted, paused, status: error ? 'error' : ended && !frames.length ? 'ended' : paused ? 'paused' : 'playing', error })); }
   private notifyTrack(track: Track): void { if (this.tracks.get(track.id) !== track || track.notified) return; track.notified = true; const snapshot = this.getSnapshot().find(item => item.id === track.id); if (snapshot) this.options.onTrackChange?.(snapshot); }
   private failTrack(track: Track, error: unknown): void { track.error = error instanceof Error ? error.message : String(error); this.notifyTrack(track); this.emitError(error instanceof Error ? error : new Error(track.error)); }

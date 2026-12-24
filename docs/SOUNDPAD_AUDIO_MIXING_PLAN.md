@@ -1,133 +1,247 @@
-# Plano de Mixagem de Audio para Soundpad
+# Plano do Soundpad
+
+Issue: #41. Revisado em 2026-12-24, depois da entrega do mixer (#49).
 
 ## Objetivo
 
-Permitir que efeitos sonoros sejam reproduzidos junto da musica atual no canal de voz do Discord, sem interromper a fila, trocar a faixa atual ou alterar suas configuracoes de loop.
+Reproduzir efeitos sonoros junto com a música atual no canal de voz do Discord, sem interromper a fila, trocar a faixa atual ou alterar o loop.
 
-## Experiencia na interface web
+O soundpad é uma funcionalidade do dashboard. Todas as guilds têm os sons padrão. Cada uma tem também seus sons customizados, enviados por seus administradores e salvos no Supabase.
 
-O Soundpad sera acessado por um botao na interface do mixer. Ao clicar, o botao abre um dialogo com os pontos do Soundpad da guild, incluindo sons padrao e sons personalizados.
+## Estado das fases
 
-O dialogo deve permitir buscar e organizar sons por categoria, disparar um efeito, acompanhar visualmente sua reproducao e ajustar o volume geral do Soundpad sem alterar o volume das tracks musicais. O conteudo do catalogo e o estado dos efeitos ativos devem ser atualizados sem fechar o dialogo.
+| Fase | Entrega | Estado |
+|---|---|---|
+| 1 | Motor de mixagem dos efeitos | Implementada |
+| 2 | Tabela e bucket no Supabase, sons padrão e rotas de disparo | Pendente |
+| 3 | Diálogo no dashboard | Pendente |
+| 4 | Envio, edição e remoção de sons customizados | Pendente |
 
-Usuarios autorizados poderao adicionar sons personalizados pelo proprio dialogo. O fluxo de upload inclui nome, categoria e arquivo, seguido de validacao e feedback de sucesso ou erro. Acoes de editar ou remover sons personalizados tambem ficam nesse dialogo e exigem permissao de gerenciamento da guild. Usuarios sem essa permissao podem visualizar e disparar sons conforme a autorizacao de playback vigente.
-
-O dialogo deve apresentar limites aceitos de formato, duracao e tamanho antes do envio, mostrar o progresso do upload e impedir envios repetidos enquanto uma solicitacao estiver em andamento. Fechar o dialogo nao deve parar um efeito que ja foi disparado.
-
-## Situacao atual
-
-Cada `GuildQueue` possui um unico `AudioPlayer`, inscrito na `VoiceConnection` em `apps/bot/src/music/queue-manager.ts`. A musica atual e transformada diretamente em `AudioResource` e enviada a esse player.
-
-Esse modelo suporta uma faixa por guild. Um segundo `AudioPlayer` inscrito na mesma conexao nao faz mixagem: ele conflita com a saida existente. Por isso, um efeito enviado pelo player atual substituiria ou interromperia a musica.
-
-## Arquitetura proposta
-
-Manter um unico `AudioPlayer` por guild e fornecer a ele um unico stream PCM ja mixado.
+## Responsabilidades
 
 ```text
-YouTube stream -> FFmpeg decoder -> PCM frames --+
-                                                  +-> Mixer -> AudioResource Raw -> AudioPlayer -> Discord
-Soundpad PCM cache ------------------------------+
+Dashboard -> rota web (sessão, permissão, cooldown) -> busca o som -> bot (mixa e toca)
+                                                          |
+                                         Supabase: tabela + bucket privado
 ```
 
-Todas as fontes devem ser convertidas para PCM `s16le`, 48 kHz, estereo, em frames de 20 ms. Cada frame possui 3.840 bytes:
+- **Web:** autentica, autoriza, guarda e lê os sons, e aplica o cooldown.
+- **Bot:** recebe o áudio já decodificado e o mixa. Não conhece o catálogo e não recebe credenciais do Supabase.
+
+## Decisões
+
+| Tema | Decisão |
+|---|---|
+| Mixagem | Reutilizar `MixerSession`, que já atende a fila normal e o mixer. Não criar outra sessão de áudio. |
+| Formato | WAV PCM `s16le`, 48 kHz, estéreo no armazenamento. O bot recebe só o PCM, sem o cabeçalho. |
+| Decodificação | O navegador converte o arquivo enviado. Nem o web nem o bot precisam de FFmpeg. |
+| Sons customizados | Metadados em `public.soundpad_sounds` e áudio no bucket privado `soundpad`. |
+| Sons padrão | Arquivos em `apps/web/assets/soundpad/`, com catálogo no código. Não ocupam a tabela nem o bucket. |
+| Comando no Discord | Fora do escopo. Um futuro `/sound` exigiria dar ao bot acesso ao catálogo. |
+| Efeito sem música | Fora da v1. Sem reprodução ativa, o disparo é recusado. |
+| Pausa e carregamento | O disparo é recusado, para que os efeitos não se acumulem e toquem juntos depois. |
+| Fim da música | O efeito em curso é cortado. Efeitos nunca atrasam a próxima faixa. |
+| Playback no navegador | Fora da v1. O soundpad aparece somente no modo Discord. |
+
+## Limites
+
+| Limite | Valor |
+|---|---|
+| Efeitos simultâneos por guild | 3 |
+| Duração por efeito | 10 s, cerca de 1,9 MB |
+| Ganho por som | 0 a 1 |
+| Volume do soundpad | 0 a 100, padrão 100 |
+| Redução da música durante efeitos | 70% do volume, com transição gradual |
+| Cooldown por usuário | 500 ms, valor inicial |
+| Sons customizados por guild | 50, valor inicial, cerca de 95 MB no total |
+| Tamanho do WAV | 2 MiB, no bucket e nas rotas |
+
+## Permissões
+
+| Ação | Permissão |
+|---|---|
+| Ver os sons | `read_queue` |
+| Disparar e ajustar o volume | `control_player` |
+| Enviar, editar e remover | `manage_soundpad` (nova) |
+
+`manage_soundpad` será criada em `apps/web/src/lib/auth/permissions.ts` e concedida a `owner` e `admin`. Ela usa a coluna `role`, então não exige coluna nova. Novos membros entram como `viewer`, sem `control_player`, e só disparam sons depois de receber essa permissão.
+
+## Armazenamento no Supabase
+
+O arquivo fica no bucket. A tabela guarda os dados do som e o caminho do arquivo:
 
 ```text
-48.000 amostras/segundo * 0,02 segundo * 2 canais * 2 bytes por amostra
+public.soundpad_sounds                    bucket "soundpad" (privado)
+  id            7f3c...                     123456789/
+  guild_id      123456789                     7f3c....wav
+  name          Buzina
+  storage_path  123456789/7f3c....wav  ->
 ```
 
-O mixer soma as amostras da musica e dos efeitos ativos, aplica ganho e limita cada resultado entre `-32768` e `32767` para evitar overflow.
+Criar `supabase/migrations/0005_soundpad.sql`:
 
-Enquanto houver efeito ativo, aplicar ducking na musica, por exemplo reduzindo seu ganho para 65-75%, reduz clipping e melhora a inteligibilidade do efeito.
+```sql
+create table public.soundpad_sounds (
+  id uuid primary key default gen_random_uuid(),
+  guild_id text not null references public.discord_guilds(guild_id) on delete cascade,
+  name text not null check (char_length(trim(name)) between 1 and 40),
+  category text not null check (char_length(trim(category)) between 1 and 30),
+  gain real not null default 1 check (gain between 0 and 1),
+  duration_ms integer not null check (duration_ms between 1 and 10000),
+  size_bytes integer not null check (size_bytes between 1 and 2097152),
+  storage_path text not null unique,
+  created_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
 
-## Componentes previstos
+create unique index soundpad_sounds_guild_name_idx
+  on public.soundpad_sounds (guild_id, lower(name));
 
-### MixedAudioSession
+alter table public.soundpad_sounds enable row level security;
+revoke all on public.soundpad_sounds from public, anon, authenticated;
+grant select on public.soundpad_sounds to authenticated;
+grant select, insert, update, delete on public.soundpad_sounds to service_role;
 
-Criar `apps/bot/src/music/audio-mixer.ts` com uma sessao por guild.
+create policy "Queue readers can read guild soundpad sounds"
+on public.soundpad_sounds
+for select to authenticated
+using (
+  exists (
+    select 1
+    from public.guild_memberships gm
+    where gm.guild_id = soundpad_sounds.guild_id
+      and gm.user_id = (select auth.uid())
+      and (gm.can_read_queue or gm.role in ('owner', 'admin'))
+  )
+);
 
-- Recebe a fonte PCM da musica atual.
-- Mantem uma quantidade limitada de efeitos PCM ativos.
-- Produz um `Readable` PCM continuo para o Discord.
-- Expoe `playEffect(effect)` e `destroy()`.
-- Remove um efeito apenas quando ele termina; isso nao altera a fila musical.
-
-### Decodificacao da musica
-
-Manter `createDiscordYouTubeStream()` em `apps/bot/src/music/youtube-stream.ts`, preservando os fallbacks atuais de YouTube. Em vez de criar o recurso Discord diretamente a partir do stream retornado, encaminhar essa fonte para FFmpeg e decodificar para PCM normalizado.
-
-`ffmpeg-static` ja e dependencia do bot, mas ainda nao e usado pelos fontes atuais.
-
-O recurso que o player recebe passa a ser criado como:
-
-```ts
-createAudioResource(mixedPcmStream, { inputType: StreamType.Raw })
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('soundpad', 'soundpad', false, 2097152, array['audio/wav'])
+on conflict (id) do update set
+  public = excluded.public,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
 ```
 
-O `@discordjs/voice` sera responsavel pela codificacao Opus e pelo envio ao Discord.
+- O bucket não recebe políticas em `storage.objects`. Assim, o navegador não lê nem grava nele diretamente.
+- Só o servidor web acessa os arquivos, com `createSupabaseAdminClient()`, depois de `requireGuildPermission()`. A chave `SUPABASE_SECRET_KEY` já existe no web. Ela ignora o RLS, então toda consulta feita com ela deve filtrar por `guild_id`.
+- O caminho é sempre `<guild_id>/<sound_id>.wav`, gerado no servidor. O nome do arquivo original não é usado.
+- O áudio de um som não muda. Trocar o áudio significa remover o som e enviar outro, o que mantém o cache por ID sempre válido.
+- Apagar uma guild remove as linhas da tabela, mas não os arquivos do bucket. Quem fizer essa remoção deve limpar a pasta da guild pela API de Storage.
 
-### Catalogo de efeitos
+## Fase 1: motor
 
-Criar uma pasta controlada, por exemplo `apps/bot/assets/soundpad/`, e um catalogo tipado que associe um ID publico a:
+```text
+YouTube -> demuxer/decoder Opus -> PCM por track --(volume x redução)--+
+                                                                        +-> limiter -> Opus -> AudioPlayer
+SoundpadChannel -> PCM por efeito --(ganho x volume do soundpad)-------+
+```
 
-- arquivo local permitido;
-- duracao maxima;
-- ganho;
-- nome de exibicao.
+- `apps/bot/src/music/mixer/soundpad-channel.ts` guarda os efeitos ativos e o volume, e avisa quando algo muda.
+- O canal pertence à `GuildQueue`, não à sessão. Cada música cria uma `MixerSession`, e o volume precisa sobreviver a essa troca. Ele fica em memória e volta a 100 quando o bot desconecta.
+- `GuildQueue.playEffect(soundId, pcm, gain)` devolve o ID do efeito, ou `NOT_PLAYING` ou `EFFECT_LIMIT`. O método não toca em fila, faixa atual ou loop.
+- A música é reduzida enquanto houver efeito audível. O volume exibido de cada track não muda.
+- O snapshot de playback traz `soundpad: { volume, activeEffects: [{ id, soundId }] }`. Ele é publicado por SSE no disparo, no término e na mudança de volume.
 
-Nao aceitar caminhos de arquivo ou URLs arbitrarias fornecidas por usuarios. Efeitos curtos devem ser pre-decodificados e mantidos em cache PCM no primeiro uso ou na inicializacao, evitando um processo FFmpeg por acionamento.
+## Fase 2: sons e disparo
 
-### Servico e comando
+Supabase e web:
 
-Criar `apps/bot/src/music/soundpad-service.ts` e um adaptador Discord em `apps/bot/src/discord/commands/sound.ts`.
+- Criar a migração `0005_soundpad.sql` e aplicá-la antes de publicar a versão que a usa.
+- Incluir a 0005 no `setup.sql` das novas instalações. O workflow `release-please.yml` hoje junta só as migrações 0001 a 0003. Atualizar também `HOMELAB_RELEASES.md` e `SUPABASE_DISCORD_OAUTH_SETUP.md`.
+- Criar um leitor de WAV no web que aceite somente PCM 48 kHz, estéreo, 16 bits e até 10 s, e devolva o PCM. A fase 4 usa o mesmo leitor.
+- Adicionar os sons padrão e seu catálogo tipado. Confirmar que a licença de cada um permite redistribuição e registrá-la no catálogo.
+- Copiar `apps/web/assets` no estágio final do `apps/web/Dockerfile`, como já ocorre com `messages`.
+- Manter os sons usados em um cache em memória limitado por bytes, para não baixar do Supabase a cada disparo.
 
-O comando `/sound` deve ser registrado em `apps/bot/src/discord/deploy-commands.ts` e encaminhado por `apps/bot/src/discord/events.ts`.
+Rotas no web:
 
-Politica recomendada: permitir o efeito apenas se o usuario estiver no mesmo canal de voz do bot. A decisao de permitir uso sem musica deve ser explicita; a opcao recomendada e conectar usando o fluxo existente e manter a sessao viva durante o efeito.
+| Rota | Uso |
+|---|---|
+| `GET /api/bot/guilds/[guildId]/soundpad` | Listar sons padrão e customizados |
+| `POST /api/bot/guilds/[guildId]/soundpad/play` | Disparar por `soundId` |
+| `POST /api/bot/guilds/[guildId]/soundpad/volume` | Ajustar o volume |
 
-## Mudancas em GuildQueue
+Fluxo do disparo:
 
-Em `apps/bot/src/music/queue-manager.ts`:
+1. Conferir `control_player` e o cooldown do usuário autenticado.
+2. Procurar o `soundId` nos sons padrão ou na tabela, sempre com o `guild_id` da rota. Um som removido ou de outra guild devolve 404, mesmo que esteja no cache.
+3. Obter o áudio do cache ou do bucket.
+4. Enviar o PCM ao bot e devolver o resultado.
 
-- Manter o unico `this.player` e a inscricao atual da conexao.
-- Substituir a criacao direta de `AudioResource` pela `MixedAudioSession`.
-- Adicionar um metodo para disparar efeito na sessao ativa.
-- Preservar `currentSong`, fila e loop para efeitos.
-- Separar erros de efeito de erros de musica: um efeito que falha nao pode acionar a progressao de fila existente em `onPlayerIdle()`.
-- Encerrar processos FFmpeg, streams, buffers e timers em `skip`, `stop`, `destroy`, troca de conexao e erros de reproducao.
-- Reutilizar o token `generation` para ignorar finalizacoes de sessoes ou decodificadores antigos.
+Rotas no bot, protegidas por `BOT_API_TOKEN`:
 
-O estado exposto por `apps/bot/src/music/playback-sync.ts` deve continuar descrevendo somente a musica atual. Efeitos nao devem disparar eventos de "agora tocando", nem mudar `currentSong`, a ordem da fila ou o loop.
+| Rota | Entrada |
+|---|---|
+| `POST /guilds/:guildId/soundpad/play` | PCM em `application/octet-stream`, com `soundId` e `gain` na query |
+| `POST /guilds/:guildId/soundpad/volume` | JSON com `volume` |
 
-## Limites operacionais
+- Registrar um parser de `application/octet-stream` e definir `bodyLimit` de 2 MiB na rota de disparo. O padrão do Fastify é 1 MiB e recusaria um som de 10 s.
+- Traduzir `NOT_PLAYING` e `EFFECT_LIMIT` em respostas 409.
 
-- Limitar a tres efeitos simultaneos por guild.
-- Aplicar cooldown por usuario, inicialmente entre 500 ms e 1 s.
-- Limitar a duracao maxima dos efeitos.
-- Limitar ganho e aplicar ducking para evitar clipping.
-- Rejeitar ou ignorar novos efeitos quando o limite de fontes ativas for atingido.
+## Fase 3: dashboard
+
+Um botão na interface do mixer abre um diálogo com os sons da guild. O diálogo deve permitir:
+
+- buscar e filtrar sons por categoria;
+- disparar um efeito e ver quais estão tocando;
+- ajustar o volume do soundpad sem alterar o das tracks.
+
+Os efeitos ativos chegam pelo snapshot. O catálogo é recarregado ao abrir o diálogo e depois de cada alteração. Fechar o diálogo não para um efeito já disparado.
+
+- Adicionar um componente `Dialog` com `radix-ui`. Hoje só existe `AlertDialog`.
+- Criar um componente próprio para o soundpad, em vez de ampliar `dashboard-control-panel.tsx`.
+- Ler o campo `soundpad` do snapshot em `parsePlaybackSnapshot`, aceitando a ausência dele durante um deploy parcial.
+- Desabilitar os disparos com explicação quando não houver música, quando o player estiver pausado ou quando faltar permissão.
+- Traduzir os textos em `pt`, `en` e `es`.
+
+## Fase 4: sons customizados
+
+O formulário recebe nome, categoria e arquivo, e informa os limites antes do envio. Ele mostra o progresso, bloqueia envios repetidos e informa sucesso ou erro. Editar e remover ficam no mesmo diálogo, visíveis só para quem tem `manage_soundpad`.
+
+| Rota no web | Uso |
+|---|---|
+| `POST /api/bot/guilds/[guildId]/soundpad/sounds` | Enviar um som |
+| `PATCH /api/bot/guilds/[guildId]/soundpad/sounds/[soundId]` | Editar nome, categoria e ganho |
+| `DELETE /api/bot/guilds/[guildId]/soundpad/sounds/[soundId]` | Remover |
+
+Envio:
+
+1. O navegador limita o tamanho do arquivo original, converte com `OfflineAudioContext.decodeAudioData` a 48 kHz e gera o WAV.
+2. A rota confere `manage_soundpad` e limita o corpo da requisição antes de carregá-lo na memória.
+3. O servidor valida o WAV de novo e calcula duração e tamanho a partir do conteúdo. A conversão no navegador não é uma barreira de segurança.
+4. O servidor confere a cota, gera o ID e grava o arquivo no bucket.
+5. O servidor insere a linha na tabela. Se a inserção falhar, inclusive por nome repetido, ele apaga o arquivo.
+
+Remoção: apagar primeiro a linha e depois o arquivo. Se a segunda etapa falhar, sobra um arquivo sem uso, que deve ser registrado no log, mas o som some do catálogo.
+
+- Usar `XMLHttpRequest` se o progresso precisar ser real, já que `fetch` não informa progresso de envio.
+- Dois envios simultâneos podem passar um pouco da cota. Isso é aceitável para um limite de uso.
+- Registrar envio, edição e remoção em `command_audit_logs`.
+
+## Validação
+
+Automática, em `apps/bot/test`, executada pelo CI com `node --import tsx --test test/*.test.cjs`:
+
+- Fase 1, em `soundpad.test.cjs`: mixagem simultânea, redução da música, volume independente, limite, recusa em pausa, fim da música com disparos repetidos, volume mantido entre faixas e publicação do estado.
+- Fase 2, no bot: rotas protegidas, limite de tamanho, PCM inválido e respostas 409.
+- Fases 2 e 4, no web: leitor de WAV, cooldown, permissões, cota, isolamento entre guilds e limpeza do arquivo quando a inserção falha. O web ainda não tem testes, então é preciso criar essa etapa no CI.
+
+Manual, em um canal do Discord e em um projeto Supabase de teste:
+
+- O efeito é ouvido junto com a música, sem cortes ou distorção.
+- A redução e a volta da música soam naturais.
+- `skip`, `stop` e queda de conexão durante um efeito não afetam a faixa seguinte.
+- Um som enviado aparece na tabela e no bucket, toca no canal e some dos dois ao ser removido.
+- Um usuário sem vínculo com a guild não consegue ler a tabela nem os arquivos.
 
 ## Alternativas descartadas
 
-### Segundo AudioPlayer
-
-Nao atende ao requisito. A conexao de voz nao funciona como um mixer de players inscritos simultaneamente.
-
-### Interromper a musica para tocar o efeito
-
-E simples, mas nao permite reproducao concorrente e nao atende ao objetivo do soundpad.
-
-### Filtro amix do FFmpeg
-
-E viavel em teoria, mas efeitos dinamicos exigem reconstruir o grafo de filtros ou administrar pipes e comandos complexos. Isso aumenta o risco de cortes na musica. A mixagem PCM controlada pela aplicacao permite inserir e remover efeitos sem reiniciar a fonte musical.
-
-## Validacao futura
-
-- Musica e um efeito reproduzem simultaneamente.
-- Efeitos repetidos respeitam cooldown e limite de concorrencia.
-- Um efeito terminando nao pula nem finaliza a musica.
-- Um efeito que falha nao altera a fila.
-- `skip` e `stop` durante decodificacao limpam recursos corretamente.
-- Desconexao e reconexao nao deixam processos FFmpeg ou streams ativos.
-- Efeito sem musica segue a politica definida e a desconexao por inatividade ocorre apos o termino.
-- Executar `pnpm check` e validar manualmente em um canal Discord.
+- **Segundo `AudioPlayer`:** a conexão de voz usa um player por vez e não mistura as saídas.
+- **Interromper a música:** não atende ao requisito de reprodução simultânea.
+- **Filtro `amix` do FFmpeg:** inserir efeitos exigiria refazer o grafo de filtros, com risco de cortes na música.
+- **FFmpeg para os envios:** aumentaria a imagem e colocaria a decodificação de arquivos de usuários no servidor.
+- **Áudio dentro da tabela:** deixaria o banco e seus backups maiores. O bucket é feito para arquivos e já limita tamanho e tipo.
+- **Volume Docker no bot:** prenderia os sons ao servidor e exigiria backup próprio.
+- **Bot lendo o Supabase:** exigiria dar a ele uma chave com acesso amplo ao banco.

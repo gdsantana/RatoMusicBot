@@ -17,6 +17,7 @@ import {
 } from './playback-sync';
 import type { MixerSnapshot } from './playback-sync';
 import { MixerSession } from './mixer/mixer-session';
+import { SoundpadChannel } from './mixer/soundpad-channel';
 
 export type LoopMode = 'off' | 'song' | 'queue';
 
@@ -31,6 +32,8 @@ export type Song = {
   mix?: { song: Song; volume: number; muted?: boolean }[];
 };
 type LoggedResource = { song: Song; generation: number };
+
+export type PlayEffectResult = { ok: true; id: string } | { ok: false; code: 'NOT_PLAYING' | 'EFFECT_LIMIT' };
 
 export type QueueEvents = {
   onNowPlaying?: (song: Song) => void | Promise<void>;
@@ -53,6 +56,8 @@ export class GuildQueue {
   mixer: MixerSnapshot | null = null;
   mode: 'queue' | 'mixer' = 'queue';
   mixerSession: MixerSession | null = null;
+  readonly soundpad = new SoundpadChannel(() => this.publish());
+  private effectId = 0;
   private sessionId = 0;
   private songEvents: WeakMap<Song, QueueEvents>;
   private readonly epoch: number;
@@ -186,6 +191,7 @@ export class GuildQueue {
       loop: this.loop,
       mode: this.mode,
       mixer: this.mixer,
+      soundpad: this.soundpad.getSnapshot(),
       voiceChannelId: this.destroyed ? null : this.voiceChannel.id
     });
   }
@@ -197,6 +203,16 @@ export class GuildQueue {
         tracks: this.mixerSession.getSnapshot().map(track => ({ id: track.id, song: track.song, volume: track.volume, muted: track.muted, status: track.status })) };
     }
     this.publish(this.mixer?.status === 'paused' ? 'paused' : this.mixer?.status === 'playing' ? 'playing' : 'buffering');
+  }
+
+  /** Mixes a decoded effect into the current audio. Never touches the queue, current song or loop. */
+  playEffect(soundId: string, pcm: Buffer, gain?: number): PlayEffectResult {
+    // While paused or buffering no frames are consumed, so effects would pile up and play together later.
+    if (this.destroyed || this.mixerSession?.state !== 'playing' || this.player.state.status !== AudioPlayerStatus.Playing) return { ok: false, code: 'NOT_PLAYING' };
+    if (this.soundpad.full) return { ok: false, code: 'EFFECT_LIMIT' };
+    const id = `effect-${++this.effectId}`;
+    this.soundpad.trigger({ id, soundId, pcm, gain });
+    return { ok: true, id };
   }
 
   async playGroup(tracks: { song: Song; volume: number; muted?: boolean }[]): Promise<void> {
@@ -221,7 +237,7 @@ export class GuildQueue {
     }
     this.currentSong = tracks[0]!.song;
     this.mode = 'mixer';
-    const session = new MixerSession({ tracks: tracks.map((track, index) => ({ id: `track-${index + 1}`, ...track })),
+    const session = new MixerSession({ soundpad: this.soundpad, tracks: tracks.map((track, index) => ({ id: `track-${index + 1}`, ...track })),
       onStateChange: () => { if (this.mixerSession === session) this.publishMixer(); },
       onTrackChange: () => { if (this.mixerSession === session) this.publishMixer(); } });
     this.mixerSession = session;
