@@ -5,7 +5,7 @@ import { pipeline } from 'node:stream/promises';
 import { setImmediate } from 'node:timers/promises';
 
 import { logOperational } from '../logs/operational-log';
-import { createDiscordYouTubeStream } from './youtube-stream';
+import { createDiscordYouTubeStream, getStreamHttpStatus } from './youtube-stream';
 
 export const MAX_CLIP_START_MS = 10 * 60 * 1000;
 export const MIN_CLIP_DURATION_MS = 500;
@@ -21,6 +21,8 @@ const FADE_SAMPLES = 5 * SAMPLES_PER_MS;
 const CLIP_TIMEOUT_MS = 50_000;
 // Downloads share a limit with the music, so imports may use only part of it.
 const MAX_CONCURRENT_CLIPS = 2;
+// YouTube refuses some downloads at random, and a new attempt gets a new address.
+const MAX_ATTEMPTS = 5;
 let activeClips = 0;
 
 export type YouTubeClipRequest = { videoId: string; startMs: number; durationMs: number };
@@ -31,7 +33,7 @@ export async function extractYouTubeClip(request: YouTubeClipRequest, timeoutMs 
   if (activeClips >= MAX_CONCURRENT_CLIPS) return { ok: false, code: 'IMPORT_BUSY' };
   activeClips += 1;
   try {
-    const pcm = await readClip(request, AbortSignal.timeout(timeoutMs));
+    const pcm = await readClipWithRetry(request, AbortSignal.timeout(timeoutMs));
     if (!pcm.length) return { ok: false, code: 'START_AFTER_END' };
     fadeEdges(pcm);
     return { ok: true, pcm };
@@ -40,6 +42,16 @@ export async function extractYouTubeClip(request: YouTubeClipRequest, timeoutMs 
     return { ok: false, code: 'YOUTUBE_FAILED' };
   } finally {
     activeClips -= 1;
+  }
+}
+
+async function readClipWithRetry(request: YouTubeClipRequest, signal: AbortSignal): Promise<Buffer> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await readClip(request, signal);
+    } catch (error) {
+      if (attempt === MAX_ATTEMPTS || signal.aborted || getStreamHttpStatus(error) !== 403) throw error;
+    }
   }
 }
 

@@ -10,7 +10,7 @@ prism.opus.WebmDemuxer = class extends PassThrough { constructor() { super({ obj
 
 let open;
 const streamPath = require.resolve('../src/music/youtube-stream.ts');
-require.cache[streamPath] = { id: streamPath, filename: streamPath, loaded: true, exports: { createDiscordYouTubeStream: (song, signal) => open(song, signal), getStreamHttpStatus: () => undefined } };
+require.cache[streamPath] = { id: streamPath, filename: streamPath, loaded: true, exports: { createDiscordYouTubeStream: (song, signal) => open(song, signal), getStreamHttpStatus: error => error.message.includes('403') ? 403 : undefined } };
 const { extractYouTubeClip, getOpusPacketSamples } = require('../src/music/youtube-clip.ts');
 
 const videoId = 'dQw4w9WgXcQ';
@@ -69,6 +69,23 @@ test('failures are reported, never returned as a short clip, and free their slot
   assert.ok(stalled.every(stream => stream.destroyed));
   open = async () => video();
   assert.equal((await extractYouTubeClip({ videoId, startMs: 0, durationMs: 1000 })).ok, true);
+});
+
+test('a random 403 is retried a few times, other failures are not', async () => {
+  let attempts = 0;
+  const failing = (times, message) => async () => { if (++attempts <= times) throw new Error(message); return video(); };
+  const run = () => extractYouTubeClip({ videoId, startMs: 0, durationMs: 1000 });
+  open = failing(4, 'HTTP Error 403: Forbidden');
+  assert.equal((await run()).ok, true);
+  assert.equal(attempts, 5);
+  attempts = 0;
+  open = failing(9, 'HTTP Error 403: Forbidden');
+  assert.deepEqual(await run(), { ok: false, code: 'YOUTUBE_FAILED' });
+  assert.equal(attempts, 5);
+  attempts = 0;
+  open = failing(9, 'Private video');
+  assert.equal((await run()).ok, false);
+  assert.equal(attempts, 1);
 });
 
 test('packet duration follows the Opus header', () => {

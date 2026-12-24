@@ -239,6 +239,7 @@ Dashboard -> POST .../soundpad/sounds/youtube -> bot: POST /soundpad/youtube-cli
 - A rota web exige `manage_soundpad` e confere nome e cota antes do download.
 - O web envia só o ID do vídeo, o início e a duração. O bot valida os três de novo e nunca recebe uma URL.
 - O bot usa o mesmo download das músicas, inclusive a alternativa com PO Token, e o encerra assim que tem o trecho.
+- O YouTube às vezes responde 403 sem motivo aparente. Nesse caso, o bot tenta até 5 vezes dentro do tempo máximo.
 - Os pacotes Opus anteriores ao trecho são contados e descartados sem decodificar. A decodificação é dividida para não atrasar a música em curso.
 - Se o vídeo acabar antes, o som fica mais curto. Uma falha no meio do download nunca salva um som incompleto.
 - Depois de salvo, o som não depende mais do YouTube. O link de origem não é guardado.
