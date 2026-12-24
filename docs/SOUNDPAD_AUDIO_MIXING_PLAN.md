@@ -189,13 +189,13 @@ Rotas no bot, protegidas por `BOT_API_TOKEN`:
 
 ## Fase 3: dashboard
 
-Um botão na interface do mixer abre um diálogo com os sons da guild. O diálogo deve permitir:
+Um botão na interface do mixer abre um diálogo não modal com os sons da guild, no canto inferior esquerdo, acima do player. O resto do dashboard continua utilizável. O diálogo deve permitir:
 
 - buscar e filtrar sons por categoria;
 - disparar um efeito e ver quais estão tocando;
 - ajustar o volume do soundpad sem alterar o das tracks.
 
-Os efeitos ativos chegam pelo snapshot. O catálogo é recarregado ao abrir o diálogo e depois de cada alteração. Fechar o diálogo não para um efeito já disparado.
+Os efeitos ativos chegam pelo snapshot. O catálogo é carregado na primeira abertura e fica em memória no navegador, por guild. Ele só é buscado de novo ao recarregar a página, depois de uma alteração feita ali ou quando um som não existe mais. Sons adicionados por outras pessoas aparecem ao recarregar a página. Fechar o diálogo não para um efeito já disparado.
 
 - Adicionar um componente `Dialog` com `radix-ui`. Hoje só existe `AlertDialog`.
 - Criar um componente próprio para o soundpad, em vez de ampliar `dashboard-control-panel.tsx`.

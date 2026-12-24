@@ -54,6 +54,7 @@ export function DashboardControlPanel({ displayName, avatarUrl, locale, showLogs
   const [guilds, setGuilds] = useState<BotGuild[]>([]);
   const [channels, setChannels] = useState<BotVoiceChannel[]>([]);
   const [selectedGuildId, setSelectedGuildId] = useState("");
+  const [soundpadContainer, setSoundpadContainer] = useState<HTMLDivElement | null>(null);
   const [selectedChannelId, setSelectedChannelId] = useState("");
   const [youtubeLink, setYoutubeLink] = useState("");
   const [currentSong, setCurrentSong] = useState<Song | null>(null);
@@ -663,7 +664,7 @@ export function DashboardControlPanel({ displayName, avatarUrl, locale, showLogs
     <section className="grid h-full min-h-0 grid-rows-[48px_minmax(0,1fr)_auto]" aria-label={t("aria")}>
       <DashboardHeader avatarUrl={avatarUrl} displayName={displayName} locale={locale} showLogs={showLogs} guilds={guilds} channels={channels} selectedGuildId={selectedGuildId} selectedChannelId={selectedChannelId} onGuildChange={setSelectedGuildId} onChannelChange={setSelectedChannelId} playbackTarget={playbackTarget} onPlaybackTargetChange={setPlaybackTarget} loop={loop} onLoopChange={handleLoopChange} canUseQueueCommands={canUseQueueCommands} t={t} />
       <StatusToast statusMessage={statusMessage} errorMessage={errorMessage} />
-      <div className="grid min-h-0 grid-rows-[minmax(0,1fr)_auto] gap-2 p-2 lg:grid-cols-[minmax(0,7fr)_minmax(0,3fr)] lg:grid-rows-1 lg:gap-3 lg:px-4 lg:py-3">
+      <div ref={setSoundpadContainer} className="relative grid min-h-0 grid-rows-[minmax(0,1fr)_auto] gap-2 p-2 lg:grid-cols-[minmax(0,7fr)_minmax(0,3fr)] lg:grid-rows-1 lg:gap-3 lg:px-4 lg:py-3">
         <div className="flex min-h-0 min-w-0 flex-col gap-2 overflow-y-auto overscroll-contain">
           <PlaylistExplorer
             canControl={canControl}
@@ -696,7 +697,7 @@ export function DashboardControlPanel({ displayName, avatarUrl, locale, showLogs
             </Tabs.List>
             <Tabs.Content forceMount value="mixer" className="min-h-0 flex-1 data-[state=inactive]:hidden">
               {!isBrowserPlayback && selectedGuildId ? (
-                <MixerPanel key={selectedGuildId} guildId={selectedGuildId} mixer={mixer} soundpad={soundpad} />
+                <MixerPanel key={selectedGuildId} guildId={selectedGuildId} mixer={mixer} soundpad={soundpad} soundpadContainer={soundpadContainer} />
               ) : (
                 <p className="p-3 text-sm text-muted-foreground">{t("emptyCopy")}</p>
               )}
@@ -1157,7 +1158,7 @@ function isMixer(value: unknown): value is MixerState {
   });
 }
 
-function MixerPanel({ guildId, mixer, soundpad }: { guildId: string; mixer: MixerState | null; soundpad: SoundpadState | null }) {
+function MixerPanel({ guildId, mixer, soundpad, soundpadContainer }: { guildId: string; mixer: MixerState | null; soundpad: SoundpadState | null; soundpadContainer: HTMLElement | null }) {
   const t = useTranslations("dashboard.control.mixer");
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1204,7 +1205,7 @@ function MixerPanel({ guildId, mixer, soundpad }: { guildId: string; mixer: Mixe
           <h2 className="text-sm font-bold">{t("title")}</h2>
           <span className="text-[10px] text-muted-foreground">{t("occupancy", { count: tracks.length })}</span>
         </div>
-        <SoundpadDialog guildId={guildId} playback={mixer?.status ?? "idle"} soundpad={soundpad} />
+        <SoundpadDialog container={soundpadContainer} guildId={guildId} playback={mixer?.status ?? "idle"} soundpad={soundpad} />
       </div>
       <div className="shrink-0 px-2 pb-2">
         <div className="flex min-w-0 items-center border border-border bg-background focus-within:ring-1 focus-within:ring-ring">

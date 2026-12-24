@@ -23,12 +23,14 @@ function DialogContent({
   className,
   children,
   closeLabel,
+  container,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   closeLabel: string
+  container?: HTMLElement | null
 }) {
   return (
-    <DialogPrimitive.Portal data-slot="dialog-portal">
+    <DialogPrimitive.Portal data-slot="dialog-portal" container={container}>
       <DialogPrimitive.Overlay
         data-slot="dialog-overlay"
         className="fixed inset-0 z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0"

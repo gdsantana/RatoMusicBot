@@ -23,6 +23,8 @@ type SoundpadSoundFormProps = {
   onBusyChange: (busy: boolean) => void;
   onCancel: () => void;
   onDone: (message: string) => void;
+  /** The known sounds may be outdated: someone else changed them, or the change was saved but its response was lost. */
+  onFailed: () => void;
   /** Absent when adding a sound. */
   sound?: SoundpadSound;
   t: SoundpadTranslations;
@@ -32,7 +34,7 @@ type SoundpadSoundFormProps = {
 
 type Busy = { step: "converting" | "importing" | "saving" | "removing" } | { step: "uploading"; percent: number };
 
-export function SoundpadSoundForm({ categories, onBusyChange, onCancel, onDone, sound, t, url }: SoundpadSoundFormProps) {
+export function SoundpadSoundForm({ categories, onBusyChange, onCancel, onDone, onFailed, sound, t, url }: SoundpadSoundFormProps) {
   const [name, setName] = useState(sound?.name ?? "");
   const [category, setCategory] = useState(sound?.category ?? "");
   const [gain, setGain] = useState(Math.round((sound?.gain ?? 1) * 100));
@@ -61,6 +63,7 @@ export function SoundpadSoundForm({ categories, onBusyChange, onCancel, onDone, 
     } catch (reason) {
       setError(describeError(reason, t));
       setBusy(null);
+      onFailed();
     }
   }
 

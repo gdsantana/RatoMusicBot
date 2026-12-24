@@ -251,7 +251,7 @@
           "NOT_PLAYING": "No music is playing right now.",
           "EFFECT_LIMIT": "Three effects are already playing. Wait for one to finish.",
           "SOUND_COOLDOWN": "Wait a moment before playing another sound.",
-          "SOUND_NOT_FOUND": "This sound no longer exists. Reopen the soundpad.",
+          "SOUND_NOT_FOUND": "This sound no longer exists.",
           "SOUND_LOAD_FAILED": "This sound could not be loaded.",
           "FORBIDDEN": "You do not have permission to do this in this server.",
           "UNAUTHORIZED": "Your session expired. Sign in again.",

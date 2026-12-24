@@ -8,32 +8,45 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } 
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { describeError, SoundpadSoundForm, type SoundpadTranslations } from "@/components/soundpad-sound-form";
-import { fetchJson } from "@/lib/fetch-json";
+import { ApiError, fetchJson } from "@/lib/fetch-json";
 import { COOLDOWN_MS } from "@/lib/soundpad/cooldown";
 import type { SoundpadCatalogResponse, SoundpadSound, SoundpadState } from "@/types/soundpad";
 
 type Catalog = SoundpadCatalogResponse["data"];
 
+/** Sounds rarely change, so each guild's catalog is kept until the page reloads or a sound is changed here. */
+const catalogs = new Map<string, Catalog>();
+
 type SoundpadDialogProps = {
+  /** Where the panel is docked: a positioned element covering the area above the player. */
+  container: HTMLElement | null;
   guildId: string;
   /** Effects are only accepted while playing. */
   playback: "playing" | "paused" | "buffering" | "idle";
   soundpad: SoundpadState | null;
 };
 
-export function SoundpadDialog({ guildId, playback, soundpad }: SoundpadDialogProps) {
+export function SoundpadDialog({ container, guildId, playback, soundpad }: SoundpadDialogProps) {
   const t = useTranslations("dashboard.control.soundpad");
   const [open, setOpen] = useState(false);
   const [locked, setLocked] = useState(false);
 
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!locked) setOpen(next); }}>
+    // Not modal, so the player stays usable while the soundpad is open.
+    <Dialog modal={false} open={open} onOpenChange={(next) => { if (!locked) setOpen(next); }}>
       <DialogTrigger asChild>
         <Button variant="outline" size="sm" className="shrink-0 text-xs">
           <AudioLinesIcon aria-hidden="true" />{t("open")}
         </Button>
       </DialogTrigger>
-      <DialogContent closeLabel={t("close")} className="flex max-h-[min(40rem,calc(100dvh-1rem))] max-w-2xl flex-col gap-3 overflow-y-auto font-mono">
+      <DialogContent
+        closeLabel={t("close")}
+        container={container}
+        className="absolute top-auto bottom-2 left-2 flex h-[min(30rem,calc(100%-1rem))] max-w-md origin-bottom-left translate-x-0 translate-y-0 flex-col gap-3 overflow-y-auto border font-mono shadow-2xl lg:left-4"
+        onInteractOutside={(event) => event.preventDefault()}
+        // Escape pressed elsewhere on the page is not meant for the soundpad.
+        onEscapeKeyDown={(event) => { if (!(event.target as Element).closest("[data-slot=dialog-content]")) event.preventDefault(); }}
+      >
         <div className="pr-10">
           <DialogTitle>{t("title")}</DialogTitle>
           <DialogDescription className="text-xs">{t("description")}</DialogDescription>
@@ -44,10 +57,9 @@ export function SoundpadDialog({ guildId, playback, soundpad }: SoundpadDialogPr
   );
 }
 
-/** Mounted only while the dialog is open, so the catalog is reloaded each time it opens. */
-function SoundpadPanel({ guildId, playback, soundpad, onBusyChange, t }: SoundpadDialogProps & { onBusyChange: (busy: boolean) => void; t: SoundpadTranslations }) {
+function SoundpadPanel({ guildId, playback, soundpad, onBusyChange, t }: Omit<SoundpadDialogProps, "container"> & { onBusyChange: (busy: boolean) => void; t: SoundpadTranslations }) {
   const url = `/api/bot/guilds/${encodeURIComponent(guildId)}/soundpad`;
-  const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const [catalog, setCatalog] = useState<Catalog | null>(() => catalogs.get(guildId) ?? null);
   const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
@@ -58,14 +70,18 @@ function SoundpadPanel({ guildId, playback, soundpad, onBusyChange, t }: Soundpa
 
   const load = useCallback(async () => {
     setLoadError("");
+    catalogs.delete(guildId);
     try {
-      setCatalog((await fetchJson<SoundpadCatalogResponse>(url)).data);
+      const { data } = await fetchJson<SoundpadCatalogResponse>(url);
+      // An incomplete list is not kept, so reopening the soundpad tries again.
+      if (!data.customUnavailable) catalogs.set(guildId, data);
+      setCatalog(data);
     } catch (reason) {
       setLoadError(describeError(reason, t));
     }
-  }, [t, url]);
+  }, [guildId, t, url]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { if (!catalogs.has(guildId)) void load(); }, [guildId, load]);
 
   async function play(sound: SoundpadSound) {
     // The server enforces the cooldown; this only spares a double click from an error message.
@@ -77,6 +93,8 @@ function SoundpadPanel({ guildId, playback, soundpad, onBusyChange, t }: Soundpa
       await fetchJson(`${url}/play`, { method: "POST", body: JSON.stringify({ soundId: sound.id }) });
     } catch (reason) {
       setError(describeError(reason, t));
+      // Someone else removed it since the catalog was loaded.
+      if (reason instanceof ApiError && reason.code === "SOUND_NOT_FOUND") void load();
     }
   }
 
@@ -101,7 +119,7 @@ function SoundpadPanel({ guildId, playback, soundpad, onBusyChange, t }: Soundpa
   }
   if (!catalog) {
     return (
-      <div role="status" aria-label={t("loading")} className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      <div role="status" aria-label={t("loading")} className="grid grid-cols-2 gap-2">
         {Array.from({ length: 6 }, (_, index) => <Skeleton key={index} className="h-16" />)}
       </div>
     );
@@ -122,8 +140,9 @@ function SoundpadPanel({ guildId, playback, soundpad, onBusyChange, t }: Soundpa
       <SoundpadSoundForm
         categories={[...new Set(catalog.sounds.filter((sound) => sound.source === "custom").map((sound) => sound.category))]}
         onBusyChange={onBusyChange}
-        onCancel={() => setEditing(null)}
+        onCancel={() => { setEditing(null); if (!catalogs.has(guildId)) void load(); }}
         onDone={(message) => { setEditing(null); setNotice(message); void load(); }}
+        onFailed={() => catalogs.delete(guildId)}
         sound={editing === "new" ? undefined : editing}
         t={t}
         url={`${url}/sounds`}
@@ -155,7 +174,7 @@ function SoundpadPanel({ guildId, playback, soundpad, onBusyChange, t }: Soundpa
 
       <div className="min-h-36 flex-1 overflow-y-auto overscroll-contain">
         {visible.length === 0 && <p className="py-6 text-center text-xs text-muted-foreground">{t("noResults")}</p>}
-        <ul className="grid grid-cols-2 gap-2 p-0.5 sm:grid-cols-3">
+        <ul className="grid grid-cols-2 gap-2 p-0.5">
           {visible.map((sound) => {
             const active = activeIds.has(sound.id);
             return (

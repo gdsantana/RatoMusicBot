@@ -251,7 +251,7 @@
           "NOT_PLAYING": "No hay música sonando ahora.",
           "EFFECT_LIMIT": "Ya hay tres efectos sonando. Espera a que termine uno.",
           "SOUND_COOLDOWN": "Espera un momento antes de reproducir otro sonido.",
-          "SOUND_NOT_FOUND": "Este sonido ya no existe. Vuelve a abrir el soundpad.",
+          "SOUND_NOT_FOUND": "Este sonido ya no existe.",
           "SOUND_LOAD_FAILED": "No se pudo cargar este sonido.",
           "FORBIDDEN": "No tienes permiso para hacer esto en este servidor.",
           "UNAUTHORIZED": "Tu sesión expiró. Inicia sesión de nuevo.",
