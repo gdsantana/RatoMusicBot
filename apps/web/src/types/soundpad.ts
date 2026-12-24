@@ -1,6 +1,8 @@
 export type SoundpadSound = {
   category: string;
   durationMs: number;
+  /** Whether the current user may edit and remove it. Absent in built-in sounds. */
+  editable?: boolean;
   gain: number;
   id: string;
   name: string;
@@ -12,7 +14,7 @@ export type SoundpadCatalogResponse = {
   data: {
     /** The custom sounds could not be loaded; the built-in ones still work. */
     customUnavailable: boolean;
-    permissions: { canManage: boolean; canPlay: boolean };
+    permissions: { canPlay: boolean };
     sounds: SoundpadSound[];
   };
 };

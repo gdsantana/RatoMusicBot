@@ -6,7 +6,7 @@ Issue: #41. Revisado em 2026-12-24, depois da entrega do mixer (#49).
 
 Reproduzir efeitos sonoros junto com a música atual no canal de voz do Discord, sem interromper a fila, trocar a faixa atual ou alterar o loop.
 
-O soundpad é uma funcionalidade do dashboard. Todas as guilds têm os sons padrão. Cada uma tem também seus sons customizados, enviados por seus administradores e salvos no Supabase.
+O soundpad é uma funcionalidade do dashboard. Todas as guilds têm os sons padrão. Cada uma tem também seus sons customizados, enviados por seus membros e salvos no Supabase.
 
 ## Estado das fases
 
@@ -68,9 +68,10 @@ Dashboard -> rota web (sessão, permissão, cooldown) -> busca o som -> bot (mix
 |---|---|
 | Ver os sons | `read_queue` |
 | Disparar e ajustar o volume | `control_player` |
-| Enviar, editar e remover | `manage_soundpad` (nova) |
+| Enviar, e editar ou remover os próprios sons | `read_queue` |
+| Editar e remover sons de outras pessoas | `manage_soundpad` (nova) |
 
-`manage_soundpad` fica em `apps/web/src/lib/auth/permissions.ts` e é concedida somente a `owner` e `admin`. Controlar o player não a inclui. Ela usa a coluna `role`, então não exige coluna nova. Novos membros entram como `viewer`, sem `control_player`, e só disparam sons depois de receber essa permissão.
+`manage_soundpad` fica em `apps/web/src/lib/auth/permissions.ts` e é concedida somente a `owner` e `admin`. Controlar o player não a inclui. Ela usa a coluna `role`, então não exige coluna nova. Novos membros entram como `viewer`, sem `control_player`, e só disparam sons depois de receber essa permissão. Mesmo assim, já podem enviar sons. O autor de cada som fica em `created_by`.
 
 ## Armazenamento no Supabase
 
@@ -204,7 +205,7 @@ Os efeitos ativos chegam pelo snapshot. O catálogo é recarregado ao abrir o di
 
 ## Fase 4: sons customizados
 
-O formulário recebe nome, categoria e arquivo, e informa os limites antes do envio. Ele mostra o progresso, bloqueia envios repetidos e informa sucesso ou erro. Editar e remover ficam no mesmo diálogo, visíveis só para quem tem `manage_soundpad`.
+O formulário recebe nome, categoria e arquivo, e informa os limites antes do envio. Ele mostra o progresso, bloqueia envios repetidos e informa sucesso ou erro. Editar e remover ficam no mesmo diálogo, visíveis só nos sons que o usuário pode mudar.
 
 | Rota no web | Uso |
 |---|---|
@@ -215,7 +216,7 @@ O formulário recebe nome, categoria e arquivo, e informa os limites antes do en
 Envio:
 
 1. O navegador limita o tamanho do arquivo original, recusa mais de 10 s, converte com `OfflineAudioContext.decodeAudioData` a 48 kHz e gera o WAV.
-2. A rota confere `manage_soundpad` e limita o corpo da requisição antes de carregá-lo na memória.
+2. A rota confere `read_queue` e limita o corpo da requisição antes de carregá-lo na memória.
 3. O servidor valida o WAV de novo e calcula duração e tamanho a partir do conteúdo. A conversão no navegador não é uma barreira de segurança.
 4. O servidor confere a cota, gera o ID, refaz o WAV só com as amostras e grava o arquivo no bucket. Metadados do original não são guardados.
 5. O servidor insere a linha na tabela. Se a inserção falhar, ele desfaz as duas partes. O arquivo só é apagado quando a linha com certeza não existe, para nunca sobrar um som listado que não toca.
@@ -236,7 +237,7 @@ Dashboard -> POST .../soundpad/sounds/youtube -> bot: POST /soundpad/youtube-cli
                         +-> monta o WAV e salva no Supabase, como na fase 4
 ```
 
-- A rota web exige `manage_soundpad` e confere nome e cota antes do download.
+- A rota web exige `read_queue` e confere nome e cota antes do download.
 - O web envia só o ID do vídeo, o início e a duração. O bot valida os três de novo e nunca recebe uma URL.
 - O bot usa o mesmo download das músicas, inclusive a alternativa com PO Token, e o encerra assim que tem o trecho.
 - O YouTube às vezes responde 403 sem motivo aparente. Nesse caso, o bot tenta até 5 vezes dentro do tempo máximo.

@@ -7,7 +7,7 @@ import { encodeWav, parseWav } from "@/lib/soundpad/wav";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { SoundpadSound } from "@/types/soundpad";
 
-// The admin client bypasses RLS: callers must check manage_soundpad first, and every query here filters by guild.
+// The admin client bypasses RLS: callers must check the guild permission first, and every query here filters by guild.
 
 type SaveError = "SOUND_LIMIT" | "SOUND_NAME_TAKEN" | "SOUND_NOT_FOUND" | "SOUND_SAVE_FAILED";
 type SaveResult = { ok: true; sound: SoundpadSound } | { ok: false; code: SaveError };
@@ -75,30 +75,26 @@ export async function createSound(input: { category: string; guildId: string; na
     else await removeFile(path);
     return saveFailed("insert", error);
   }
-  return { ok: true, sound: toSound(data as SoundRow) };
+  return { ok: true, sound: toSound(data as SoundRow, true) };
 }
 
-export async function updateSound(guildId: string, soundId: string, changes: SoundChanges): Promise<SaveResult> {
-  const { data, error } = await createSupabaseAdminClient()
+/** With an authorId, sounds sent by anyone else count as not found. */
+export async function updateSound(guildId: string, soundId: string, changes: SoundChanges, authorId?: string): Promise<SaveResult> {
+  const query = createSupabaseAdminClient()
     .from("soundpad_sounds")
     .update({ ...changes, updated_at: new Date().toISOString() })
     .eq("guild_id", guildId)
-    .eq("id", soundId)
-    .select(SOUND_COLUMNS)
-    .maybeSingle();
+    .eq("id", soundId);
+  const { data, error } = await (authorId ? query.eq("created_by", authorId) : query).select(SOUND_COLUMNS).maybeSingle();
 
   if (error) return error.code === UNIQUE_VIOLATION ? { ok: false, code: "SOUND_NAME_TAKEN" } : saveFailed("update", error);
-  return data ? { ok: true, sound: toSound(data as SoundRow) } : { ok: false, code: "SOUND_NOT_FOUND" };
+  return data ? { ok: true, sound: toSound(data as SoundRow, true) } : { ok: false, code: "SOUND_NOT_FOUND" };
 }
 
-export async function deleteSound(guildId: string, soundId: string): Promise<{ ok: true } | { ok: false; code: SaveError }> {
-  const { data, error } = await createSupabaseAdminClient()
-    .from("soundpad_sounds")
-    .delete()
-    .eq("guild_id", guildId)
-    .eq("id", soundId)
-    .select("storage_path")
-    .maybeSingle();
+/** With an authorId, sounds sent by anyone else count as not found. */
+export async function deleteSound(guildId: string, soundId: string, authorId?: string): Promise<{ ok: true } | { ok: false; code: SaveError }> {
+  const query = createSupabaseAdminClient().from("soundpad_sounds").delete().eq("guild_id", guildId).eq("id", soundId);
+  const { data, error } = await (authorId ? query.eq("created_by", authorId) : query).select("storage_path").maybeSingle();
 
   if (error) return saveFailed("delete", error);
   if (!data) return { ok: false, code: "SOUND_NOT_FOUND" };

@@ -234,7 +234,7 @@ export function hasGuildPermission(membership: GuildMembership, permission: Guil
     return true;
   }
 
-  // Owners and admins only; no membership flag grants it.
+  // Changing sounds sent by others: owners and admins only, no membership flag grants it.
   if (permission === "manage_soundpad") {
     return false;
   }

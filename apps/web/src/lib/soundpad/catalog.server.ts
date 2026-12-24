@@ -9,12 +9,13 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { SoundpadSound } from "@/types/soundpad";
 
 export const SOUNDPAD_BUCKET = "soundpad";
-export const SOUND_COLUMNS = "id, name, category, gain, duration_ms, storage_path";
+export const SOUND_COLUMNS = "id, name, category, gain, duration_ms, storage_path, created_by";
 
 const MAX_CACHE_BYTES = 32 * 1024 * 1024;
 
 export type SoundRow = {
   category: string;
+  created_by: string | null;
   duration_ms: number;
   gain: number;
   id: string;
@@ -22,11 +23,12 @@ export type SoundRow = {
   storage_path: string;
 };
 
-export function toSound(row: SoundRow): SoundpadSound {
-  return { category: row.category, durationMs: row.duration_ms, gain: row.gain, id: row.id, name: row.name, source: "custom" };
+export function toSound(row: SoundRow, editable: boolean): SoundpadSound {
+  return { category: row.category, durationMs: row.duration_ms, editable, gain: row.gain, id: row.id, name: row.name, source: "custom" };
 }
 
-export async function listCustomSounds(supabase: SupabaseClient, guildId: string): Promise<SoundpadSound[]> {
+/** With an authorId, only that user's sounds are marked as editable. */
+export async function listCustomSounds(supabase: SupabaseClient, guildId: string, authorId?: string): Promise<SoundpadSound[]> {
   const { data, error } = await supabase
     .from("soundpad_sounds")
     .select(SOUND_COLUMNS)
@@ -34,7 +36,7 @@ export async function listCustomSounds(supabase: SupabaseClient, guildId: string
     .order("name", { ascending: true });
 
   if (error) throw new Error(`Failed to load soundpad sounds: ${error.message}`);
-  return (data as SoundRow[]).map(toSound);
+  return (data as SoundRow[]).map((row) => toSound(row, !authorId || row.created_by === authorId));
 }
 
 /** Looks the sound up on every call, so removed sounds and other guilds' sounds never play from the cache. */

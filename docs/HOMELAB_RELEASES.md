@@ -64,7 +64,7 @@ No mesmo diretório, execute `./update-homelab.sh` para instalar a release está
 
 **Soundpad:** o updater não altera o banco. Na atualização que adiciona o soundpad, baixe [0005_soundpad.sql](https://github.com/gdsantana/RatoMusicBot/releases/latest/download/0005_soundpad.sql) e execute-o uma vez no SQL Editor do Supabase. Sem isso, só os sons padrão funcionam. Projetos criados com o `setup.sql` dessa versão ou de uma posterior já incluem a tabela e o bucket. O envio de sons customizados usa requisições de até 2 MiB: se houver um proxy reverso na frente do painel, permita esse tamanho (no nginx, `client_max_body_size 2m`).
 
-Para enviar, editar e remover sons customizados, o usuário precisa ter `role` igual a `owner` ou `admin` em `guild_memberships`. Para tocar, basta `can_control_player`.
+Quem tem acesso ao servidor no painel pode enviar sons customizados e editar ou remover os próprios. Para mudar os sons de outras pessoas, o usuário precisa ter `role` igual a `owner` ou `admin` em `guild_memberships`. Para tocar, precisa de `can_control_player`.
 
 Para atualização automática, após validar o processo manualmente, adicione uma linha ao `crontab -e` do mesmo usuário que autenticou o `gh` e o Docker. Substitua o caminho pelo diretório real e confirme que `gh`, `docker` e `flock` estão no `PATH` do cron:
 

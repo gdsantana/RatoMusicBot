@@ -11,7 +11,8 @@ export async function POST(request: Request, context: SoundpadRouteContext) {
   const { guildId } = await context.params;
   if (!isGuildId(guildId)) return invalidGuildId();
 
-  const permission = await requireGuildPermission(guildId, "manage_soundpad");
+  // Anyone who can open the soundpad may add sounds.
+  const permission = await requireGuildPermission(guildId, "read_queue");
   if (!permission.ok) return permission.response;
 
   const body = (await getJsonBody(request)) as Record<string, unknown> | null;

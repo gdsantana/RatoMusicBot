@@ -142,7 +142,7 @@ test('catalog lists default sounds plus the custom sounds of that guild only', a
   assert.equal(data.sounds.length, DEFAULT_SOUNDS.length + 1);
   assert.equal(JSON.stringify(data).includes('storage_path'), false);
   assert.equal(data.customUnavailable, false);
-  assert.deepEqual(data.permissions, { canManage: false, canPlay: true });
+  assert.deepEqual(data.permissions, { canPlay: true });
 
   state.tableMissing = true;
   const degraded = await (await catalogRoute.GET(new Request('http://test'), context())).json();
@@ -208,15 +208,37 @@ test('encodeWav round-trips through parseWav', () => {
   assert.deepEqual(Buffer.from(parseWav(encodeWav(pcm)).pcm), Buffer.from(pcm));
 });
 
-test('only owners and admins manage custom sounds', async () => {
-  // A DJ controls the player but must not inherit sound management from it.
-  state.membership = dj;
-  assert.equal((await upload(makeWav(400))).status, 403);
-  assert.equal((await change('PATCH', customId, { name: 'x' })).status, 403);
-  assert.equal((await change('DELETE', customId)).status, 403);
-  assert.equal(state.files.size, 0);
+test('every member adds sounds and changes only their own, while admins change any', async () => {
+  const editable = async () => (await (await catalogRoute.GET(new Request('http://test'), context())).json()).data.sounds.filter(sound => sound.editable).map(sound => sound.name);
+  const otherId = '7f3c0b1e-0000-4000-8000-000000000002';
+  state.membership = viewer;
+  const added = await upload(makeWav(400));
+  assert.equal(added.status, 201);
+  const { id } = (await added.json()).data.sound;
+  state.rows.push({ id: otherId, guild_id: '1', name: 'De outra pessoa', created_by: 'someone', storage_path: 'x' }, { id: 'c', guild_id: '1', name: 'Sem autor', created_by: null });
+
+  assert.deepEqual(await editable(), ['Oi']);
+  assert.equal((await change('PATCH', id, { name: 'Meu' })).status, 200);
+  for (const role of ['viewer', 'dj']) {
+    state.membership = { ...dj, role };
+    assert.equal((await change('PATCH', otherId, { name: 'x' })).status, 404);
+    assert.equal((await change('DELETE', otherId)).status, 404);
+  }
+  assert.equal(state.rows[1].name, 'De outra pessoa');
+  assert.equal((await change('DELETE', id)).status, 200);
+
   state.membership = { ...viewer, role: 'admin' };
-  assert.equal((await upload(makeWav(400))).status, 201);
+  assert.deepEqual(await editable(), ['De outra pessoa', 'Sem autor']);
+  assert.equal((await change('PATCH', otherId, { name: 'x' })).status, 200);
+  assert.equal((await change('DELETE', otherId)).status, 200);
+
+  // Outside the guild, or without access to its queue, nobody adds anything.
+  for (const membership of [null, { ...viewer, can_read_queue: false }]) {
+    state.membership = membership;
+    assert.equal((await upload(makeWav(400))).status, 403);
+    assert.equal((await importClip()).status, 403);
+    assert.equal((await change('DELETE', otherId)).status, 403);
+  }
 });
 
 test('upload stores a clean WAV and its row under the guild', async () => {
@@ -226,7 +248,7 @@ test('upload stores a clean WAV and its row under the guild', async () => {
   const response = await upload(Buffer.concat([wav, secret]), { name: '  Oi  ' });
   assert.equal(response.status, 201);
   const { sound } = (await response.json()).data;
-  assert.deepEqual({ ...sound, id: '' }, { id: '', name: 'Oi', category: 'Memes', durationMs: 1000, gain: 1, source: 'custom' });
+  assert.deepEqual({ ...sound, id: '' }, { id: '', name: 'Oi', category: 'Memes', durationMs: 1000, editable: true, gain: 1, source: 'custom' });
   const [row] = state.rows;
   assert.equal(row.storage_path, `1/${sound.id}.wav`);
   assert.equal(row.created_by, state.user);
@@ -318,16 +340,14 @@ test('a YouTube excerpt is saved like an uploaded sound', async () => {
   const response = await importClip();
   assert.equal(response.status, 201);
   const { sound } = (await response.json()).data;
-  assert.deepEqual({ ...sound, id: '' }, { id: '', name: 'Oi', category: 'Memes', durationMs: 1000, gain: 1, source: 'custom' });
+  assert.deepEqual({ ...sound, id: '' }, { id: '', name: 'Oi', category: 'Memes', durationMs: 1000, editable: true, gain: 1, source: 'custom' });
   assert.equal(parseWav(state.files.get(`1/${sound.id}.wav`)).durationMs, 1000);
   assert.equal(state.botCalls[0].path, '/soundpad/youtube-clip');
   assert.deepEqual(JSON.parse(state.botCalls[0].init.body), { videoId, startMs: 83000, durationMs: 1000 });
 });
 
 test('a YouTube import is refused before the download whenever possible', async () => {
-  state.membership = dj;
-  assert.equal((await importClip()).status, 403);
-  state.membership = owner;
+  state.membership = viewer;
   for (const fields of [{ name: '' }, { category: 1 }]) assert.equal(await errorCode(await importClip(fields)), 'INVALID_SOUND');
   for (const value of ['x', `${videoId}&`, null, 5]) assert.equal(await errorCode(await importClip({ videoId: value })), 'INVALID_YOUTUBE_LINK');
   for (const fields of [{ startMs: -1 }, { startMs: 600001 }, { startMs: '0' }, { durationMs: 10001 }, { durationMs: 0 }, { durationMs: 1000.5 }]) assert.equal(await errorCode(await importClip(fields)), 'INVALID_CLIP');

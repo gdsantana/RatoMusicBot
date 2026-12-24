@@ -115,8 +115,6 @@ function SoundpadPanel({ guildId, playback, soundpad, onBusyChange, t }: Soundpa
   const visible = sounds.filter((sound) => (!activeCategory || sound.label === activeCategory) && normalize(`${sound.title} ${sound.label}`).includes(needle));
   const activeIds = new Set(soundpad?.activeEffects.map((effect) => effect.soundId));
   const activeTitles = sounds.filter((sound) => activeIds.has(sound.id)).map((sound) => sound.title);
-  const { canManage } = catalog.permissions;
-  const editable = (sound: SoundpadSound) => canManage && sound.source === "custom";
   const blocked = !catalog.permissions.canPlay ? t("blocked.permission") : playback === "playing" ? "" : t(`blocked.${playback}`);
 
   if (editing) {
@@ -162,7 +160,7 @@ function SoundpadPanel({ guildId, playback, soundpad, onBusyChange, t }: Soundpa
             const active = activeIds.has(sound.id);
             return (
               <li key={sound.id} className="relative min-w-0">
-                <button type="button" disabled={Boolean(blocked)} data-active={active || undefined} aria-label={t("play", { name: sound.title })} title={sound.title} onClick={() => void play(sound)} className={`group/sound flex h-16 w-full min-w-0 items-center gap-2.5 border bg-card px-3 ${editable(sound) ? "pr-11" : ""} text-left transition-[scale,border-color,background-color] duration-150 ease-out hover:border-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 data-active:border-secondary data-active:bg-secondary/10`}>
+                <button type="button" disabled={Boolean(blocked)} data-active={active || undefined} aria-label={t("play", { name: sound.title })} title={sound.title} onClick={() => void play(sound)} className={`group/sound flex h-16 w-full min-w-0 items-center gap-2.5 border bg-card px-3 ${sound.editable ? "pr-11" : ""} text-left transition-[scale,border-color,background-color] duration-150 ease-out hover:border-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 data-active:border-secondary data-active:bg-secondary/10`}>
                   {active
                     ? <AudioLinesIcon aria-hidden="true" className="size-5 shrink-0 text-secondary motion-safe:animate-pulse" />
                     : <PlayIcon aria-hidden="true" className="size-5 shrink-0 text-muted-foreground group-hover/sound:text-primary" />}
@@ -171,7 +169,7 @@ function SoundpadPanel({ guildId, playback, soundpad, onBusyChange, t }: Soundpa
                     <span className="block truncate text-[10px] text-muted-foreground">{active ? t("playing") : t("seconds", { value: sound.durationMs / 1000 })} · {sound.label}</span>
                   </span>
                 </button>
-                {editable(sound) && (
+                {sound.editable && (
                   <button type="button" aria-label={t("edit", { name: sound.title })} title={t("edit", { name: sound.title })} onClick={() => { setError(""); setNotice(""); setEditing(sound); }} className="absolute inset-y-px right-px grid w-10 place-items-center text-muted-foreground hover:text-secondary focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:outline-none">
                     <PencilIcon aria-hidden="true" className="size-4" />
                   </button>
@@ -183,7 +181,7 @@ function SoundpadPanel({ guildId, playback, soundpad, onBusyChange, t }: Soundpa
       </div>
       <div className="flex shrink-0 items-center justify-between gap-3">
         <p role="status" className="min-w-0 text-xs text-secondary [overflow-wrap:anywhere]">{notice}</p>
-        {canManage && <Button variant="outline" disabled={catalog.customUnavailable} onClick={() => { setError(""); setNotice(""); setEditing("new"); }}><PlusIcon aria-hidden="true" />{t("add")}</Button>}
+        <Button variant="outline" disabled={catalog.customUnavailable} onClick={() => { setError(""); setNotice(""); setEditing("new"); }}><PlusIcon aria-hidden="true" />{t("add")}</Button>
       </div>
       <p role="status" className="sr-only">{activeTitles.length > 0 && t("nowPlaying", { names: activeTitles.join(", ") })}</p>
     </>
