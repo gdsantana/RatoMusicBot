@@ -4,7 +4,7 @@ Issue: #41. Revisado em 2026-12-24, depois da entrega do mixer (#49).
 
 ## Objetivo
 
-Reproduzir efeitos sonoros junto com a música atual no canal de voz do Discord, sem interromper a fila, trocar a faixa atual ou alterar o loop.
+Reproduzir efeitos sonoros no canal de voz do Discord, com ou sem música, sem interromper a fila, trocar a faixa atual ou alterar o loop.
 
 O soundpad é uma funcionalidade do dashboard. Todas as guilds têm os sons padrão. Cada uma tem também seus sons customizados, enviados por seus membros e salvos no Supabase.
 
@@ -17,6 +17,7 @@ O soundpad é uma funcionalidade do dashboard. Todas as guilds têm os sons padr
 | 3 | Diálogo no dashboard | Implementada |
 | 4 | Envio, edição e remoção de sons customizados | Implementada |
 | 5 | Importação de um trecho do YouTube | Implementada |
+| 6 | Efeitos sem música e entrada no canal | Implementada |
 
 ## Responsabilidades
 
@@ -40,8 +41,8 @@ Dashboard -> rota web (sessão, permissão, cooldown) -> busca o som -> bot (mix
 | Sons customizados | Metadados em `public.soundpad_sounds` e áudio no bucket privado `soundpad`. |
 | Sons padrão | Arquivos em `apps/web/assets/soundpad/`, com catálogo no código. Não ocupam a tabela nem o bucket. |
 | Comando no Discord | Fora do escopo. Um futuro `/sound` exigiria dar ao bot acesso ao catálogo. |
-| Efeito sem música | Fora da v1. Sem reprodução ativa, o disparo é recusado. |
-| Pausa e carregamento | O disparo é recusado, para que os efeitos não se acumulem e toquem juntos depois. |
+| Efeito sem música | Toca por um `AudioPlayer` próprio do soundpad. Vale também com a música pausada ou carregando. |
+| Bot fora do canal | Entra no canal selecionado no dashboard e toca depois de conectado. Se já estiver em um canal, toca nele. |
 | Fim da música | O efeito em curso é cortado. Efeitos nunca atrasam a próxima faixa. |
 | Playback no navegador | Fora da v1. O soundpad aparece somente no modo Discord. |
 
@@ -147,7 +148,7 @@ SoundpadChannel -> PCM por efeito --(ganho x volume do soundpad)-------+
 
 - `apps/bot/src/music/mixer/soundpad-channel.ts` guarda os efeitos ativos e o volume, e avisa quando algo muda.
 - O canal pertence à `GuildQueue`, não à sessão. Cada música cria uma `MixerSession`, e o volume precisa sobreviver a essa troca. Ele fica em memória e volta a 100 quando o bot desconecta.
-- `GuildQueue.playEffect(soundId, pcm, gain)` devolve o ID do efeito, ou `NOT_PLAYING` ou `EFFECT_LIMIT`. O método não toca em fila, faixa atual ou loop.
+- `GuildQueue.playEffect(soundId, pcm, gain)` devolve o ID do efeito, ou `SOUNDPAD_BUSY` ou `EFFECT_LIMIT`. O método não toca em fila, faixa atual ou loop.
 - A música é reduzida enquanto houver efeito audível. O volume exibido de cada track não muda.
 - O snapshot de playback traz `soundpad: { volume, activeEffects: [{ id, soundId }] }`. Ele é publicado por SSE no disparo, no término e na mudança de volume.
 
@@ -181,11 +182,11 @@ Rotas no bot, protegidas por `BOT_API_TOKEN`:
 
 | Rota | Entrada |
 |---|---|
-| `POST /guilds/:guildId/soundpad/play` | PCM em `application/octet-stream`, com `soundId` e `gain` na query |
+| `POST /guilds/:guildId/soundpad/play` | PCM em `application/octet-stream`, com `soundId`, `gain` e `voiceChannelId` (opcional) na query |
 | `POST /guilds/:guildId/soundpad/volume` | JSON com `volume` |
 
 - Registrar um parser de `application/octet-stream` e definir `bodyLimit` de 2 MiB na rota de disparo. O padrão do Fastify é 1 MiB e recusaria um som de 10 s.
-- Traduzir `NOT_PLAYING` e `EFFECT_LIMIT` em respostas 409.
+- Traduzir `SOUNDPAD_BUSY` e `EFFECT_LIMIT` em respostas 409.
 
 ## Fase 3: dashboard
 
@@ -200,7 +201,7 @@ Os efeitos ativos chegam pelo snapshot. O catálogo é carregado na primeira abe
 - Adicionar um componente `Dialog` com `radix-ui`. Hoje só existe `AlertDialog`.
 - Criar um componente próprio para o soundpad, em vez de ampliar `dashboard-control-panel.tsx`.
 - Ler o campo `soundpad` do snapshot em `parsePlaybackSnapshot`, aceitando a ausência dele durante um deploy parcial.
-- Desabilitar os disparos com explicação quando não houver música, quando o player estiver pausado ou quando faltar permissão.
+- Desabilitar os disparos com explicação quando faltar permissão, ou quando o bot estiver fora do canal e nenhum canal estiver selecionado.
 - Traduzir os textos em `pt`, `en` e `es`.
 
 ## Fase 4: sons customizados
@@ -246,12 +247,24 @@ Dashboard -> POST .../soundpad/sounds/youtube -> bot: POST /soundpad/youtube-cli
 - Depois de salvo, o som não depende mais do YouTube. O link de origem não é guardado.
 - Os termos do YouTube restringem copiar conteúdo sem autorização. O formulário avisa quem importa.
 
+## Fase 6: efeitos sem música
+
+Uma conexão de voz envia o áudio de um player por vez. O soundpad tem o próprio player (`soundpad-player.ts`), que assume a conexão quando a música não está saindo.
+
+- Quando a música começa ou é retomada, ela recupera a conexão. Os efeitos em curso continuam, agora mixados com ela.
+- O player da música nunca é usado para um efeito sozinho. Assim, o fim do efeito não avança a fila nem cancela uma faixa que está carregando, e a pausa mantém a posição.
+- O estado publicado continua `idle` ou `paused`. Só `soundpad.activeEffects` muda.
+- `soundpad-service.ts` valida o áudio, conecta se preciso e espera até 10 s pela conexão. Se falhar, o bot não fica no canal.
+- Cada efeito reinicia a contagem de 5 minutos de inatividade, depois da qual o bot sai do canal.
+- `SOUNDPAD_BUSY` cobre o instante entre duas faixas e a reconexão com o Discord.
+
 ## Validação
 
 Automática, em `apps/bot/test`, executada pelo CI com `node --import tsx --test test/*.test.cjs`:
 
-- Fase 1, em `soundpad.test.cjs`: mixagem simultânea, redução da música, volume independente, limite, recusa em pausa, fim da música com disparos repetidos, volume mantido entre faixas e publicação do estado.
+- Fase 1, em `soundpad.test.cjs`: mixagem simultânea, redução da música, volume independente, limite, fim da música com disparos repetidos, volume mantido entre faixas e publicação do estado.
 - Fase 2, no bot: rotas protegidas, limite de tamanho, PCM inválido e respostas 409.
+- Fase 6, em `soundpad.test.cjs`, com o player real e uma conexão simulada: efeito sem música, durante o carregamento e a pausa, passagem para a música, entrada no canal e falha de conexão.
 - Fase 5, em `youtube-clip.test.cjs`: posição e duração do corte, fim do vídeo, falhas, tempo máximo e limite de importações.
 - Fases 2, 4 e 5, no web: leitor de WAV, cooldown, permissões, cota, isolamento entre guilds e limpeza do arquivo quando a inserção falha. Ficam em `apps/web/test` e também rodam no CI.
 
@@ -265,7 +278,7 @@ Manual, em um canal do Discord e em um projeto Supabase de teste:
 
 ## Alternativas descartadas
 
-- **Segundo `AudioPlayer`:** a conexão de voz usa um player por vez e não mistura as saídas.
+- **Segundo `AudioPlayer` ao mesmo tempo que a música:** a conexão de voz usa um player por vez e não mistura as saídas.
 - **Interromper a música:** não atende ao requisito de reprodução simultânea.
 - **Filtro `amix` do FFmpeg:** inserir efeitos exigiria refazer o grafo de filtros, com risco de cortes na música.
 - **FFmpeg para os envios:** aumentaria a imagem e colocaria a decodificação de arquivos de usuários no servidor.

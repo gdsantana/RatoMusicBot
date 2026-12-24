@@ -39,6 +39,6 @@ export async function registerApiRoutes(app: FastifyInstance, context: ApiContex
     await registerBrowserPlaybackRoutes(protectedApp);
     await registerPlaybackRoutes(protectedApp);
     await registerMixerRoutes(protectedApp, context);
-    await registerSoundpadRoutes(protectedApp);
+    await registerSoundpadRoutes(protectedApp, context);
   });
 }

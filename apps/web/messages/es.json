@@ -215,7 +215,9 @@
         "open": "Soundpad",
         "close": "Cerrar",
         "title": "Soundpad",
-        "description": "Reproduce efectos sobre la música en el canal de voz.",
+        "description": "Reproduce efectos en el canal de voz, con o sin música.",
+        "willJoin": "El bot entrará en {channel} cuando reproduzcas un sonido.",
+        "joining": "Entrando en {channel}…",
         "loading": "Cargando sonidos",
         "retry": "Reintentar",
         "search": "Buscar sonidos",
@@ -229,9 +231,7 @@
         "seconds": "{value, number, ::.0} s",
         "blocked": {
           "permission": "Puedes ver los sonidos, pero no tienes permiso para reproducirlos en este servidor.",
-          "idle": "Reproduce una canción en Discord para usar el soundpad.",
-          "paused": "Reanuda la música para usar el soundpad.",
-          "buffering": "La canción se está cargando. El soundpad se activa en cuanto empiece."
+          "channel": "Selecciona un canal de voz en la parte superior del panel para reproducir sonidos."
         },
         "categories": {
           "alerts": "Alertas",
@@ -248,7 +248,14 @@
         },
         "errors": {
           "UNKNOWN": "No se pudo completar la acción. Inténtalo de nuevo.",
-          "NOT_PLAYING": "No hay música sonando ahora.",
+          "SOUNDPAD_BUSY": "El bot está cambiando de canción o reconectando. Inténtalo de nuevo en un momento.",
+          "NOT_CONNECTED": "El bot no está en un canal de voz.",
+          "VOICE_CHANNEL_REQUIRED": "Selecciona un canal de voz para que entre el bot.",
+          "VOICE_CHANNEL_NOT_FOUND": "Este canal de voz ya no existe. Selecciona otro.",
+          "INVALID_VOICE_CHANNEL": "El bot no puede entrar en este canal. Selecciona un canal de voz normal.",
+          "MISSING_VOICE_PERMISSIONS": "El bot no tiene permiso para entrar o hablar en este canal.",
+          "VOICE_CONNECTION_FAILED": "El bot no pudo entrar en el canal de voz. Inténtalo de nuevo.",
+          "BOT_NOT_READY": "El bot todavía se está iniciando. Inténtalo de nuevo en un momento.",
           "EFFECT_LIMIT": "Ya hay tres efectos sonando. Espera a que termine uno.",
           "SOUND_COOLDOWN": "Espera un momento antes de reproducir otro sonido.",
           "SOUND_NOT_FOUND": "Este sonido ya no existe.",

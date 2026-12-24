@@ -162,6 +162,13 @@ test('play sends a default sound to the bot as PCM and enforces the cooldown', a
   assert.equal(state.botCalls.length, 1);
 });
 
+test('play tells the bot which channel to join and refuses anything that is not a channel id', async () => {
+  for (const voiceChannelId of ['', 'x', '1&gain=1', 5, null]) assert.equal((await post(playRoute, { soundId: 'laser', voiceChannelId })).status, 400);
+  assert.equal(state.botCalls.length, 0);
+  assert.equal((await post(playRoute, { soundId: 'laser', voiceChannelId: '123' })).status, 200);
+  assert.equal(state.botCalls[0].path, '/guilds/1/soundpad/play?soundId=laser&gain=0.7&voiceChannelId=123');
+});
+
 test('custom sounds are downloaded once, stay inside their guild and stop when removed', async () => {
   state.rows = [{ id: customId, guild_id: '1', name: 'Oi', category: 'memes', gain: 0.5, duration_ms: 500, storage_path: `1/${customId}.wav` }];
   state.files.set(`1/${customId}.wav`, makeWav(96000));

@@ -129,7 +129,7 @@ test('channel rejects invalid effects and reports each change once', () => {
   assert.equal(changes, 4);
 });
 
-test('queue publishes effects, refuses them unless playing and keeps the volume between songs', async t => {
+test('queue publishes effects and keeps the volume between songs', async t => {
   const connection = Object.assign(new EventEmitter(), { subscribe: () => ({}), destroy() {} });
   const queue = createQueue('soundpad-queue', { id: 'voice' }, connection);
   const player = { state: { status: 'playing' }, play() {}, stop() {}, pause() { this.state.status = 'paused'; return true; }, unpause() { this.state.status = 'playing'; return true; } };
@@ -138,14 +138,9 @@ test('queue publishes effects, refuses them unless playing and keeps the volume 
   const snapshot = () => getGuildPlaybackSnapshot(queue.guildId);
   const horn = pcm(1000, 2);
 
-  assert.deepEqual(queue.playEffect('horn', horn), { ok: false, code: 'NOT_PLAYING' });
   await queue.playGroup([{ song: makeSong('A'), volume: 100 }]);
   queue.songs.push(makeSong('B'));
   const sessionId = queue.mixer.id;
-
-  queue.pause();
-  assert.deepEqual(queue.playEffect('horn', horn), { ok: false, code: 'NOT_PLAYING' });
-  queue.resume();
 
   const played = queue.playEffect('horn', horn);
   assert.equal(played.ok, true);
@@ -174,6 +169,158 @@ test('queue publishes effects, refuses them unless playing and keeps the volume 
   assert.equal(queue.playEffect('horn', horn).ok, true);
 });
 
+// Behaves like a real voice connection: one player at a time, and packets only flow while it is ready.
+function makeConnection(status = 'ready') {
+  const connection = Object.assign(new EventEmitter(), {
+    state: { status },
+    packets: [],
+    subscription: null,
+    subscribe(player) {
+      const subscription = player.subscribe(this);
+      if (this.subscription && this.subscription !== subscription) this.subscription.unsubscribe();
+      return this.subscription = subscription;
+    },
+    onSubscriptionRemoved(subscription) { if (this.subscription === subscription) this.subscription = null; },
+    prepareAudioPacket(packet) { if (packet.length === FRAME) this.packets.push(packet.readInt16LE(0)); },
+    dispatchAudio() {},
+    setSpeaking() {},
+    become(next) { this.state = { status: next }; this.emit(next); },
+    destroy() { this.state = { status: 'destroyed' }; this.subscription?.unsubscribe(); },
+  });
+  return connection;
+}
+const until = async (check, message) => {
+  for (let i = 0; i < 300; i++) { if (check()) return; await new Promise(resolve => setTimeout(resolve, 10)); }
+  assert.fail(message);
+};
+const withLongMusic = t => {
+  const exported = require.cache[streamPath].exports;
+  exported.createDiscordYouTubeStream = async () => { const stream = new PassThrough({ highWaterMark: FRAME * 1000 }); stream.write(pcm(10000, 900)); return { type: StreamType.OggOpus, stream }; };
+  t.after(() => { exported.createDiscordYouTubeStream = createStream; });
+};
+
+test('effects play without music and leave the queue idle', async t => {
+  const connection = makeConnection();
+  const queue = createQueue('alone', { id: 'voice' }, connection);
+  t.after(() => queue.stop());
+  assert.equal(queue.playEffect('horn', pcm(1000, 10), 0.5).ok, true);
+  assert.equal(queue.playEffect('horn', pcm(200, 10)).ok, true);
+  const snapshot = getGuildPlaybackSnapshot('alone');
+  assert.deepEqual([snapshot.status, snapshot.currentSong, snapshot.soundpad.activeEffects.length], ['idle', null, 2]);
+  await until(() => connection.packets.length >= 10, 'effect was not sent');
+  assert.deepEqual(connection.packets.slice(0, 10), Array(10).fill(700));
+  await until(() => !queue.soundpadPlayer.active, 'player did not finish');
+  assert.equal(queue.player.state.status, 'idle');
+
+  // Works again after the first one ended.
+  connection.packets.length = 0;
+  queue.playEffect('horn', pcm(300, 5));
+  await until(() => connection.packets.includes(300), 'second effect was not sent');
+});
+
+test('an effect started before the music continues over it, and its end does not skip the song', async t => {
+  withLongMusic(t);
+  const connection = makeConnection();
+  const queue = createQueue('handover', { id: 'voice' }, connection);
+  t.after(() => queue.stop());
+  queue.playEffect('horn', pcm(1000, 40));
+  await until(() => connection.packets.includes(1000), 'effect was not sent');
+  await queue.playGroup([{ song: makeSong('A'), volume: 100 }]);
+  await until(() => connection.packets.some(value => value > 8000 && value !== 10000), 'effect was not mixed over the music');
+  assert.equal(queue.soundpadPlayer.active, false);
+  await until(() => connection.packets.at(-1) === 10000, 'music did not recover its volume');
+  assert.equal(queue.currentSong.title, 'A');
+  assert.equal(queue.mixer.status, 'playing');
+});
+
+test('an effect that ends while the song loads does not cancel the song', async t => {
+  withLongMusic(t);
+  const exported = require.cache[streamPath].exports;
+  const open = exported.createDiscordYouTubeStream;
+  let release;
+  exported.createDiscordYouTubeStream = async () => { await new Promise(resolve => { release = resolve; }); return open(); };
+  const connection = makeConnection();
+  const queue = createQueue('loading', { id: 'voice' }, connection);
+  t.after(() => queue.stop());
+  const started = queue.playGroup([{ song: makeSong('A'), volume: 100 }]);
+  assert.equal(queue.playEffect('horn', pcm(1000, 5)).ok, true);
+  await until(() => connection.packets.includes(1000) && !queue.soundpadPlayer.active, 'effect did not play while loading');
+  assert.equal(queue.currentSong.title, 'A');
+  release();
+  await started;
+  await until(() => connection.packets.includes(10000), 'song did not start');
+});
+
+test('effects play over paused music without resuming or losing it', async t => {
+  withLongMusic(t);
+  const connection = makeConnection();
+  const queue = createQueue('paused', { id: 'voice' }, connection);
+  t.after(() => queue.stop());
+  await queue.playGroup([{ song: makeSong('A'), volume: 100 }]);
+  await until(() => connection.packets.includes(10000), 'song did not start');
+  queue.pause();
+  connection.packets.length = 0;
+  assert.equal(queue.playEffect('horn', pcm(1000, 5)).ok, true);
+  await until(() => connection.packets.includes(1000) && !queue.soundpadPlayer.active, 'effect did not play while paused');
+  assert.equal(connection.packets.includes(10000), false);
+  assert.equal(getGuildPlaybackSnapshot('paused').status, 'paused');
+  assert.equal(queue.resume(), true);
+  await until(() => connection.packets.includes(10000), 'music did not resume');
+  assert.equal(queue.currentSong.title, 'A');
+});
+
+test('disconnecting stops the effects', async () => {
+  const connection = makeConnection();
+  const queue = createQueue('leaving', { id: 'voice' }, connection);
+  queue.playEffect('horn', pcm(1000, 100));
+  queue.stop();
+  assert.equal(queue.soundpadPlayer.active, false);
+  assert.deepEqual(getGuildPlaybackSnapshot('leaving').soundpad.activeEffects, []);
+  assert.equal(getGuildPlaybackSnapshot('leaving').voiceChannelId, null);
+});
+
+test('playing a sound joins the channel first, and only when the bot is in none', async t => {
+  const voicePath = require.resolve('../src/music/voice-connection-service.ts');
+  const { VoiceConnectionServiceError } = require(voicePath);
+  const joins = [];
+  let connection;
+  const original = require.cache[voicePath].exports;
+  require.cache[voicePath].exports = { VoiceConnectionServiceError, connectToVoiceChannelById: async (_client, guildId, channelId) => {
+    joins.push(channelId);
+    if (channelId === '403') throw new VoiceConnectionServiceError('MISSING_VOICE_PERMISSIONS', 403, 'no');
+    connection = makeConnection('connecting');
+    return { queue: createQueue(guildId, { id: channelId }, connection) };
+  } };
+  delete require.cache[require.resolve('../src/music/soundpad-service.ts')];
+  const { playSound } = require('../src/music/soundpad-service.ts');
+  const { getQueue } = require('../src/music/queue-manager.ts');
+  t.after(() => { require.cache[voicePath].exports = original; delete require.cache[require.resolve('../src/music/soundpad-service.ts')]; getQueue('77')?.stop(); });
+  const play = (fields, timeout) => playSound({}, { guildId: '77', soundId: 'horn', pcm: pcm(1000, 5), gain: 1, ...fields }, timeout);
+
+  assert.equal((await play({ pcm: Buffer.alloc(3), voiceChannelId: '5' })).code, 'INVALID_PCM');
+  assert.equal((await play({})).code, 'VOICE_CHANNEL_REQUIRED');
+  assert.deepEqual(joins, []);
+  assert.equal((await play({ voiceChannelId: '403' })).code, 'MISSING_VOICE_PERMISSIONS');
+
+  // Never becomes ready: the bot must not stay behind in the channel.
+  assert.equal((await play({ voiceChannelId: '5' }, 30)).code, 'VOICE_CONNECTION_FAILED');
+  assert.equal(getQueue('77'), undefined);
+  assert.equal(connection.state.status, 'destroyed');
+
+  const playing = play({ voiceChannelId: '5' });
+  await until(() => getQueue('77'), 'bot did not join');
+  assert.deepEqual(getQueue('77').soundpad.getSnapshot().activeEffects, []);
+  connection.become('ready');
+  assert.equal((await playing).ok, true);
+  await until(() => connection.packets.includes(1000), 'effect was not sent after joining');
+
+  // Already connected: plays there, whatever channel is selected in the dashboard.
+  joins.length = 0;
+  assert.equal((await play({ voiceChannelId: '6' })).ok, true);
+  assert.deepEqual(joins, []);
+  assert.equal(getQueue('77').voiceChannel.id, '5');
+});
+
 test('playback route exposes the soundpad state', async t => {
   const app = require('fastify')();
   t.after(() => app.close());
@@ -188,16 +335,16 @@ test('soundpad routes require the token, validate input and report refusals as c
   const previousToken = process.env.BOT_API_TOKEN;
   process.env.BOT_API_TOKEN = 'test-token';
   const app = require('fastify')();
-  const connection = Object.assign(new EventEmitter(), { subscribe: () => ({}), destroy() {} });
+  const connection = Object.assign(new EventEmitter(), { state: { status: 'ready' }, subscribe: () => ({}), destroy() {} });
   const queue = createQueue('4321', { id: 'voice' }, connection);
-  queue.player = { state: { status: 'idle' }, play() { this.state.status = 'playing'; }, stop() {} };
+  queue.player = { state: { status: 'autopaused' }, play() { this.state.status = 'playing'; }, stop() {} };
   t.after(async () => {
     queue.stop();
     await app.close();
     if (previousToken === undefined) delete process.env.BOT_API_TOKEN;
     else process.env.BOT_API_TOKEN = previousToken;
   });
-  await app.register(async scope => { await registerBotApiAuth(scope); await registerSoundpadRoutes(scope); });
+  await app.register(async scope => { await registerBotApiAuth(scope); await registerSoundpadRoutes(scope, { client: { isReady: () => false } }); });
 
   const post = (url, payload, type = 'application/octet-stream') => app.inject({ method: 'POST', url, payload, headers: { authorization: 'Bearer test-token', 'content-type': type } });
   const play = '/guilds/4321/soundpad/play?soundId=horn';
@@ -205,8 +352,12 @@ test('soundpad routes require the token, validate input and report refusals as c
 
   const refused = await post(play, pcm(1000));
   assert.equal(refused.statusCode, 409);
-  assert.equal(refused.json().error.code, 'NOT_PLAYING');
-  assert.equal((await post('/guilds/999/soundpad/play?soundId=horn', pcm(1))).statusCode, 409);
+  assert.equal(refused.json().error.code, 'SOUNDPAD_BUSY');
+  const elsewhere = '/guilds/999/soundpad/play?soundId=horn';
+  assert.equal((await post(elsewhere, pcm(1))).json().error.code, 'VOICE_CHANNEL_REQUIRED');
+  assert.equal((await post(`${elsewhere}&voiceChannelId=x`, pcm(1))).statusCode, 400);
+  assert.equal((await post(`${elsewhere}&voiceChannelId=5`, pcm(1))).json().error.code, 'BOT_NOT_READY');
+  assert.equal((await post('/guilds/999/soundpad/volume', '{"volume":30}', 'application/json')).json().error.code, 'NOT_CONNECTED');
 
   await queue.playGroup([{ song: makeSong('routes'), volume: 100 }]);
   assert.equal((await post(play, Buffer.alloc(0))).statusCode, 400);

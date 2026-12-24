@@ -18,15 +18,16 @@ type Catalog = SoundpadCatalogResponse["data"];
 const catalogs = new Map<string, Catalog>();
 
 type SoundpadDialogProps = {
+  botInVoice: boolean;
+  /** Selected in the dashboard. The bot joins it to play a sound, unless it is already in a channel. */
+  channel?: { id: string; name: string };
   /** Where the panel is docked: a positioned element covering the area above the player. */
   container: HTMLElement | null;
   guildId: string;
-  /** Effects are only accepted while playing. */
-  playback: "playing" | "paused" | "buffering" | "idle";
   soundpad: SoundpadState | null;
 };
 
-export function SoundpadDialog({ container, guildId, playback, soundpad }: SoundpadDialogProps) {
+export function SoundpadDialog({ botInVoice, channel, container, guildId, soundpad }: SoundpadDialogProps) {
   const t = useTranslations("dashboard.control.soundpad");
   const [open, setOpen] = useState(false);
   const [locked, setLocked] = useState(false);
@@ -51,13 +52,13 @@ export function SoundpadDialog({ container, guildId, playback, soundpad }: Sound
           <DialogTitle>{t("title")}</DialogTitle>
           <DialogDescription className="text-xs">{t("description")}</DialogDescription>
         </div>
-        <SoundpadPanel guildId={guildId} playback={playback} soundpad={soundpad} onBusyChange={setLocked} t={t} />
+        <SoundpadPanel botInVoice={botInVoice} channel={channel} guildId={guildId} soundpad={soundpad} onBusyChange={setLocked} t={t} />
       </DialogContent>
     </Dialog>
   );
 }
 
-function SoundpadPanel({ guildId, playback, soundpad, onBusyChange, t }: Omit<SoundpadDialogProps, "container"> & { onBusyChange: (busy: boolean) => void; t: SoundpadTranslations }) {
+function SoundpadPanel({ botInVoice, channel, guildId, soundpad, onBusyChange, t }: Omit<SoundpadDialogProps, "container"> & { onBusyChange: (busy: boolean) => void; t: SoundpadTranslations }) {
   const url = `/api/bot/guilds/${encodeURIComponent(guildId)}/soundpad`;
   const [catalog, setCatalog] = useState<Catalog | null>(() => catalogs.get(guildId) ?? null);
   const [loadError, setLoadError] = useState("");
@@ -65,6 +66,7 @@ function SoundpadPanel({ guildId, playback, soundpad, onBusyChange, t }: Omit<So
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
   const [notice, setNotice] = useState("");
+  const [joining, setJoining] = useState(false);
   const [editing, setEditing] = useState<SoundpadSound | "new" | null>(null);
   const lastPlay = useRef(0);
 
@@ -89,12 +91,15 @@ function SoundpadPanel({ guildId, playback, soundpad, onBusyChange, t }: Omit<So
     lastPlay.current = Date.now();
     setError("");
     setNotice("");
+    setJoining(!botInVoice);
     try {
-      await fetchJson(`${url}/play`, { method: "POST", body: JSON.stringify({ soundId: sound.id }) });
+      await fetchJson(`${url}/play`, { method: "POST", body: JSON.stringify({ soundId: sound.id, voiceChannelId: channel?.id }) });
     } catch (reason) {
       setError(describeError(reason, t));
       // Someone else removed it since the catalog was loaded.
       if (reason instanceof ApiError && reason.code === "SOUND_NOT_FOUND") void load();
+    } finally {
+      setJoining(false);
     }
   }
 
@@ -133,7 +138,7 @@ function SoundpadPanel({ guildId, playback, soundpad, onBusyChange, t }: Omit<So
   const visible = sounds.filter((sound) => (!activeCategory || sound.label === activeCategory) && normalize(`${sound.title} ${sound.label}`).includes(needle));
   const activeIds = new Set(soundpad?.activeEffects.map((effect) => effect.soundId));
   const activeTitles = sounds.filter((sound) => activeIds.has(sound.id)).map((sound) => sound.title);
-  const blocked = !catalog.permissions.canPlay ? t("blocked.permission") : playback === "playing" ? "" : t(`blocked.${playback}`);
+  const blocked = !catalog.permissions.canPlay ? t("blocked.permission") : botInVoice || channel ? "" : t("blocked.channel");
 
   if (editing) {
     return (
@@ -157,7 +162,7 @@ function SoundpadPanel({ guildId, playback, soundpad, onBusyChange, t }: Omit<So
           <SearchIcon aria-hidden="true" className="ml-3 size-4 shrink-0 text-muted-foreground" />
           <Input type="search" className="min-w-0 flex-1 border-0 bg-transparent px-2 text-xs shadow-none focus-visible:ring-0 dark:bg-transparent" aria-label={t("search")} placeholder={t("search")} value={search} onChange={(event) => setSearch(event.target.value)} />
         </div>
-        <VolumeSlider disabled={!catalog.permissions.canPlay || playback === "idle"} volume={soundpad?.volume ?? 100} onCommit={changeVolume} t={t} />
+        <VolumeSlider disabled={!catalog.permissions.canPlay || !botInVoice} volume={soundpad?.volume ?? 100} onCommit={changeVolume} t={t} />
       </div>
 
       <div role="group" aria-label={t("category")} className="flex shrink-0 gap-1.5 overflow-x-auto pb-1">
@@ -169,6 +174,7 @@ function SoundpadPanel({ guildId, playback, soundpad, onBusyChange, t }: Omit<So
       </div>
 
       {blocked && <p className="shrink-0 border-l-2 border-warning bg-muted/40 px-3 py-2 text-xs">{blocked}</p>}
+      {!blocked && channel && (joining || !botInVoice) && <p role="status" className="shrink-0 border-l-2 border-secondary bg-muted/40 px-3 py-2 text-xs [overflow-wrap:anywhere]">{t(joining ? "joining" : "willJoin", { channel: channel.name })}</p>}
       {catalog.customUnavailable && <p className="shrink-0 border-l-2 border-warning bg-muted/40 px-3 py-2 text-xs">{t("customUnavailable")}</p>}
       {error && <p role="alert" className="shrink-0 text-xs text-red-300">{error}</p>}
 
@@ -179,7 +185,7 @@ function SoundpadPanel({ guildId, playback, soundpad, onBusyChange, t }: Omit<So
             const active = activeIds.has(sound.id);
             return (
               <li key={sound.id} className="relative min-w-0">
-                <button type="button" disabled={Boolean(blocked)} data-active={active || undefined} aria-label={t("play", { name: sound.title })} title={sound.title} onClick={() => void play(sound)} className={`group/sound flex h-16 w-full min-w-0 items-center gap-2.5 border bg-card px-3 ${sound.editable ? "pr-11" : ""} text-left transition-[scale,border-color,background-color] duration-150 ease-out hover:border-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 data-active:border-secondary data-active:bg-secondary/10`}>
+                <button type="button" disabled={Boolean(blocked) || joining} data-active={active || undefined} aria-label={t("play", { name: sound.title })} title={sound.title} onClick={() => void play(sound)} className={`group/sound flex h-16 w-full min-w-0 items-center gap-2.5 border bg-card px-3 ${sound.editable ? "pr-11" : ""} text-left transition-[scale,border-color,background-color] duration-150 ease-out hover:border-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 data-active:border-secondary data-active:bg-secondary/10`}>
                   {active
                     ? <AudioLinesIcon aria-hidden="true" className="size-5 shrink-0 text-secondary motion-safe:animate-pulse" />
                     : <PlayIcon aria-hidden="true" className="size-5 shrink-0 text-muted-foreground group-hover/sound:text-primary" />}

@@ -7,6 +7,8 @@ type Effect = { id: string; soundId: string; pcm: Buffer; gain: number; offset: 
 export type EffectInput = { id: string; soundId: string; pcm: Buffer; gain?: number };
 export type SoundpadSnapshot = { volume: number; activeEffects: { id: string; soundId: string }[] };
 
+export const isEffectPcm = (pcm: Buffer): boolean => pcm.length > 0 && pcm.length <= MAX_EFFECT_PCM_BYTES && pcm.length % 4 === 0;
+
 /**
  * Plays bounded, already decoded s16le 48 kHz stereo effects.
  * Owned by the guild queue so the volume survives the per-song mixer sessions.
@@ -19,7 +21,7 @@ export class SoundpadChannel {
 
   trigger({ id, soundId, pcm, gain = 1 }: EffectInput): void {
     if (!id || !soundId || this.effects.has(id)) throw new Error('Efeito inválido ou duplicado');
-    if (!pcm.length || pcm.length > MAX_EFFECT_PCM_BYTES || pcm.length % 4 !== 0) throw new Error('PCM inválido ou acima de 10 segundos');
+    if (!isEffectPcm(pcm)) throw new Error('PCM inválido ou acima de 10 segundos');
     if (!Number.isFinite(gain) || gain < 0 || gain > 1) throw new Error('Ganho deve estar entre 0 e 1');
     if (this.full) throw new Error('Limite de efeitos simultâneos atingido');
     this.effects.set(id, { id, soundId, pcm, gain, offset: 0 });
@@ -36,6 +38,7 @@ export class SoundpadChannel {
   stop(id: string): void { if (this.effects.delete(id)) this.onChange?.(); }
   /** Silent on purpose: it runs while a session closes, and that transition publishes its own state. */
   clear(): void { this.effects.clear(); }
+  get active(): boolean { return this.effects.size > 0; }
   get full(): boolean { return this.effects.size >= MAX_ACTIVE_EFFECTS; }
   get audible(): boolean { return this.volume > 0 && [...this.effects.values()].some(effect => effect.gain > 0); }
   getSnapshot(): SoundpadSnapshot { return { volume: this.volume, activeEffects: [...this.effects.values()].map(({ id, soundId }) => ({ id, soundId })) }; }

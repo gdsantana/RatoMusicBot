@@ -62,6 +62,7 @@ export function DashboardControlPanel({ displayName, avatarUrl, locale, showLogs
   const [loop, setLoop] = useState<LoopMode>("off");
   const [mixer, setMixer] = useState<MixerState | null>(null);
   const [soundpad, setSoundpad] = useState<SoundpadState | null>(null);
+  const [botInVoice, setBotInVoice] = useState(false);
   const [playbackTarget, setPlaybackTarget] = useState<PlaybackTarget>("discord");
   const [isQueueExpanded, setIsQueueExpanded] = useState(false);
   const [browserSessionId] = useState(() => crypto.randomUUID());
@@ -78,6 +79,7 @@ export function DashboardControlPanel({ displayName, avatarUrl, locale, showLogs
   useEffect(() => {
     setMixer(null);
     setSoundpad(null);
+    setBotInVoice(false);
   }, [selectedGuildId]);
 
   const isBrowserPlayback = playbackTarget === "browser";
@@ -201,6 +203,7 @@ export function DashboardControlPanel({ displayName, avatarUrl, locale, showLogs
       // Soundpad effects publish snapshots too; they must not reset playback messages and errors.
       const { revision: _revision, updatedAt: _updatedAt, soundpad: nextSoundpad, ...playback } = snapshot;
       setSoundpad(nextSoundpad ?? null);
+      setBotInVoice(snapshot.voiceChannelId !== null);
       const playbackKey = JSON.stringify(playback);
       const soundpadKey = JSON.stringify(nextSoundpad);
       const onlySoundpadChanged = playbackKey === latestPlayback && soundpadKey !== latestSoundpad;
@@ -697,7 +700,7 @@ export function DashboardControlPanel({ displayName, avatarUrl, locale, showLogs
             </Tabs.List>
             <Tabs.Content forceMount value="mixer" className="min-h-0 flex-1 data-[state=inactive]:hidden">
               {!isBrowserPlayback && selectedGuildId ? (
-                <MixerPanel key={selectedGuildId} guildId={selectedGuildId} mixer={mixer} soundpad={soundpad} soundpadContainer={soundpadContainer} />
+                <MixerPanel key={selectedGuildId} botInVoice={botInVoice} channel={channels.find((channel) => channel.id === selectedChannelId)} guildId={selectedGuildId} mixer={mixer} soundpad={soundpad} soundpadContainer={soundpadContainer} />
               ) : (
                 <p className="p-3 text-sm text-muted-foreground">{t("emptyCopy")}</p>
               )}
@@ -1158,7 +1161,7 @@ function isMixer(value: unknown): value is MixerState {
   });
 }
 
-function MixerPanel({ guildId, mixer, soundpad, soundpadContainer }: { guildId: string; mixer: MixerState | null; soundpad: SoundpadState | null; soundpadContainer: HTMLElement | null }) {
+function MixerPanel({ botInVoice, channel, guildId, mixer, soundpad, soundpadContainer }: { botInVoice: boolean; channel?: BotVoiceChannel; guildId: string; mixer: MixerState | null; soundpad: SoundpadState | null; soundpadContainer: HTMLElement | null }) {
   const t = useTranslations("dashboard.control.mixer");
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1205,7 +1208,7 @@ function MixerPanel({ guildId, mixer, soundpad, soundpadContainer }: { guildId: 
           <h2 className="text-sm font-bold">{t("title")}</h2>
           <span className="text-[10px] text-muted-foreground">{t("occupancy", { count: tracks.length })}</span>
         </div>
-        <SoundpadDialog container={soundpadContainer} guildId={guildId} playback={mixer?.status ?? "idle"} soundpad={soundpad} />
+        <SoundpadDialog botInVoice={botInVoice} channel={channel} container={soundpadContainer} guildId={guildId} soundpad={soundpad} />
       </div>
       <div className="shrink-0 px-2 pb-2">
         <div className="flex min-w-0 items-center border border-border bg-background focus-within:ring-1 focus-within:ring-ring">

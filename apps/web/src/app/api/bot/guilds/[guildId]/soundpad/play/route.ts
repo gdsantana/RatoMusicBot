@@ -11,9 +11,14 @@ export async function POST(request: Request, context: SoundpadRouteContext) {
   const permission = await requireGuildPermission(guildId, "control_player");
   if (!permission.ok) return permission.response;
 
-  const body = (await getJsonBody(request)) as { soundId?: unknown } | null;
+  const body = (await getJsonBody(request)) as { soundId?: unknown; voiceChannelId?: unknown } | null;
   const soundId = body?.soundId;
   if (typeof soundId !== "string") return soundpadError("INVALID_SOUND_ID", "A soundId is required.", 400);
+  // Only used when the bot is in no channel yet.
+  const voiceChannelId = body?.voiceChannelId;
+  if (voiceChannelId !== undefined && (typeof voiceChannelId !== "string" || !/^[0-9]{1,20}$/.test(voiceChannelId))) {
+    return soundpadError("INVALID_VOICE_CHANNEL", "A valid voiceChannelId is required.", 400);
+  }
 
   const { supabase, user } = permission.context;
   if (!takeCooldown(user.id)) return soundpadError("SOUND_COOLDOWN", "Wait a moment before playing another sound.", 429);
@@ -27,7 +32,7 @@ export async function POST(request: Request, context: SoundpadRouteContext) {
   }
   if (!sound) return soundpadError("SOUND_NOT_FOUND", "Sound was not found.", 404);
 
-  const query = new URLSearchParams({ soundId, gain: String(sound.gain) });
+  const query = new URLSearchParams({ soundId, gain: String(sound.gain), ...(voiceChannelId && { voiceChannelId }) });
   const response = await postToBot(`/guilds/${guildId}/soundpad/play?${query}`, {
     body: sound.pcm as BodyInit,
     headers: { "Content-Type": "application/octet-stream" },

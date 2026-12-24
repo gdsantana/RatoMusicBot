@@ -215,7 +215,9 @@
         "open": "Soundpad",
         "close": "Fechar",
         "title": "Soundpad",
-        "description": "Dispare efeitos sobre a música no canal de voz.",
+        "description": "Toque efeitos no canal de voz, com ou sem música.",
+        "willJoin": "O bot vai entrar em {channel} quando você tocar um som.",
+        "joining": "Entrando em {channel}…",
         "loading": "Carregando sons",
         "retry": "Tentar novamente",
         "search": "Buscar sons",
@@ -229,9 +231,7 @@
         "seconds": "{value, number, ::.0} s",
         "blocked": {
           "permission": "Você pode ver os sons, mas não tem permissão para tocá-los neste servidor.",
-          "idle": "Coloque uma música para tocar no Discord e use o soundpad.",
-          "paused": "Retome a música para usar o soundpad.",
-          "buffering": "A música está carregando. O soundpad libera assim que ela começar."
+          "channel": "Selecione um canal de voz no topo do painel para tocar os sons."
         },
         "categories": {
           "alerts": "Alertas",
@@ -248,7 +248,14 @@
         },
         "errors": {
           "UNKNOWN": "Não foi possível concluir a ação. Tente novamente.",
-          "NOT_PLAYING": "Não há música tocando agora.",
+          "SOUNDPAD_BUSY": "O bot está trocando de música ou reconectando. Tente de novo em instantes.",
+          "NOT_CONNECTED": "O bot não está em um canal de voz.",
+          "VOICE_CHANNEL_REQUIRED": "Selecione um canal de voz para o bot entrar.",
+          "VOICE_CHANNEL_NOT_FOUND": "Esse canal de voz não existe mais. Selecione outro.",
+          "INVALID_VOICE_CHANNEL": "O bot não pode entrar nesse canal. Selecione um canal de voz comum.",
+          "MISSING_VOICE_PERMISSIONS": "O bot não tem permissão para entrar ou falar nesse canal.",
+          "VOICE_CONNECTION_FAILED": "O bot não conseguiu entrar no canal de voz. Tente de novo.",
+          "BOT_NOT_READY": "O bot ainda está iniciando. Tente de novo em instantes.",
           "EFFECT_LIMIT": "Já há três efeitos tocando. Aguarde um terminar.",
           "SOUND_COOLDOWN": "Aguarde um instante antes de tocar outro som.",
           "SOUND_NOT_FOUND": "Este som não existe mais.",
