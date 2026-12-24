@@ -24,9 +24,10 @@ type SoundpadDialogProps = {
 export function SoundpadDialog({ guildId, playback, soundpad }: SoundpadDialogProps) {
   const t = useTranslations("dashboard.control.soundpad");
   const [open, setOpen] = useState(false);
+  const [locked, setLocked] = useState(false);
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={(next) => { if (!locked) setOpen(next); }}>
       <DialogTrigger asChild>
         <Button variant="outline" size="sm" className="shrink-0 text-xs">
           <AudioLinesIcon aria-hidden="true" />{t("open")}
@@ -37,14 +38,14 @@ export function SoundpadDialog({ guildId, playback, soundpad }: SoundpadDialogPr
           <DialogTitle>{t("title")}</DialogTitle>
           <DialogDescription className="text-xs">{t("description")}</DialogDescription>
         </div>
-        <SoundpadPanel guildId={guildId} playback={playback} soundpad={soundpad} t={t} />
+        <SoundpadPanel guildId={guildId} playback={playback} soundpad={soundpad} onBusyChange={setLocked} t={t} />
       </DialogContent>
     </Dialog>
   );
 }
 
 /** Mounted only while the dialog is open, so the catalog is reloaded each time it opens. */
-function SoundpadPanel({ guildId, playback, soundpad, t }: SoundpadDialogProps & { t: SoundpadTranslations }) {
+function SoundpadPanel({ guildId, playback, soundpad, onBusyChange, t }: SoundpadDialogProps & { onBusyChange: (busy: boolean) => void; t: SoundpadTranslations }) {
   const url = `/api/bot/guilds/${encodeURIComponent(guildId)}/soundpad`;
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [loadError, setLoadError] = useState("");
@@ -122,6 +123,7 @@ function SoundpadPanel({ guildId, playback, soundpad, t }: SoundpadDialogProps &
     return (
       <SoundpadSoundForm
         categories={[...new Set(catalog.sounds.filter((sound) => sound.source === "custom").map((sound) => sound.category))]}
+        onBusyChange={onBusyChange}
         onCancel={() => setEditing(null)}
         onDone={(message) => { setEditing(null); setNotice(message); void load(); }}
         sound={editing === "new" ? undefined : editing}
@@ -193,6 +195,8 @@ function VolumeSlider({ disabled, volume, onCommit, t }: { disabled: boolean; vo
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pending = useRef<number | null>(null);
   const sending = useRef(false);
+  const live = useRef(volume);
+  live.current = volume;
   const value = draft ?? volume;
 
   // One request at a time, always ending on the latest value, so an older one can never win.
@@ -201,12 +205,16 @@ function VolumeSlider({ disabled, volume, onCommit, t }: { disabled: boolean; vo
     timer.current = null;
     if (sending.current) return;
     sending.current = true;
+    let before = live.current;
     while (pending.current !== null) {
       const next = pending.current;
       pending.current = null;
+      before = live.current;
       if (!await onCommit(next) && pending.current === null) setDraft(null);
     }
     sending.current = false;
+    // Updates that arrived during the last request were not applied, and may include another user's change.
+    if (live.current !== before && !timer.current) setDraft(null);
   }
   const latestFlush = useRef(flush);
   latestFlush.current = flush;

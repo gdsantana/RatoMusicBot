@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 
 // In-memory stand-ins for the session, the database, the bucket and the bot.
-const state = { insertError: null, removeError: null, tableMissing: false, membership: null, rows: [], files: new Map(), downloads: 0, botCalls: [], botStatus: 200, user: 'user-1' };
+const state = { insertCommits: false, deleteError: null, insertError: null, removeError: null, tableMissing: false, membership: null, rows: [], files: new Map(), downloads: 0, botCalls: [], botStatus: 200, user: 'user-1' };
 const rowsQuery = () => {
   const filters = [];
   const matches = () => state.rows.filter(row => filters.every(([key, value]) => row[key] === value));
@@ -37,6 +37,7 @@ const adminTable = () => {
     select: () => query,
     eq: (key, value) => { filters.push([key, value]); return query; },
     insert: row => { run = () => {
+      if (state.insertCommits) state.rows.push(row);
       if (state.insertError) return { data: null, error: state.insertError };
       if (conflict(row.name)) return { data: null, error: { code: '23505', message: 'duplicate' } };
       const saved = { gain: 1, ...row }; state.rows.push(saved); return { data: saved, error: null };
@@ -46,7 +47,7 @@ const adminTable = () => {
       if (row && conflict(changes.name, row)) return { data: null, error: { code: '23505', message: 'duplicate' } };
       return { data: row ? Object.assign(row, changes) : null, error: null };
     }; return query; },
-    delete: () => { run = () => { const [row] = matches(); state.rows = state.rows.filter(item => item !== row); return { data: row ?? null, error: null }; }; return query; },
+    delete: () => { run = () => { if (state.deleteError) return { data: null, error: state.deleteError }; const [row] = matches(); state.rows = state.rows.filter(item => item !== row); return { data: row ?? null, error: null }; }; return query; },
     single: settle,
     maybeSingle: settle,
     then: (resolve, reject) => settle().then(resolve, reject),
@@ -91,7 +92,7 @@ const post = (route, body, guildId) => route.POST(new Request('http://test', { m
 const customId = '11111111-1111-4111-8111-111111111111';
 let user = 0;
 test.beforeEach(() => {
-  Object.assign(state, { insertError: null, removeError: null, tableMissing: false, membership: dj, rows: [], files: new Map(), downloads: 0, botCalls: [], botStatus: 200, user: `user-${++user}` });
+  Object.assign(state, { insertCommits: false, deleteError: null, insertError: null, removeError: null, tableMissing: false, membership: dj, rows: [], files: new Map(), downloads: 0, botCalls: [], botStatus: 200, user: `user-${++user}` });
 });
 
 test('parseWav returns only the samples and rejects anything but bounded s16le 48 kHz stereo', () => {
@@ -258,6 +259,19 @@ test('upload enforces the guild limit and removes the file when the row cannot b
   assert.equal(await errorCode(await upload(makeWav(400), { name: 'Outro' })), 'SOUND_SAVE_FAILED');
   assert.equal(state.files.size, 1);
 
+  // The row was committed but its response was lost: neither half may be left behind.
+  state.insertCommits = true;
+  assert.equal(await errorCode(await upload(makeWav(400), { name: 'Outro' })), 'SOUND_SAVE_FAILED');
+  assert.equal(state.rows.length, 1);
+  assert.equal(state.files.size, 1);
+  // If it cannot be undone, the row keeps its file and still plays.
+  state.deleteError = { message: 'down' };
+  await upload(makeWav(400), { name: 'Outro' });
+  assert.equal(state.rows.length, 2);
+  assert.ok(state.files.has(state.rows[1].storage_path));
+  state.files.delete(state.rows[1].storage_path);
+
+  Object.assign(state, { insertCommits: false, deleteError: null });
   state.insertError = null;
   state.rows = Array.from({ length: 50 }, (_, i) => ({ guild_id: '1', name: `s${i}` }));
   assert.equal(await errorCode(await upload(makeWav(400), { name: 'Mais um' })), 'SOUND_LIMIT');

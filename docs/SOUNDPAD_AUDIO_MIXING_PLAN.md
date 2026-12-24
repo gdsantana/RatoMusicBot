@@ -213,7 +213,7 @@ Envio:
 2. A rota confere `manage_soundpad` e limita o corpo da requisição antes de carregá-lo na memória.
 3. O servidor valida o WAV de novo e calcula duração e tamanho a partir do conteúdo. A conversão no navegador não é uma barreira de segurança.
 4. O servidor confere a cota, gera o ID, refaz o WAV só com as amostras e grava o arquivo no bucket. Metadados do original não são guardados.
-5. O servidor insere a linha na tabela. Se a inserção falhar, inclusive por nome repetido, ele apaga o arquivo.
+5. O servidor insere a linha na tabela. Se a inserção falhar, ele desfaz as duas partes. O arquivo só é apagado quando a linha com certeza não existe, para nunca sobrar um som listado que não toca.
 
 Remoção: apagar primeiro a linha e depois o arquivo. Se a segunda etapa falhar, sobra um arquivo sem uso, que deve ser registrado no log, mas o som some do catálogo.
 

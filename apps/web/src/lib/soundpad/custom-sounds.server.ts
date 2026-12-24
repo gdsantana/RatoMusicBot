@@ -61,8 +61,15 @@ export async function createSound(input: { category: string; guildId: string; na
     .single();
 
   if (error) {
-    await removeFile(path);
-    return error.code === UNIQUE_VIOLATION ? { ok: false, code: "SOUND_NAME_TAKEN" } : saveFailed("insert", error);
+    if (error.code === UNIQUE_VIOLATION) {
+      await removeFile(path);
+      return { ok: false, code: "SOUND_NAME_TAKEN" };
+    }
+    // A lost response may hide a committed row. A row without its file would be listed but never play.
+    const { error: undoError } = await supabase.from("soundpad_sounds").delete().eq("guild_id", input.guildId).eq("id", id);
+    if (undoError) console.warn("[Soundpad Upload Not Undone]", path, undoError.message);
+    else await removeFile(path);
+    return saveFailed("insert", error);
   }
   return { ok: true, sound: toSound(data as SoundRow) };
 }

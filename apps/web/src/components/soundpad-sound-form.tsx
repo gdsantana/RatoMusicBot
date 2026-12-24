@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
@@ -17,6 +17,8 @@ export type SoundpadTranslations = ReturnType<typeof useTranslations<"dashboard.
 type SoundpadSoundFormProps = {
   /** Existing category names, offered as suggestions. */
   categories: string[];
+  /** While busy the dialog must stay open, or the outcome would be lost. */
+  onBusyChange: (busy: boolean) => void;
   onCancel: () => void;
   onDone: (message: string) => void;
   /** Absent when adding a sound. */
@@ -28,7 +30,7 @@ type SoundpadSoundFormProps = {
 
 type Busy = { step: "converting" | "saving" | "removing" } | { step: "uploading"; percent: number };
 
-export function SoundpadSoundForm({ categories, onCancel, onDone, sound, t, url }: SoundpadSoundFormProps) {
+export function SoundpadSoundForm({ categories, onBusyChange, onCancel, onDone, sound, t, url }: SoundpadSoundFormProps) {
   const [name, setName] = useState(sound?.name ?? "");
   const [category, setCategory] = useState(sound?.category ?? "");
   const [gain, setGain] = useState(Math.round((sound?.gain ?? 1) * 100));
@@ -36,6 +38,13 @@ export function SoundpadSoundForm({ categories, onCancel, onDone, sound, t, url 
   const [confirmingRemoval, setConfirmingRemoval] = useState(false);
   const [busy, setBusy] = useState<Busy | null>(null);
   const [error, setError] = useState("");
+  const isBusy = busy !== null;
+
+  useEffect(() => {
+    onBusyChange(isBusy);
+    return () => onBusyChange(false);
+  }, [isBusy, onBusyChange]);
+
   const complete = Boolean(name.trim() && category.trim() && (sound || file));
 
   async function run(action: () => Promise<string>) {
@@ -52,8 +61,15 @@ export function SoundpadSoundForm({ categories, onCancel, onDone, sound, t, url 
   const submit = () => run(async () => {
     const values = { category: category.trim(), name: name.trim() };
     if (sound) {
+      // Only what changed, so another admin's edit to a different field is not undone.
+      const changes = {
+        ...(values.category !== sound.category && { category: values.category }),
+        ...(values.name !== sound.name && { name: values.name }),
+        ...(gain !== Math.round(sound.gain * 100) && { gain: gain / 100 }),
+      };
+      if (Object.keys(changes).length === 0) return "";
       setBusy({ step: "saving" });
-      await fetchJson(`${url}/${sound.id}`, { method: "PATCH", body: JSON.stringify({ ...values, gain: gain / 100 }) });
+      await fetchJson(`${url}/${sound.id}`, { method: "PATCH", body: JSON.stringify(changes) });
       return t("form.updated", { name: values.name });
     }
     setBusy({ step: "converting" });
