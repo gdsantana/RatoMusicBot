@@ -16,6 +16,7 @@ O soundpad é uma funcionalidade do dashboard. Todas as guilds têm os sons padr
 | 2 | Tabela e bucket no Supabase, sons padrão e rotas de disparo | Implementada |
 | 3 | Diálogo no dashboard | Implementada |
 | 4 | Envio, edição e remoção de sons customizados | Implementada |
+| 5 | Importação de um trecho do YouTube | Implementada |
 
 ## Responsabilidades
 
@@ -34,6 +35,7 @@ Dashboard -> rota web (sessão, permissão, cooldown) -> busca o som -> bot (mix
 |---|---|
 | Mixagem | Reutilizar `MixerSession`, que já atende a fila normal e o mixer. Não criar outra sessão de áudio. |
 | Formato | WAV PCM `s16le`, 48 kHz, estéreo no armazenamento. O bot recebe só o PCM, sem o cabeçalho. |
+| YouTube | O bot baixa e corta o trecho, porque já tem o `yt-dlp`. O web salva o resultado como qualquer outro som. |
 | Decodificação | O navegador converte o arquivo enviado. Nem o web nem o bot precisam de FFmpeg. |
 | Sons customizados | Metadados em `public.soundpad_sounds` e áudio no bucket privado `soundpad`. |
 | Sons padrão | Arquivos em `apps/web/assets/soundpad/`, com catálogo no código. Não ocupam a tabela nem o bucket. |
@@ -55,6 +57,9 @@ Dashboard -> rota web (sessão, permissão, cooldown) -> busca o som -> bot (mix
 | Cooldown por usuário | 500 ms, valor inicial |
 | Sons customizados por guild | 50, valor inicial, cerca de 95 MB no total |
 | Tamanho do WAV | 2 MiB, no bucket e nas rotas |
+| Trecho do YouTube | 0,5 a 10 s, com início nos primeiros 10 minutos do vídeo |
+| Importações do YouTube simultâneas | 2 por bot, para não ocupar os downloads das músicas |
+| Tempo máximo de uma importação | 50 s |
 | Arquivo original escolhido pelo usuário | 5 MB, para não esgotar a memória do navegador ao decodificar |
 
 ## Permissões
@@ -221,13 +226,32 @@ Remoção: apagar primeiro a linha e depois o arquivo. Se a segunda etapa falhar
 - Dois envios simultâneos podem passar um pouco da cota. Isso é aceitável para um limite de uso.
 - Registrar envio, edição e remoção em `command_audit_logs`.
 
+## Fase 5: trecho do YouTube
+
+O formulário permite escolher entre arquivo e YouTube. No segundo caso, recebe link, início e duração. Links com `t=` preenchem o início.
+
+```text
+Dashboard -> POST .../soundpad/sounds/youtube -> bot: POST /soundpad/youtube-clip -> PCM do trecho
+                        |
+                        +-> monta o WAV e salva no Supabase, como na fase 4
+```
+
+- A rota web exige `manage_soundpad` e confere nome e cota antes do download.
+- O web envia só o ID do vídeo, o início e a duração. O bot valida os três de novo e nunca recebe uma URL.
+- O bot usa o mesmo download das músicas, inclusive a alternativa com PO Token, e o encerra assim que tem o trecho.
+- Os pacotes Opus anteriores ao trecho são contados e descartados sem decodificar. A decodificação é dividida para não atrasar a música em curso.
+- Se o vídeo acabar antes, o som fica mais curto. Uma falha no meio do download nunca salva um som incompleto.
+- Depois de salvo, o som não depende mais do YouTube. O link de origem não é guardado.
+- Os termos do YouTube restringem copiar conteúdo sem autorização. O formulário avisa quem importa.
+
 ## Validação
 
 Automática, em `apps/bot/test`, executada pelo CI com `node --import tsx --test test/*.test.cjs`:
 
 - Fase 1, em `soundpad.test.cjs`: mixagem simultânea, redução da música, volume independente, limite, recusa em pausa, fim da música com disparos repetidos, volume mantido entre faixas e publicação do estado.
 - Fase 2, no bot: rotas protegidas, limite de tamanho, PCM inválido e respostas 409.
-- Fases 2 e 4, no web: leitor de WAV, cooldown, permissões, cota, isolamento entre guilds e limpeza do arquivo quando a inserção falha. Ficam em `apps/web/test` e também rodam no CI.
+- Fase 5, em `youtube-clip.test.cjs`: posição e duração do corte, fim do vídeo, falhas, tempo máximo e limite de importações.
+- Fases 2, 4 e 5, no web: leitor de WAV, cooldown, permissões, cota, isolamento entre guilds e limpeza do arquivo quando a inserção falha. Ficam em `apps/web/test` e também rodam no CI.
 
 Manual, em um canal do Discord e em um projeto Supabase de teste:
 

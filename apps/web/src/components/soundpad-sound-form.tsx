@@ -6,10 +6,12 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ApiError, fetchJson } from "@/lib/fetch-json";
 import { convertToWav, uploadSound } from "@/lib/soundpad/convert.client";
 import { MAX_CATEGORY_LENGTH, MAX_NAME_LENGTH, MAX_SOURCE_BYTES } from "@/lib/soundpad/limits";
 import { MAX_DURATION_MS } from "@/lib/soundpad/wav";
+import { formatTime, isClipDuration, isClipStart, MAX_CLIP_START_MS, MIN_CLIP_DURATION_MS, parseTime, parseVideoLink, type YouTubeClip } from "@/lib/soundpad/youtube-clip";
 import type { SoundpadSound } from "@/types/soundpad";
 
 export type SoundpadTranslations = ReturnType<typeof useTranslations<"dashboard.control.soundpad">>;
@@ -28,13 +30,17 @@ type SoundpadSoundFormProps = {
   url: string;
 };
 
-type Busy = { step: "converting" | "saving" | "removing" } | { step: "uploading"; percent: number };
+type Busy = { step: "converting" | "importing" | "saving" | "removing" } | { step: "uploading"; percent: number };
 
 export function SoundpadSoundForm({ categories, onBusyChange, onCancel, onDone, sound, t, url }: SoundpadSoundFormProps) {
   const [name, setName] = useState(sound?.name ?? "");
   const [category, setCategory] = useState(sound?.category ?? "");
   const [gain, setGain] = useState(Math.round((sound?.gain ?? 1) * 100));
+  const [origin, setOrigin] = useState<"file" | "youtube">("file");
   const [file, setFile] = useState<File | null>(null);
+  const [link, setLink] = useState("");
+  const [start, setStart] = useState("0:00");
+  const [seconds, setSeconds] = useState("5");
   const [confirmingRemoval, setConfirmingRemoval] = useState(false);
   const [busy, setBusy] = useState<Busy | null>(null);
   const [error, setError] = useState("");
@@ -45,7 +51,7 @@ export function SoundpadSoundForm({ categories, onBusyChange, onCancel, onDone, 
     return () => onBusyChange(false);
   }, [isBusy, onBusyChange]);
 
-  const complete = Boolean(name.trim() && category.trim() && (sound || file));
+  const complete = Boolean(name.trim() && category.trim() && (sound || (origin === "file" ? file : link.trim())));
 
   async function run(action: () => Promise<string>) {
     if (busy) return;
@@ -72,6 +78,12 @@ export function SoundpadSoundForm({ categories, onBusyChange, onCancel, onDone, 
       await fetchJson(`${url}/${sound.id}`, { method: "PATCH", body: JSON.stringify(changes) });
       return t("form.updated", { name: values.name });
     }
+    if (origin === "youtube") {
+      const clip = readClip(link, start, seconds);
+      setBusy({ step: "importing" });
+      await fetchJson(`${url}/youtube`, { method: "POST", body: JSON.stringify({ ...values, ...clip }) });
+      return t("form.added", { name: values.name });
+    }
     setBusy({ step: "converting" });
     const wav = await convertToWav(file!);
     setBusy({ step: "uploading", percent: 0 });
@@ -90,6 +102,37 @@ export function SoundpadSoundForm({ categories, onBusyChange, onCancel, onDone, 
       <h3 className="text-sm font-bold">{sound ? t("form.editTitle") : t("form.addTitle")}</h3>
 
       {!sound && (
+        <ToggleGroup type="single" variant="outline" aria-label={t("form.origin")} disabled={Boolean(busy)} value={origin} onValueChange={(value) => { if (value) { setOrigin(value as typeof origin); setError(""); } }}>
+          <ToggleGroupItem value="file" className="data-[state=on]:border-secondary data-[state=on]:text-secondary">{t("form.originFile")}</ToggleGroupItem>
+          <ToggleGroupItem value="youtube" className="data-[state=on]:border-secondary data-[state=on]:text-secondary">YouTube</ToggleGroupItem>
+        </ToggleGroup>
+      )}
+      {!sound && origin === "youtube" && (
+        <>
+          <Field>
+            <FieldLabel htmlFor="soundpad-link">{t("form.link")}</FieldLabel>
+            <Input id="soundpad-link" inputMode="url" required autoFocus disabled={Boolean(busy)} placeholder="https://www.youtube.com/watch?v=…" value={link} onChange={(event) => {
+              setLink(event.target.value);
+              setError("");
+              // Links shared "at the current time" already say where the excerpt starts.
+              const linkStart = parseVideoLink(event.target.value)?.startMs;
+              if (linkStart) setStart(formatTime(linkStart));
+            }} />
+          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field>
+              <FieldLabel htmlFor="soundpad-start">{t("form.start")}</FieldLabel>
+              <Input id="soundpad-start" required disabled={Boolean(busy)} aria-describedby="soundpad-clip-hint" value={start} onChange={(event) => setStart(event.target.value)} />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="soundpad-seconds">{t("form.duration")}</FieldLabel>
+              <Input id="soundpad-seconds" type="number" required min={MIN_CLIP_DURATION_MS / 1000} max={MAX_DURATION_MS / 1000} step="0.1" disabled={Boolean(busy)} aria-describedby="soundpad-clip-hint" value={seconds} onChange={(event) => setSeconds(event.target.value)} />
+            </Field>
+          </div>
+          <FieldDescription id="soundpad-clip-hint" className="text-xs">{t("form.clipHint", { minutes: MAX_CLIP_START_MS / 60_000, seconds: MAX_DURATION_MS / 1000 })}</FieldDescription>
+        </>
+      )}
+      {!sound && origin === "file" && (
         <Field>
           <FieldLabel htmlFor="soundpad-file">{t("form.file")}</FieldLabel>
           <Input id="soundpad-file" type="file" accept="audio/*" required autoFocus disabled={Boolean(busy)} aria-describedby="soundpad-file-hint" onChange={(event) => {
@@ -142,6 +185,15 @@ export function SoundpadSoundForm({ categories, onBusyChange, onCancel, onDone, 
       )}
     </form>
   );
+}
+
+function readClip(link: string, start: string, seconds: string): YouTubeClip {
+  const video = parseVideoLink(link);
+  if (!video) throw new ApiError("Not a YouTube video link", "INVALID_YOUTUBE_LINK", 0);
+  const startMs = parseTime(start);
+  const durationMs = Math.round(Number(seconds) * 1000);
+  if (!isClipStart(startMs) || !isClipDuration(durationMs)) throw new ApiError("Excerpt outside the limits", "INVALID_CLIP", 0);
+  return { videoId: video.videoId, startMs, durationMs };
 }
 
 function suggestName(file: File | null): string {

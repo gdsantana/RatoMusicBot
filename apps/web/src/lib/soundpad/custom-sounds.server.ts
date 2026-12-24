@@ -24,6 +24,14 @@ export function cleanText(value: unknown, maxLength: number): string | null {
 export const cleanName = (value: unknown) => cleanText(value, MAX_NAME_LENGTH);
 export const cleanCategory = (value: unknown) => cleanText(value, MAX_CATEGORY_LENGTH);
 
+/** Tells why a new sound would be refused, or null. The unique index still has the final say on the name. */
+export async function checkNewSound(guildId: string, name: string): Promise<SaveError | null> {
+  const { data, error } = await createSupabaseAdminClient().from("soundpad_sounds").select("name").eq("guild_id", guildId);
+  if (error || !data) return saveFailed("check", error).code;
+  if (data.length >= MAX_CUSTOM_SOUNDS) return "SOUND_LIMIT";
+  return (data as { name: string }[]).some((sound) => sound.name.toLowerCase() === name.toLowerCase()) ? "SOUND_NAME_TAKEN" : null;
+}
+
 /** Throws WavError when the audio is not acceptable. */
 export async function createSound(input: { category: string; guildId: string; name: string; userId: string; wav: Uint8Array }): Promise<SaveResult> {
   const { durationMs, pcm } = parseWav(input.wav);
@@ -31,13 +39,9 @@ export async function createSound(input: { category: string; guildId: string; na
   const file = encodeWav(pcm);
   const supabase = createSupabaseAdminClient();
 
-  const { count, error: countError } = await supabase
-    .from("soundpad_sounds")
-    .select("id", { count: "exact", head: true })
-    .eq("guild_id", input.guildId);
-  if (countError || count === null) return saveFailed("count", countError);
-  // Two simultaneous uploads may exceed this by one, which is fine for a usage limit.
-  if (count >= MAX_CUSTOM_SOUNDS) return { ok: false, code: "SOUND_LIMIT" };
+  // Two simultaneous uploads may exceed the limit by one, which is fine for a usage limit.
+  const refusal = await checkNewSound(input.guildId, input.name);
+  if (refusal) return { ok: false, code: refusal };
 
   const id = randomUUID();
   const path = `${input.guildId}/${id}.wav`;

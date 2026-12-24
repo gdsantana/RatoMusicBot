@@ -3,6 +3,7 @@ import "server-only";
 import { NextResponse } from "next/server";
 import { toJsonResponse } from "@/lib/api/bot-route";
 import { fetchBotApi } from "@/lib/bot-api";
+import type { YouTubeClip } from "@/lib/soundpad/youtube-clip";
 
 export type SoundpadRouteContext = {
   params: Promise<{
@@ -24,9 +25,23 @@ export async function postToBot(path: string, init: RequestInit): Promise<NextRe
   try {
     return await toJsonResponse(await fetchBotApi(path, { ...init, method: "POST" }));
   } catch (error) {
-    console.warn("[Soundpad Bot Request Failed]", error instanceof Error ? error.message : error);
-    return soundpadError("BOT_API_UNAVAILABLE", "Bot API is unavailable.", 502);
+    return botUnavailable(error);
   }
+}
+
+/** Returns the excerpt as PCM, or the response to send when the bot refuses it. */
+export async function fetchYouTubeClip(clip: YouTubeClip): Promise<Uint8Array | NextResponse> {
+  try {
+    const response = await fetchBotApi("/soundpad/youtube-clip", { method: "POST", body: JSON.stringify(clip) });
+    return response.ok ? new Uint8Array(await response.arrayBuffer()) : await toJsonResponse(response);
+  } catch (error) {
+    return botUnavailable(error);
+  }
+}
+
+function botUnavailable(error: unknown): NextResponse {
+  console.warn("[Soundpad Bot Request Failed]", error instanceof Error ? error.message : error);
+  return soundpadError("BOT_API_UNAVAILABLE", "Bot API is unavailable.", 502);
 }
 
 const saveErrors = {

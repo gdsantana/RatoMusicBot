@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 
 // In-memory stand-ins for the session, the database, the bucket and the bot.
-const state = { insertCommits: false, deleteError: null, insertError: null, removeError: null, tableMissing: false, membership: null, rows: [], files: new Map(), downloads: 0, botCalls: [], botStatus: 200, user: 'user-1' };
+const state = { insertCommits: false, deleteError: null, insertError: null, removeError: null, tableMissing: false, membership: null, rows: [], files: new Map(), downloads: 0, botCalls: [], botReply: null, botStatus: 200, user: 'user-1' };
 const rowsQuery = () => {
   const filters = [];
   const matches = () => state.rows.filter(row => filters.every(([key, value]) => row[key] === value));
@@ -29,7 +29,7 @@ const supabase = {
 // Writes go through the admin client, like in production.
 const adminTable = () => {
   const filters = [];
-  let run = () => ({ data: null, count: matches().length, error: null });
+  let run = () => ({ data: matches(), error: null });
   const matches = () => state.rows.filter(row => filters.every(([key, value]) => row[key] === value));
   const conflict = (name, except) => state.rows.some(row => row !== except && row.guild_id === '1' && row.name.toLowerCase() === name?.toLowerCase());
   const settle = async () => run();
@@ -65,7 +65,7 @@ const stub = (path, exports) => {
 };
 stub('../src/lib/supabase/server.ts', { createSupabaseServerClient: async () => supabase });
 stub('../src/lib/supabase/admin.ts', { createSupabaseAdminClient: () => admin });
-stub('../src/lib/bot-api.ts', { fetchBotApi: async (path, init) => { state.botCalls.push({ path, init }); return Response.json({ ok: state.botStatus === 200 }, { status: state.botStatus }); } });
+stub('../src/lib/bot-api.ts', { fetchBotApi: async (path, init) => { state.botCalls.push({ path, init }); if (state.botReply) return state.botReply(); return Response.json({ ok: state.botStatus === 200 }, { status: state.botStatus }); } });
 
 const { encodeWav, parseWav } = require('../src/lib/soundpad/wav.ts');
 const { DEFAULT_SOUNDS } = require('../src/lib/soundpad/default-sounds.ts');
@@ -75,6 +75,8 @@ const catalogRoute = require(`${base}/route.ts`);
 const playRoute = require(`${base}/play/route.ts`);
 const volumeRoute = require(`${base}/volume/route.ts`);
 const soundsRoute = require(`${base}/sounds/route.ts`);
+const youtubeRoute = require(`${base}/sounds/youtube/route.ts`);
+const { formatTime, parseTime, parseVideoLink } = require('../src/lib/soundpad/youtube-clip.ts');
 const soundRoute = require(`${base}/sounds/[soundId]/route.ts`);
 
 function makeWav(pcmBytes, { rate = 48000, channels = 2, bits = 16, format = 1 } = {}) {
@@ -92,7 +94,7 @@ const post = (route, body, guildId) => route.POST(new Request('http://test', { m
 const customId = '11111111-1111-4111-8111-111111111111';
 let user = 0;
 test.beforeEach(() => {
-  Object.assign(state, { insertCommits: false, deleteError: null, insertError: null, removeError: null, tableMissing: false, membership: dj, rows: [], files: new Map(), downloads: 0, botCalls: [], botStatus: 200, user: `user-${++user}` });
+  Object.assign(state, { insertCommits: false, deleteError: null, insertError: null, removeError: null, tableMissing: false, membership: dj, rows: [], files: new Map(), downloads: 0, botCalls: [], botReply: null, botStatus: 200, user: `user-${++user}` });
 });
 
 test('parseWav returns only the samples and rejects anything but bounded s16le 48 kHz stereo', () => {
@@ -304,4 +306,61 @@ test('editing and removing stay inside the guild and validate every field', asyn
   state.removeError = { message: 'down' };
   assert.equal((await change('DELETE', customId)).status, 200);
   assert.equal(state.rows.length, 0);
+});
+
+const videoId = 'dQw4w9WgXcQ';
+const importClip = (fields = {}, guildId) =>
+  youtubeRoute.POST(new Request('http://test', { method: 'POST', body: JSON.stringify({ name: 'Oi', category: 'Memes', videoId, startMs: 83000, durationMs: 1000, ...fields }) }), context(guildId));
+
+test('a YouTube excerpt is saved like an uploaded sound', async () => {
+  state.membership = owner;
+  state.botReply = () => new Response(Buffer.alloc(192000, 1), { headers: { 'Content-Type': 'application/octet-stream' } });
+  const response = await importClip();
+  assert.equal(response.status, 201);
+  const { sound } = (await response.json()).data;
+  assert.deepEqual({ ...sound, id: '' }, { id: '', name: 'Oi', category: 'Memes', durationMs: 1000, gain: 1, source: 'custom' });
+  assert.equal(parseWav(state.files.get(`1/${sound.id}.wav`)).durationMs, 1000);
+  assert.equal(state.botCalls[0].path, '/soundpad/youtube-clip');
+  assert.deepEqual(JSON.parse(state.botCalls[0].init.body), { videoId, startMs: 83000, durationMs: 1000 });
+});
+
+test('a YouTube import is refused before the download whenever possible', async () => {
+  state.membership = dj;
+  assert.equal((await importClip()).status, 403);
+  state.membership = owner;
+  for (const fields of [{ name: '' }, { category: 1 }]) assert.equal(await errorCode(await importClip(fields)), 'INVALID_SOUND');
+  for (const value of ['x', `${videoId}&`, null, 5]) assert.equal(await errorCode(await importClip({ videoId: value })), 'INVALID_YOUTUBE_LINK');
+  for (const fields of [{ startMs: -1 }, { startMs: 600001 }, { startMs: '0' }, { durationMs: 10001 }, { durationMs: 0 }, { durationMs: 1000.5 }]) assert.equal(await errorCode(await importClip(fields)), 'INVALID_CLIP');
+  state.rows = [{ guild_id: '1', name: 'OI' }];
+  assert.equal(await errorCode(await importClip()), 'SOUND_NAME_TAKEN');
+  state.rows = Array.from({ length: 50 }, (_, i) => ({ guild_id: '1', name: `s${i}` }));
+  assert.equal(await errorCode(await importClip()), 'SOUND_LIMIT');
+  assert.equal(state.botCalls.length, 0);
+
+  state.rows = [];
+  state.botReply = () => Response.json({ ok: false, error: { code: 'YOUTUBE_FAILED' } }, { status: 502 });
+  const failed = await importClip();
+  assert.equal(failed.status, 502);
+  assert.equal(await errorCode(failed), 'YOUTUBE_FAILED');
+  state.botReply = () => { throw new Error('down'); };
+  assert.equal(await errorCode(await importClip()), 'BOT_API_UNAVAILABLE');
+  assert.equal(state.files.size, 0);
+  assert.equal(state.rows.length, 0);
+});
+
+test('video links and times are read the way people write them', () => {
+  const links = {
+    [`https://www.youtube.com/watch?v=${videoId}&list=PL1&t=83s`]: 83000,
+    [`youtu.be/${videoId}?si=abc&t=1m23s`]: 83000,
+    [`  https://music.youtube.com/watch?v=${videoId} `]: null,
+    [`https://youtube.com/shorts/${videoId}`]: null,
+    [`https://www.youtube.com/embed/${videoId}?start=5`]: 5000,
+    [`https://youtu.be/${videoId}?t=abc`]: null,
+  };
+  for (const [link, startMs] of Object.entries(links)) assert.deepEqual(parseVideoLink(link), { videoId, startMs }, link);
+  for (const link of ['', 'uma música', 'https://www.youtube.com/', 'https://youtu.be/curto', `https://example.com/watch?v=${videoId}`, 'https://www.youtube.com/playlist?list=PL1']) assert.equal(parseVideoLink(link), null, link);
+
+  for (const [text, ms] of [['83', 83000], ['1:23', 83000], ['0:00', 0], ['1:23,5', 83500], ['1:02:03.25', 3723250], ['', null], ['1:', null], ['-5', null], ['abc', null]]) assert.equal(parseTime(text), ms, text);
+  assert.equal(formatTime(83000), '1:23');
+  assert.equal(formatTime(5000), '0:05');
 });
