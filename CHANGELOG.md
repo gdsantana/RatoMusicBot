@@ -1,5 +1,22 @@
 # Changelog
 
+## [2.4.0](https://github.com/gdsantana/RatoMusicBot/compare/v2.3.0...v2.4.0) (2026-12-25)
+
+
+### Features
+
+* adiciona soundpad com sons customizados ao mixer ([#51](https://github.com/gdsantana/RatoMusicBot/issues/51)) ([3b49202](https://github.com/gdsantana/RatoMusicBot/commit/3b4920298f4d3ba89aba3414b7e62995b5744708))
+
+
+### Bug Fixes
+
+* atualiza a lista de servidores ao acessar o dashboard ([#52](https://github.com/gdsantana/RatoMusicBot/issues/52)) ([c30cd04](https://github.com/gdsantana/RatoMusicBot/commit/c30cd042397131947bfda73f66f45ba146b7f87b))
+
+
+### Performance Improvements
+
+* comandos e dados do dashboard sem esperar o Supabase ([#53](https://github.com/gdsantana/RatoMusicBot/issues/53)) ([4c49f45](https://github.com/gdsantana/RatoMusicBot/commit/4c49f455b346bd6ac02fb245337e1db716d7d479))
+
 ## [2.3.0](https://github.com/gdsantana/RatoMusicBot/compare/v2.2.1...v2.3.0) (2026-12-23)
 
 
