@@ -33,7 +33,7 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
   // Sent with the page so the browser does not need more requests before the first render.
   // Failures become null and the dashboard requests the data again.
   const showLogs = canViewOperationalLogs(auth.context);
-  const [initialGuilds, initialPlaylists] = await Promise.all([
+  const [botGuilds, initialPlaylists] = await Promise.all([
     getBotGuilds(memberships).catch(() => null),
     listPlaylists(auth.context, { limit: PLAYLIST_PAGE_SIZE, offset: 0, search: null }).catch(() => null),
   ]);
@@ -42,7 +42,7 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
 
   return (
     <main className="relative flex h-dvh flex-col overflow-hidden bg-transparent text-foreground">
-      <DashboardControlPanel avatarUrl={avatarUrl} displayName={displayName} initialGuilds={initialGuilds} initialPlaylists={initialPlaylists} locale={locale} showLogs={showLogs} />
+      <DashboardControlPanel avatarUrl={avatarUrl} displayName={displayName} hasOtherGuilds={botGuilds?.hasOthers ?? false} initialGuilds={botGuilds?.guilds ?? null} initialPlaylists={initialPlaylists} locale={locale} showLogs={showLogs} />
     </main>
   );
 }

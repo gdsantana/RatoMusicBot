@@ -37,6 +37,6 @@ export async function POST(request: Request, context: SoundpadRouteContext) {
     body: sound.pcm as BodyInit,
     headers: { "Content-Type": "application/octet-stream" },
   });
-  await logCommandAudit(supabase, { command: "soundpad-play", guildId, status: response.ok ? "success" : "failed", userId: user.id });
+  logCommandAudit(supabase, { command: "soundpad-play", guildId, status: response.ok ? "success" : "failed", userId: user.id });
   return response;
 }

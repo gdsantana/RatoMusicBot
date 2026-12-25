@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 
 // In-memory stand-ins for the session, the database, the bucket and the bot.
-const state = { insertCommits: false, deleteError: null, insertError: null, removeError: null, tableMissing: false, membership: null, rows: [], files: new Map(), downloads: 0, botCalls: [], botReply: null, botStatus: 200, user: 'user-1' };
+const state = { audits: [], insertCommits: false, deleteError: null, insertError: null, removeError: null, tableMissing: false, membership: null, rows: [], files: new Map(), downloads: 0, botCalls: [], botReply: null, botStatus: 200, user: 'user-1' };
 const rowsQuery = () => {
   const filters = [];
   const matches = () => state.rows.filter(row => filters.every(([key, value]) => row[key] === value));
@@ -17,13 +17,11 @@ const rowsQuery = () => {
   return query;
 };
 const supabase = {
-  auth: { getUser: async () => ({ data: { user: state.user ? { id: state.user } : null }, error: null }) },
+  auth: { getSession: async () => ({ data: { session: state.user ? { access_token: state.user, expires_at: 0 } : null }, error: null }) },
   from(table) {
     if (table === 'soundpad_sounds') return rowsQuery();
-    if (table === 'command_audit_logs') return { insert: async () => ({ error: null }) };
-    const data = table === 'platform_allowed_users' ? { user_id: state.user } : state.membership;
-    const query = { select: () => query, eq: () => query, maybeSingle: async () => ({ data, error: null }) };
-    return query;
+    if (table === 'command_audit_logs') return { insert: async row => { state.audits.push(row); return { error: null }; } };
+    throw new Error(`Unexpected table ${table}`);
   },
 };
 // Writes go through the admin client, like in production.
@@ -63,6 +61,9 @@ const stub = (path, exports) => {
   const filename = require.resolve(path);
   require.cache[filename] = { id: filename, filename, loaded: true, exports };
 };
+// Outside a server there is no response to wait for.
+stub('next/server', { ...require('next/server'), after: task => void task() });
+stub('../src/lib/auth/access.ts', { getAccess: async user => ({ ok: true, canViewLogs: false, memberships: new Map(state.membership ? [['1', state.membership], ['2', { ...state.membership, guild_id: '2' }]] : []), supabase, user: { id: user, user_metadata: {} } }) });
 stub('../src/lib/supabase/server.ts', { createSupabaseServerClient: async () => supabase });
 stub('../src/lib/supabase/admin.ts', { createSupabaseAdminClient: () => admin });
 stub('../src/lib/bot-api.ts', { fetchBotApi: async (path, init) => { state.botCalls.push({ path, init }); if (state.botReply) return state.botReply(); return Response.json({ ok: state.botStatus === 200 }, { status: state.botStatus }); } });
@@ -94,7 +95,7 @@ const post = (route, body, guildId) => route.POST(new Request('http://test', { m
 const customId = '11111111-1111-4111-8111-111111111111';
 let user = 0;
 test.beforeEach(() => {
-  Object.assign(state, { insertCommits: false, deleteError: null, insertError: null, removeError: null, tableMissing: false, membership: dj, rows: [], files: new Map(), downloads: 0, botCalls: [], botReply: null, botStatus: 200, user: `user-${++user}` });
+  Object.assign(state, { audits: [], insertCommits: false, deleteError: null, insertError: null, removeError: null, tableMissing: false, membership: dj, rows: [], files: new Map(), downloads: 0, botCalls: [], botReply: null, botStatus: 200, user: `user-${++user}` });
 });
 
 test('parseWav returns only the samples and rejects anything but bounded s16le 48 kHz stereo', () => {
@@ -157,6 +158,7 @@ test('play sends a default sound to the bot as PCM and enforces the cooldown', a
   assert.equal(call.path, '/guilds/1/soundpad/play?soundId=laser&gain=0.7');
   assert.equal(call.init.headers['Content-Type'], 'application/octet-stream');
   assert.equal(call.init.body.byteLength, 96000);
+  assert.deepEqual(state.audits.map(({ command, status }) => [command, status]), [['soundpad-play', 'success']]);
 
   assert.equal((await post(playRoute, { soundId: 'laser' })).status, 429);
   assert.equal(state.botCalls.length, 1);

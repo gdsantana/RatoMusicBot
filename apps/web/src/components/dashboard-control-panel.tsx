@@ -40,6 +40,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 type DashboardControlPanelProps = {
   displayName: string;
   avatarUrl: string | null;
+  /** The bot is in guilds where the user has no membership yet. */
+  hasOtherGuilds: boolean;
   /** Null when the server could not load them; the browser requests them again. */
   initialGuilds: BotGuild[] | null;
   initialPlaylists: PlaylistsPage | null;
@@ -56,7 +58,7 @@ const EVENTS_RETRY_MS = 3000;
 const EVENTS_MAX_RETRY_MS = 60_000;
 const LINK_PREFETCH_DELAY_MS = 200;
 
-export function DashboardControlPanel({ displayName, avatarUrl, initialGuilds, initialPlaylists, locale, showLogs }: DashboardControlPanelProps) {
+export function DashboardControlPanel({ displayName, avatarUrl, hasOtherGuilds, initialGuilds, initialPlaylists, locale, showLogs }: DashboardControlPanelProps) {
   const t = useTranslations("dashboard.control");
   const [guilds, setGuilds] = useState<BotGuild[]>(() => initialGuilds?.filter((guild) => guild.available) ?? []);
   const [channels, setChannels] = useState<BotVoiceChannel[]>([]);
@@ -177,6 +179,26 @@ export function DashboardControlPanel({ displayName, avatarUrl, initialGuilds, i
       ignore = true;
     };
   }, [initialGuilds, t]);
+
+  // The page does not wait for Discord. Guilds joined after the last sync appear when this answers.
+  useEffect(() => {
+    if (!initialGuilds || !hasOtherGuilds) return;
+    let ignore = false;
+
+    fetchJson<BotGuildsResponse>("/api/bot/guilds").then(({ data }) => {
+      const known = new Set(initialGuilds.map((guild) => guild.id));
+      const joined = data.guilds.filter((guild) => guild.available && !known.has(guild.id));
+      if (ignore || joined.length === 0) return;
+
+      const hadGuilds = initialGuilds.some((guild) => guild.available);
+      setGuilds((current) => [...current, ...joined]);
+      if (hadGuilds) return;
+      setStatusMessage(t("status.guildsReady"));
+      if (joined.length === 1) setSelectedGuildId(joined[0].id);
+    }).catch(() => {});
+
+    return () => { ignore = true; };
+  }, [hasOtherGuilds, initialGuilds, t]);
 
   // The bot resolves the video while the user moves to the button, so playing it does not wait for YouTube.
   useEffect(() => {

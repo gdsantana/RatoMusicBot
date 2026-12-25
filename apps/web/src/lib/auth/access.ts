@@ -15,7 +15,13 @@ export type GuildMembership = {
 
 type TokenHeader = { alg?: string; kid?: string };
 type TokenClaims = { email?: string; exp: number; role?: string; sub: string; user_metadata?: Record<string, unknown> };
-export type AccessUser = { email?: string; id: string; user_metadata: Record<string, unknown> };
+export type AccessUser = {
+  /** Missing until Supabase confirms the session: tokens only carry `user_metadata`, which users can edit. */
+  discordUserId?: string;
+  email?: string;
+  id: string;
+  user_metadata: Record<string, unknown>;
+};
 
 export type Access =
   | {
@@ -170,7 +176,13 @@ async function requestAccess(accessToken: string): Promise<Access> {
     canViewLogs: (platform.data as { can_view_logs?: boolean }).can_view_logs === true,
     memberships: new Map((memberships.data as GuildMembership[]).map((membership) => [membership.guild_id, membership])),
     supabase,
-    user: { email: user.email, id: user.id, user_metadata: user.user_metadata },
+    user: {
+      // `identities` is controlled by the auth provider.
+      discordUserId: user.identities?.find((identity) => identity.provider === "discord")?.id,
+      email: user.email,
+      id: user.id,
+      user_metadata: user.user_metadata,
+    },
   };
 }
 

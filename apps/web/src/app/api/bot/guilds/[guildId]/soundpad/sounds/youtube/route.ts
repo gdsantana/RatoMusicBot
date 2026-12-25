@@ -31,11 +31,11 @@ export async function POST(request: Request, context: SoundpadRouteContext) {
   const audit = (status: string) => logCommandAudit(supabase, { command: "soundpad-youtube", guildId, status, userId: user.id });
   const clip = await fetchYouTubeClip({ durationMs, startMs, videoId });
   if (clip instanceof NextResponse) {
-    await audit("failed");
+    audit("failed");
     return clip;
   }
 
   const result = await createSound({ category, guildId, name, userId: user.id, wav: encodeWav(clip) });
-  await audit(result.ok ? "success" : "failed");
+  audit(result.ok ? "success" : "failed");
   return result.ok ? NextResponse.json({ ok: true, data: { sound: result.sound } }, { status: 201 }) : saveError(result.code);
 }

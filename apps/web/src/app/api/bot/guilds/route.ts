@@ -19,12 +19,14 @@ export async function GET() {
   }
 
   const data = (await response.json()) as BotGuildsResponse;
-  const allowedGuildIds = new Set(auth.context.memberships.keys());
+  const { accessToken, memberships, user } = auth.context;
+  const allowedGuildIds = new Set(memberships.keys());
+  const newGuildIds = data.data.guilds.filter((guild) => guild.available && !allowedGuildIds.has(guild.id)).map((guild) => guild.id);
 
-  if (data.data.guilds.some((guild) => guild.available && !allowedGuildIds.has(guild.id))) {
+  if (newGuildIds.length > 0) {
     try {
-      const newGuildIds = await syncNewGuildMemberships({ knownGuildIds: allowedGuildIds, user: auth.context.user });
-      newGuildIds.forEach((guildId) => allowedGuildIds.add(guildId));
+      const joinedGuildIds = await syncNewGuildMemberships({ accessToken, knownGuildIds: allowedGuildIds, newGuildIds, user });
+      joinedGuildIds.forEach((guildId) => allowedGuildIds.add(guildId));
     } catch (error) {
       // Best effort: guilds that already have a membership must keep loading.
       console.warn("[Discord Guild Sync Failed]", error instanceof Error ? error.message : error);

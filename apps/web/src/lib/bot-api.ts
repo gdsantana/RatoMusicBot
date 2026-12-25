@@ -28,13 +28,19 @@ export async function getBotHealth(): Promise<BotHealthResponse> {
   }
 }
 
-/** Lists the guilds of the bot that are in `allowed`. Fails fast so a stalled bot does not hold the page. */
-export async function getBotGuilds(allowed: ReadonlyMap<string, unknown>): Promise<BotGuild[]> {
+/**
+ * Lists the guilds of the bot that are in `allowed`. Fails fast so a stalled bot does not hold the page.
+ * `hasOthers` tells whether the bot is in more guilds, which the user may have joined after the last sync.
+ */
+export async function getBotGuilds(allowed: ReadonlyMap<string, unknown>): Promise<{ guilds: BotGuild[]; hasOthers: boolean }> {
   const response = await fetchBotApi("/guilds", { signal: AbortSignal.timeout(1500) });
   if (!response.ok) throw new Error(`Bot guilds request failed with HTTP ${response.status}.`);
 
   const { data } = (await response.json()) as BotGuildsResponse;
-  return data.guilds.filter((guild) => allowed.has(guild.id));
+  return {
+    guilds: data.guilds.filter((guild) => allowed.has(guild.id)),
+    hasOthers: data.guilds.some((guild) => guild.available && !allowed.has(guild.id)),
+  };
 }
 
 export async function fetchBotApi(path: string, init: RequestInit = {}): Promise<Response> {
