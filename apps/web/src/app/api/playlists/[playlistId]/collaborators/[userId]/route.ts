@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requirePlatformAccess } from "@/lib/auth/permissions";
 import { getAccessStatusCode, getPlaylistAccess, hasPlaylistAccess } from "@/lib/playlists/permissions";
-import { clearPlaylistCache } from "@/lib/playlists/queries";
+import { invalidatePlaylists } from "@/lib/playlists/queries";
 import { jsonError, toPlaylistCollaborator } from "@/lib/playlists/responses";
 import { getCollaboratorRole, isUuid } from "@/lib/playlists/validation";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -61,7 +61,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     .select(collaboratorSelect)
     .maybeSingle();
 
-  clearPlaylistCache();
+  invalidatePlaylists(playlistId);
 
   if (error) {
     return jsonError("PLAYLIST_COLLABORATOR_UPDATE_FAILED", "Failed to update playlist collaborator.", 500);
@@ -114,7 +114,7 @@ export async function DELETE(_request: Request, context: RouteContext) {
     .select(collaboratorSelect)
     .maybeSingle();
 
-  clearPlaylistCache();
+  invalidatePlaylists(playlistId);
 
   if (error) {
     return jsonError("PLAYLIST_COLLABORATOR_DELETE_FAILED", "Failed to remove playlist collaborator.", 500);

@@ -4,9 +4,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { PlaylistAccess, PlaylistCollaboratorRow, PlaylistRow } from "@/types/playlists";
 
 export const playlistSelect = "id, owner_id, name, description, visibility, items_count, created_at, updated_at";
-/** Filter `playlist_collaborators.user_id` by the current user when selecting this. */
-export const playlistWithRoleSelect = `${playlistSelect}, playlist_collaborators(role)`;
-export type PlaylistWithRoleRow = PlaylistRow & { playlist_collaborators: Pick<PlaylistCollaboratorRow, "role">[] };
+export const playlistWithRoleSelect = `${playlistSelect}, playlist_collaborators(user_id, role)`;
+export type PlaylistWithRoleRow = PlaylistRow & { playlist_collaborators: Pick<PlaylistCollaboratorRow, "role" | "user_id">[] };
 
 export type PlaylistAccessResult =
   | {
@@ -72,7 +71,7 @@ export async function getPlaylistAccess(
 }
 
 export function getRowAccess(playlist: PlaylistWithRoleRow, userId: string): PlaylistAccess | null {
-  return playlist.owner_id === userId ? "owner" : playlist.playlist_collaborators[0]?.role ?? null;
+  return playlist.owner_id === userId ? "owner" : playlist.playlist_collaborators.find((collaborator) => collaborator.user_id === userId)?.role ?? null;
 }
 
 export function hasPlaylistAccess(access: PlaylistAccess, requiredAccess: PlaylistAccess): boolean {

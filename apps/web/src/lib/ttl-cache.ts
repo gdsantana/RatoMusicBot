@@ -30,6 +30,23 @@ export class TtlCache<T> {
     return entry.value;
   }
 
+  has(key: string): boolean {
+    const entry = this.entries.get(key);
+    return entry !== undefined && Date.now() - entry.storedAt < this.options.ttlMs;
+  }
+
+  /** Stores a value obtained elsewhere. */
+  set(key: string, value: T): void {
+    this.pending.delete(key);
+    this.store(key, value);
+  }
+
+  deleteWhere(matches: (key: string) => boolean): void {
+    for (const key of [...this.entries.keys(), ...this.pending.keys()]) {
+      if (matches(key)) this.delete(key);
+    }
+  }
+
   delete(key: string): void {
     this.entries.delete(key);
     this.pending.delete(key);

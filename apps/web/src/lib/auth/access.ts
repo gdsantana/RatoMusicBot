@@ -1,6 +1,7 @@
 import "server-only";
 
-import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { getDirectory } from "@/lib/auth/directory";
 import { getSupabaseConfig } from "@/lib/supabase/config";
 import { TtlCache } from "@/lib/ttl-cache";
 
@@ -11,23 +12,31 @@ export type GuildMembership = {
   role: "owner" | "admin" | "dj" | "viewer";
 };
 
+export type AccessUser = { email?: string; id: string; user_metadata: Record<string, unknown> };
+
 export type Access =
   | {
       ok: true;
+      canViewLogs: boolean;
       memberships: ReadonlyMap<string, GuildMembership>;
       /** Bound to this access token. It never refreshes the session, so it is safe outside a request. */
       supabase: SupabaseClient;
-      user: User;
+      user: AccessUser;
     }
   | { ok: false; reason: "UNAUTHORIZED" }
-  | { ok: false; reason: "PLATFORM_ACCESS_REQUIRED"; user: User };
+  | { ok: false; reason: "PLATFORM_ACCESS_REQUIRED" };
 
 // A revoked session or permission stops working within this time.
 const ACCESS_TTL_MS = 60_000;
 const ACCESS_REFRESH_AFTER_MS = 30_000;
+// Lets the first page of a session finish before its confirmation competes for the CPU.
+const CONFIRMATION_DELAY_MS = 250;
 
 // Middleware and route handlers are separate bundles in the same process.
-const shared = globalThis as typeof globalThis & { __ratoAccessCache?: TtlCache<Access> };
+const shared = globalThis as typeof globalThis & {
+  __ratoAccessCache?: TtlCache<Access>;
+  __ratoRejectedTokens?: Set<string>;
+};
 const accessCache = (shared.__ratoAccessCache ??= new TtlCache<Access>({
   maxEntries: 500,
   refreshAfterMs: ACCESS_REFRESH_AFTER_MS,
@@ -36,32 +45,81 @@ const accessCache = (shared.__ratoAccessCache ??= new TtlCache<Access>({
   ttlMs: ACCESS_TTL_MS,
 }));
 
-export function getAccess(accessToken: string, maxAgeMs?: number): Promise<Access> {
-  return accessCache.get(accessToken, () => loadAccess(accessToken), maxAgeMs);
+// Tokens Supabase refused, or that logged out here. Their signature is no longer enough.
+const rejectedTokens = (shared.__ratoRejectedTokens ??= new Set<string>());
+const MAX_REJECTED_TOKENS = 5000;
+
+/** With `maxAgeMs`, 0 always asks Supabase. Without it, a new token may be accepted by its signature while Supabase confirms the session. */
+export async function getAccess(accessToken: string, maxAgeMs?: number): Promise<Access> {
+  const load = () => loadAccess(accessToken);
+
+  if (maxAgeMs === undefined && !accessCache.has(accessToken)) {
+    const access = await verifyLocally(accessToken);
+
+    if (access) {
+      accessCache.set(accessToken, access);
+      setTimeout(() => void accessCache.get(accessToken, load, 0).catch(() => {}), CONFIRMATION_DELAY_MS).unref();
+      return access;
+    }
+  }
+
+  return accessCache.get(accessToken, load, maxAgeMs);
 }
 
 export function forgetAccess(accessToken: string): void {
+  reject(accessToken);
   accessCache.delete(accessToken);
 }
 
-async function loadAccess(accessToken: string): Promise<Access> {
-  const userId = getTokenSubject(accessToken);
-  if (!userId) return { ok: false, reason: "UNAUTHORIZED" };
+function reject(accessToken: string): void {
+  if (rejectedTokens.size >= MAX_REJECTED_TOKENS) rejectedTokens.delete(rejectedTokens.values().next().value!);
+  rejectedTokens.add(accessToken);
+}
 
+/** Returns null whenever the answer has to come from Supabase, including every denial. */
+async function verifyLocally(accessToken: string): Promise<Access | null> {
+  const directory = getDirectory();
+  const token = decodeToken(accessToken);
+  if (!directory || !token || rejectedTokens.has(accessToken)) return null;
+
+  const allowed = directory.users.get(token.payload.sub);
+  if (!allowed || !directory.keys.some((key) => key.kid === token.header.kid)) return null;
+
+  const supabase = createTokenClient(accessToken);
+  const { data } = await supabase.auth.getClaims(accessToken, { jwks: { keys: directory.keys } }).catch(() => ({ data: null }));
+  if (data?.claims.role !== "authenticated") return null;
+
+  const { email, sub, user_metadata: metadata } = data.claims;
+  return { ok: true, ...allowed, supabase, user: { email, id: sub, user_metadata: metadata ?? {} } };
+}
+
+async function loadAccess(accessToken: string): Promise<Access> {
+  const access = await requestAccess(accessToken);
+  if (!access.ok) reject(accessToken);
+  return access;
+}
+
+function createTokenClient(accessToken: string): SupabaseClient {
   const { supabasePublishableKey, supabaseUrl } = getSupabaseConfig();
-  const supabase = createClient(supabaseUrl, supabasePublishableKey, {
+  return createClient(supabaseUrl, supabasePublishableKey, {
     auth: { autoRefreshToken: false, detectSessionInUrl: false, persistSession: false },
     global: {
       fetch: (input, init) => fetch(input, { ...init, cache: "no-store" }),
       headers: { Authorization: `Bearer ${accessToken}` },
     },
   });
+}
+
+async function requestAccess(accessToken: string): Promise<Access> {
+  const userId = decodeToken(accessToken)?.payload.sub;
+  if (!userId) return { ok: false, reason: "UNAUTHORIZED" };
+  const supabase = createTokenClient(accessToken);
 
   // The subject is not trusted yet: Supabase validates the token in each of these
   // requests, and the results are discarded unless Auth confirms the same user.
   const [auth, platform, memberships] = await Promise.all([
     supabase.auth.getUser(accessToken),
-    supabase.from("platform_allowed_users").select("user_id").eq("user_id", userId).maybeSingle(),
+    supabase.from("platform_allowed_users").select("*").eq("user_id", userId).maybeSingle(),
     supabase.from("guild_memberships").select("guild_id, role, can_read_queue, can_control_player").eq("user_id", userId),
   ]);
 
@@ -72,21 +130,24 @@ async function loadAccess(accessToken: string): Promise<Access> {
   const user = auth.data.user;
   if (auth.error || !user || user.id !== userId) return { ok: false, reason: "UNAUTHORIZED" };
   if (platform.error) throw new Error(`Failed to validate platform access: ${platform.error.message}`);
-  if (!platform.data) return { ok: false, reason: "PLATFORM_ACCESS_REQUIRED", user };
+  if (!platform.data) return { ok: false, reason: "PLATFORM_ACCESS_REQUIRED" };
   if (memberships.error) throw new Error(`Failed to load guild memberships: ${memberships.error.message}`);
 
   return {
     ok: true,
+    // The column only exists after migration 0004.
+    canViewLogs: (platform.data as { can_view_logs?: boolean }).can_view_logs === true,
     memberships: new Map((memberships.data as GuildMembership[]).map((membership) => [membership.guild_id, membership])),
     supabase,
-    user,
+    user: { email: user.email, id: user.id, user_metadata: user.user_metadata },
   };
 }
 
-function getTokenSubject(accessToken: string): string | null {
+/** The content is not trusted until the signature or Supabase confirms it. */
+function decodeToken(accessToken: string): { header: { kid?: string }; payload: { sub: string } } | null {
   try {
-    const payload = JSON.parse(Buffer.from(accessToken.split(".")[1] ?? "", "base64url").toString("utf8")) as { sub?: unknown };
-    return typeof payload.sub === "string" ? payload.sub : null;
+    const [header, payload] = accessToken.split(".", 2).map((part) => JSON.parse(Buffer.from(part, "base64url").toString("utf8")));
+    return typeof payload?.sub === "string" ? { header, payload } : null;
   } catch {
     return null;
   }

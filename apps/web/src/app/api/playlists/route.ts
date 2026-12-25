@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requirePlatformAccess } from "@/lib/auth/permissions";
 import { playlistSelect } from "@/lib/playlists/permissions";
-import { clearPlaylistCache, listPlaylists } from "@/lib/playlists/queries";
+import { invalidatePlaylists, listPlaylists } from "@/lib/playlists/queries";
 import { jsonError, toPlaylistSummary } from "@/lib/playlists/responses";
 import { getOptionalString, getRequiredString, getVisibility, parsePagination, parseSearch } from "@/lib/playlists/validation";
 import type { PlaylistRow } from "@/types/playlists";
@@ -47,7 +47,7 @@ export async function POST(request: Request) {
     .select(playlistSelect)
     .single();
 
-  clearPlaylistCache();
+  invalidatePlaylists();
 
   if (error) {
     return jsonError("PLAYLIST_CREATE_FAILED", "Failed to create playlist.", 500);

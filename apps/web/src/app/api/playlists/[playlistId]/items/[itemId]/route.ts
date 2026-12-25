@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requirePlatformAccess } from "@/lib/auth/permissions";
 import { getAccessStatusCode, getPlaylistAccess, hasPlaylistAccess } from "@/lib/playlists/permissions";
-import { clearPlaylistCache, playlistItemSelect } from "@/lib/playlists/queries";
+import { invalidatePlaylists, playlistItemSelect } from "@/lib/playlists/queries";
 import { jsonError, toPlaylistItem } from "@/lib/playlists/responses";
 import { isUuid } from "@/lib/playlists/validation";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -66,7 +66,7 @@ export async function DELETE(_request: Request, context: RouteContext) {
     })
     .eq("id", playlistId);
 
-  clearPlaylistCache();
+  invalidatePlaylists(playlistId);
 
   if (countError) {
     return jsonError("PLAYLIST_COUNT_UPDATE_FAILED", "Playlist item was removed, but item count could not be updated.", 500);

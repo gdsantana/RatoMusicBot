@@ -29,11 +29,11 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
     redirect(localizePath(auth.response.status === 401 ? "/login?next=/dashboard" : "/access-denied", locale));
   }
 
-  const { memberships, supabase, user } = auth.context;
+  const { memberships, user } = auth.context;
   // Sent with the page so the browser does not need more requests before the first render.
   // Failures become null and the dashboard requests the data again.
-  const [showLogs, initialGuilds, initialPlaylists] = await Promise.all([
-    canViewOperationalLogs(supabase, user.id),
+  const showLogs = canViewOperationalLogs(auth.context);
+  const [initialGuilds, initialPlaylists] = await Promise.all([
     getBotGuilds(memberships).catch(() => null),
     listPlaylists(auth.context, { limit: PLAYLIST_PAGE_SIZE, offset: 0, search: null }).catch(() => null),
   ]);

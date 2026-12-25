@@ -1,20 +1,20 @@
 import "server-only";
 
-import type { SupabaseClient, User } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { after, NextResponse } from "next/server";
-import { getAccess, type GuildMembership } from "@/lib/auth/access";
+import { type AccessUser, getAccess, type GuildMembership } from "@/lib/auth/access";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { TtlCache } from "@/lib/ttl-cache";
 
 export type GuildPermission = "membership" | "read_queue" | "control_player" | "manage_soundpad";
 
 type AuthenticatedContext = {
   accessToken: string;
+  canViewLogs: boolean;
   /** Unix time in seconds. */
   expiresAt: number;
   memberships: ReadonlyMap<string, GuildMembership>;
   supabase: SupabaseClient;
-  user: User;
+  user: AccessUser;
 };
 
 type AuthResult =
@@ -27,7 +27,6 @@ type PermissionResult =
 
 const VOLUME_AUDIT_WINDOW_MS = 1000;
 const pendingVolumeAudits = new Set<string>();
-const logsAccessCache = new TtlCache<boolean>({ maxEntries: 500, ttlMs: 60_000 });
 
 export async function requirePlatformAccess(): Promise<AuthResult> {
   const client = await createSupabaseServerClient();
@@ -40,10 +39,10 @@ export async function requirePlatformAccess(): Promise<AuthResult> {
     const access = await getAccess(session.access_token);
 
     if (access.ok) {
-      const { memberships, supabase, user } = access;
+      const { canViewLogs, memberships, supabase, user } = access;
       return {
         ok: true,
-        context: { accessToken: session.access_token, expiresAt: session.expires_at ?? 0, memberships, supabase, user },
+        context: { accessToken: session.access_token, canViewLogs, expiresAt: session.expires_at ?? 0, memberships, supabase, user },
       };
     }
 
@@ -64,7 +63,7 @@ export async function requireGuildPermission(guildId: string, permission: GuildP
 
   if (!hasGuildPermission(membership, permission)) {
     // The permission may have been granted after the cached check.
-    const access = await getAccess(auth.context.accessToken, 1000).catch(() => null);
+    const access = await getAccess(auth.context.accessToken, 0).catch(() => null);
     if (!access) return deny("PERMISSION_CHECK_FAILED", "Failed to validate guild permissions.", 500);
     membership = access.ok ? access.memberships.get(guildId) : undefined;
   }
@@ -78,27 +77,14 @@ export async function requireGuildPermission(guildId: string, permission: GuildP
 
 export async function requireOperationalLogsAccess(): Promise<AuthResult> {
   const auth = await requirePlatformAccess();
-  if (!auth.ok || (await canViewOperationalLogs(auth.context.supabase, auth.context.user.id))) return auth;
+  if (!auth.ok || canViewOperationalLogs(auth.context)) return auth;
 
   return deny("FORBIDDEN", "You do not have permission to view logs.", 403);
 }
 
-/** The caller must have checked platform access. */
-export async function canViewOperationalLogs(supabase: SupabaseClient, userId: string): Promise<boolean> {
+export function canViewOperationalLogs({ canViewLogs, user }: Pick<AuthenticatedContext, "canViewLogs" | "user">): boolean {
   const operatorIds = process.env.LOG_OPERATOR_USER_IDS?.split(",").map((id) => id.trim());
-  if (operatorIds?.some(Boolean)) return operatorIds.includes(userId);
-
-  return logsAccessCache.get(userId, async () => {
-    const { data, error } = await supabase
-      .from("platform_allowed_users")
-      .select("can_view_logs")
-      .eq("user_id", userId)
-      .maybeSingle();
-
-    // Installations without migration 0004 do not have this column.
-    if (error && error.code !== "42703") throw new Error(error.message);
-    return data?.can_view_logs === true;
-  }).catch(() => false);
+  return operatorIds?.some(Boolean) ? operatorIds.includes(user.id) : canViewLogs;
 }
 
 /** Records the command after the response is sent, so auditing never delays playback control. */

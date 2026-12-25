@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requirePlatformAccess } from "@/lib/auth/permissions";
 import { getAccessStatusCode, getPlaylistAccess, hasPlaylistAccess } from "@/lib/playlists/permissions";
-import { clearPlaylistCache, listPlaylistItems, playlistItemSelect } from "@/lib/playlists/queries";
+import { invalidatePlaylists, listPlaylistItems, playlistItemSelect } from "@/lib/playlists/queries";
 import { jsonError, toPlaylistItem } from "@/lib/playlists/responses";
 import { DEFAULT_ITEM_LIMIT, getRequiredString, isUuid, parsePagination, parseSearch } from "@/lib/playlists/validation";
 import { getYouTubeVideoId, resolveYouTubeVideoMetadata } from "@/lib/playlists/youtube";
@@ -122,7 +122,7 @@ export async function POST(request: Request, context: RouteContext) {
     })
     .eq("id", playlistId);
 
-  clearPlaylistCache();
+  invalidatePlaylists(playlistId);
 
   if (countError) {
     return jsonError("PLAYLIST_COUNT_UPDATE_FAILED", "Playlist item was added, but item count could not be updated.", 500);

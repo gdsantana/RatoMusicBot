@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requirePlatformAccess } from "@/lib/auth/permissions";
 import { getAccessStatusCode, getPlaylistAccess, hasPlaylistAccess, playlistSelect } from "@/lib/playlists/permissions";
-import { clearPlaylistCache } from "@/lib/playlists/queries";
+import { invalidatePlaylists } from "@/lib/playlists/queries";
 import { jsonError, toPlaylistSummary } from "@/lib/playlists/responses";
 import { getOptionalString, getRequiredString, getVisibility, isUuid } from "@/lib/playlists/validation";
 import type { PlaylistRow } from "@/types/playlists";
@@ -91,7 +91,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     .select(playlistSelect)
     .single();
 
-  clearPlaylistCache();
+  invalidatePlaylists(playlistId);
 
   if (error) {
     return jsonError("PLAYLIST_UPDATE_FAILED", "Failed to update playlist.", 500);
@@ -130,7 +130,7 @@ export async function DELETE(_request: Request, context: RouteContext) {
 
   const { error } = await auth.context.supabase.from("playlists").delete().eq("id", playlistId);
 
-  clearPlaylistCache();
+  invalidatePlaylists(playlistId);
 
   if (error) {
     return jsonError("PLAYLIST_DELETE_FAILED", "Failed to delete playlist.", 500);

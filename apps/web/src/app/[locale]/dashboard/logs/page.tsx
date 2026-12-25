@@ -15,7 +15,7 @@ export default async function LogsPage({ params }: { params: Promise<{ locale: s
 
   const auth = await requirePlatformAccess();
   if (!auth.ok && auth.response.status === 401) redirect(localizePath("/login?next=/dashboard/logs", locale));
-  if (!auth.ok || !(await canViewOperationalLogs(auth.context.supabase, auth.context.user.id))) redirect(localizePath("/access-denied", locale));
+  if (!auth.ok || !canViewOperationalLogs(auth.context)) redirect(localizePath("/access-denied", locale));
 
   const t = await getTranslations("logs");
   return (

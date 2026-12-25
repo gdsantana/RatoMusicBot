@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { isLocale, localizePath, routing } from "@/i18n/routing";
+import { refreshDirectory } from "@/lib/auth/directory";
 import { syncDiscordGuildMemberships } from "@/lib/auth/sync-discord-guilds";
 import { getSafeNextPath, toSiteUrl } from "@/lib/site-url";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -23,6 +24,8 @@ export async function GET(request: NextRequest) {
         }).catch((syncError: unknown) => {
           console.warn("[Discord Guild Sync Failed]", syncError instanceof Error ? syncError.message : syncError);
         });
+        // Includes the guilds just added.
+        await refreshDirectory();
       }
 
       return NextResponse.redirect(toSiteUrl(localizePath(next, locale)));
