@@ -37,7 +37,7 @@ Cada valor é a mediana de três execuções, alternadas entre as duas versões.
 O que não chega a 10x:
 
 - **Primeira página depois de iniciar o servidor**: 370 → 45 ms, 8x. O servidor se aquece sozinho ao iniciar, e o resto é compilação do código da própria página. Uma visita antes de o aquecimento terminar, cerca de 1 s, leva mais.
-- **Playlists visíveis no navegador**: 647 → 78 ms, 8,3x (72 aberturas de cada versão). Os dados chegam em 22 ms; o resto é o navegador carregando CSS e JavaScript e desenhando a página. Sem nenhum CSS nem JavaScript, a mesma página ainda leva cerca de 60 ms.
+- **Playlists desenhadas na tela**: 627 → 73 ms, 8,6x (72 aberturas de cada versão, depois de passar pela página de login e contando até o quadro terminar). Os dados chegam em 22 ms; o resto é o navegador calculando estilos e desenhando a página. Bloquear todo o JavaScript não reduz esse tempo, então 10x (63 ms) exigiria uma página mais simples. Na primeira visita, sem CSS em cache: 647 → 78 ms.
 - **Sessões HS256 abertas antes de o servidor reiniciar**: a primeira leitura espera uma ida ao Supabase, cerca de 47 ms (62 ms no HTML). Com chaves de assinatura assimétricas isso não acontece. A troca é feita em *JWT Signing Keys*, no painel do Supabase.
 - **Playlists que não cabem na memória** (mais de 20 mil faixas em uma só): cada leitura vai ao banco.
 
@@ -70,6 +70,7 @@ O ganho cresce com a distância até o Supabase, porque esses caminhos não depe
 
 - `inlineCss` do Next.js: o HTML fica cerca de 10 ms mais lento, sem ganho visível no navegador.
 - `node --no-lazy`: a primeira página depois de iniciar cai de cerca de 46 para 42 ms, com 50 MB a mais de memória o tempo todo.
+- `content-visibility: auto` nos cartões de playlist: a tela piora de 73 para 123 ms, porque o conteúdo só aparece no quadro seguinte.
 - Guardar a lista de guilds do bot e enviar menos traduções ao navegador: sem diferença mensurável.
 - Aquecer o dashboard com uma sessão fictícia ao iniciar: exigiria um atalho na autenticação.
 
