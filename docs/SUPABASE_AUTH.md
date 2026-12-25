@@ -41,6 +41,8 @@ Practical result:
 - no platform row: user is redirected to `/access-denied`
 - platform row but no guild row: user can log in, but cannot control that guild
 
+Checks are cached by the web server: revoking access takes effect within 60 seconds, granting it takes effect immediately.
+
 ## Protected Areas
 
 - `/dashboard/*`: requires login and platform access

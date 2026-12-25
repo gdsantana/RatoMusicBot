@@ -33,7 +33,8 @@ These routes require `Authorization: Bearer $BOT_API_TOKEN`:
 - `GET /guilds/:guildId/queue`
 - `GET /guilds/:guildId/playback/events` (SSE; emits `snapshot` events)
 - `POST /guilds/:guildId/channels/:channelId/join`
-- `POST /commands/play`
+- `POST /commands/play` (optional `metadata` with `title` and `duration` skips the YouTube lookup)
+- `POST /commands/prefetch` (loads video details before the play command)
 - `POST /commands/pause`
 - `POST /commands/resume`
 - `POST /commands/skip`
@@ -87,6 +88,7 @@ Playlist item deletes require owner or editor access and update the playlist `it
 
 ## Auth Model
 
+- Session and permission checks are cached for up to 60 seconds. See [PERFORMANCE.md](PERFORMANCE.md).
 - Bot API auth is a shared internal bearer token.
 - Web auth is Supabase session auth.
 - Guild access is checked in the web app before bot data or an event stream is returned.
