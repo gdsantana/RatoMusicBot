@@ -1,8 +1,8 @@
 // Usage: node scripts/latency-benchmark/run.mjs [--root <checkout>] [--rtt 40] [--samples 20] [--idle] [--jwt hs256|hs256-secret] [--login] [--no-build] [--json out.json]
-import { writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createSessionCookie, getFirstPlaylistId, guildId } from './fake-supabase.mjs';
+import { createSessionCookie, getFirstPlaylistId, guildId, soundIds } from './fake-supabase.mjs';
 import { now, startStack, wait } from './stack.mjs';
 
 const option = (name, fallback) => {
@@ -45,18 +45,19 @@ const request = async (cookie, path, body) => {
   if (response.status !== 200) throw new Error(`${path}: HTTP ${response.status} ${text.slice(0, 200)}`);
   return text;
 };
-async function command(cookie, name, body, matches = () => true) {
+const command = (cookie, name, body, matches) => measure(cookie, `/api/bot/commands/${name}`, { guildId, ...body }, matches);
+async function measure(cookie, path, body, matches = () => true) {
   const started = now();
   let applied;
   const reflected = new Promise((done, fail) => {
-    const timer = setTimeout(() => { listeners.delete(listener); fail(new Error(`${name} was not reflected`)); }, 10_000);
+    const timer = setTimeout(() => { listeners.delete(listener); fail(new Error(`${path} was not reflected`)); }, 10_000);
     const listener = (message) => {
       if (message.at < started || !matches(message.snapshot)) return;
       clearTimeout(timer); listeners.delete(listener); applied = message.at - started; done();
     };
     listeners.add(listener);
   });
-  const responded = request(cookie, `/api/bot/commands/${name}`, { guildId, ...body }).then(() => now() - started);
+  const responded = request(cookie, path, body).then(() => now() - started);
   const [response] = await Promise.all([responded, reflected]);
   return { applied, response };
 }
@@ -134,6 +135,43 @@ try {
   record('play: link never seen before', plays);
   record('play: playlist item', playlistPlays);
   record('play: pasted link, 1.2 s before click', prefetchedPlays);
+
+  // Checkouts older than the soundpad do not have it.
+  if (existsSync(join(root, 'apps/web/src/lib/soundpad'))) {
+    const soundpad = `/api/bot/guilds/${guildId}/soundpad`;
+    const seen = new Set();
+    const playSound = async (soundId) => {
+      // Longer than the cooldown between sounds and than the sound itself.
+      await wait(700);
+      const { applied } = await measure(cookie, `${soundpad}/play`, { soundId }, ({ soundpad: { activeEffects } }) => {
+        const started = activeEffects.some((effect) => effect.soundId === soundId && !seen.has(effect.id));
+        activeEffects.forEach((effect) => seen.add(effect.id));
+        return started;
+      });
+      return applied;
+    };
+    const catalogs = [];
+    for (let index = 0; index < samples; index++) {
+      const started = now();
+      if (!(await request(cookie, soundpad)).includes('Sound 39')) throw new Error('Incomplete soundpad catalog');
+      catalogs.push(now() - started);
+    }
+    record('soundpad: first catalog after server start', catalogs.slice(0, 1));
+    record('soundpad: catalog', catalogs.slice(1));
+
+    await wait(1200);
+    const first = [];
+    const again = [];
+    for (let index = 0; index < samples; index++) first.push(await playSound(soundIds[index % soundIds.length]));
+    const count = supabase.state.requests.length;
+    for (let index = 0; index < samples; index++) again.push(await playSound(soundIds[0]));
+    record('soundpad: sound never played, catalog open for 1.2 s', first);
+    record('soundpad: sound played before', again, (supabase.state.requests.length - count) / samples);
+
+    const volumes = [];
+    for (let index = 0; index < samples; index++) volumes.push((await measure(cookie, `${soundpad}/volume`, { volume: index % 50 }, (snapshot) => snapshot.soundpad.volume === index % 50)).applied);
+    record('soundpad: volume request -> applied by bot', volumes);
+  }
 
   const loads = {
     'load: dashboard HTML': '/pt/dashboard', 'load: guilds': '/api/bot/guilds', 'load: voice channels': `/api/bot/guilds/${guildId}/channels`,

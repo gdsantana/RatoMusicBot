@@ -1,6 +1,6 @@
 // Starts a checkout for measurement: simulated Supabase, the real bot API and the production web server.
 import { fork, spawn, spawnSync } from 'node:child_process';
-import { cpSync } from 'node:fs';
+import { cpSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { adminKey, guildId, jwtSecret, startFakeSupabase } from './fake-supabase.mjs';
@@ -8,7 +8,8 @@ import { adminKey, guildId, jwtSecret, startFakeSupabase } from './fake-supabase
 const ports = { supabase: 54399, bot: 5099, web: 3099 };
 export const botToken = 'bench-token';
 export const botUrl = `http://127.0.0.1:${ports.bot}`;
-export const now = () => performance.timeOrigin + performance.now();
+// The system clock may be adjusted between the start of two processes. This one is the same in all of them.
+export const now = () => Number(process.hrtime.bigint()) / 1e6;
 export const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
 export async function startStack({ root, latencyMs, discordRestMs, youtubeMetadataMs, build, jwt }) {
@@ -34,6 +35,7 @@ export async function startStack({ root, latencyMs, discordRestMs, youtubeMetada
   const standalone = join(web, '.next/standalone/apps/web');
   cpSync(join(web, '.next/static'), join(standalone, '.next/static'), { recursive: true });
   cpSync(join(web, 'messages'), join(standalone, 'messages'), { recursive: true });
+  if (existsSync(join(web, 'assets'))) cpSync(join(web, 'assets'), join(standalone, 'assets'), { recursive: true });
 
   const supabase = await startFakeSupabase({ port: ports.supabase, latencyMs, jwt });
   const bot = fork(join(dirname(fileURLToPath(import.meta.url)), 'bot-host.cjs'), { cwd: join(root, 'apps/bot'), env, execArgv: ['--import', 'tsx'] });

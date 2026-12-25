@@ -23,6 +23,16 @@ const createItems = (playlistId) => Array.from({ length: 60 }, (_, index) => ({
   name: `Track ${index + 1}`, thumbnail_url: 'https://img.youtube.com/vi/x/hqdefault.jpg', duration: '3:00', position: index, created_at: now, updated_at: now
 }));
 
+// Custom soundpad sounds: 0.5 s of silence each, as s16le 48 kHz stereo WAV.
+export const soundIds = Array.from({ length: 40 }, (_, index) => `44444444-4444-4444-8444-${pad(index, 12)}`);
+const sounds = soundIds.map((id, index) => ({
+  id, guild_id: guildId, name: `Sound ${pad(index, 2)}`, category: 'Bench', gain: 1, duration_ms: 500,
+  size_bytes: 96_044, storage_path: `${guildId}/${id}.wav`, created_by: users[0], created_at: now, updated_at: now
+}));
+const wav = Buffer.alloc(96_044);
+wav.write('RIFF', 0); wav.writeUInt32LE(96_036, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(2, 22);
+wav.writeUInt32LE(48_000, 24); wav.writeUInt32LE(192_000, 28); wav.writeUInt16LE(4, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(96_000, 40);
+
 let algorithm = 'ES256';
 let nextUser = 0;
 
@@ -86,7 +96,11 @@ export function startFakeSupabase({ port, latencyMs, jwt = 'es256' }) {
     }
     if (url.pathname === '/auth/v1/user') {
       if (state.closedSessions.has(claims.session_id)) return reply(403, { code: 403, error_code: 'session_not_found', msg: 'Session not found' });
-      return reply(200, { id: userId, aud: 'authenticated', email: claims.email, user_metadata: claims.user_metadata, app_metadata: {}, created_at: now });
+      return reply(200, { id: userId, aud: 'authenticated', email: claims.email, user_metadata: claims.user_metadata, app_metadata: {}, identities: [{ id: '300000000000000001', provider: 'discord' }], created_at: now });
+    }
+
+    if (url.pathname.startsWith('/storage/v1/object/soundpad/')) {
+      return setTimeout(() => { response.writeHead(200, { 'Content-Type': 'audio/wav' }); response.end(wav); }, state.latencyMs);
     }
 
     // The admin key sees every row. A user only sees what row level security allows.
@@ -101,7 +115,8 @@ export function startFakeSupabase({ port, latencyMs, jwt = 'es256' }) {
       playlists: () => visiblePlaylists().filter((row) => !id || row.id === id),
       playlist_items: () => visiblePlaylists().filter((row) => !playlistFilter || row.id === playlistFilter)
         .flatMap((row) => createItems(row.id)).filter((item) => !nameFilter || item.name.toLowerCase().includes(nameFilter)),
-      playlist_collaborators: () => []
+      playlist_collaborators: () => [],
+      soundpad_sounds: () => sounds.filter((row) => !id || row.id === id)
     };
     const table = url.pathname.replace('/rest/v1/', '');
     if (table === 'command_audit_logs') {

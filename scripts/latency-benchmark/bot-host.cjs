@@ -62,8 +62,8 @@ const song = (title) => ({ title, url: `https://www.youtube.com/watch?v=${title.
   await app.listen({ host: '127.0.0.1', port: Number(process.env.API_PORT) });
   while (queue.player.state.status !== 'playing') await wait(20);
   subscribeToGuildPlayback(guild.id, (snapshot) => process.send({
-    type: 'snapshot', at: performance.timeOrigin + performance.now(),
-    snapshot: { status: snapshot.status, loop: snapshot.loop, songs: snapshot.songs.map(({ title }) => title), mixer: snapshot.mixer && { id: snapshot.mixer.id, status: snapshot.mixer.status, tracks: snapshot.mixer.tracks.map(({ id, volume }) => ({ id, volume })) } }
+    type: 'snapshot', at: Number(process.hrtime.bigint()) / 1e6,
+    snapshot: { soundpad: snapshot.soundpad, status: snapshot.status, loop: snapshot.loop, songs: snapshot.songs.map(({ title }) => title), mixer: snapshot.mixer && { id: snapshot.mixer.id, status: snapshot.mixer.status, tracks: snapshot.mixer.tracks.map(({ id, volume }) => ({ id, volume })) } }
   }));
   process.send({ type: 'ready', mixerId: queue.mixer.id, trackId: queue.mixer.tracks[0].id });
 })().catch((error) => { console.error(error); process.exit(1); });
