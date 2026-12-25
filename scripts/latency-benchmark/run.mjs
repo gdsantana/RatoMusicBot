@@ -1,8 +1,8 @@
-// Usage: node scripts/latency-benchmark/run.mjs [--root <checkout>] [--rtt 40] [--samples 20] [--idle] [--no-build] [--json out.json]
+// Usage: node scripts/latency-benchmark/run.mjs [--root <checkout>] [--rtt 40] [--samples 20] [--idle] [--jwt hs256] [--no-build] [--json out.json]
 import { writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createSessionCookie, guildId, playlistId } from './fake-supabase.mjs';
+import { createSessionCookie, guildId } from './fake-supabase.mjs';
 import { now, startStack, wait } from './stack.mjs';
 
 const option = (name, fallback) => {
@@ -15,11 +15,16 @@ const discordRestMs = Number(option('discord', 120));
 const youtubeMetadataMs = Number(option('youtube', 900));
 const samples = Number(option('samples', 20));
 const { base, listeners, mixerId, stop, supabase, trackId } = await startStack({
-  root, latencyMs, discordRestMs, youtubeMetadataMs, build: !process.argv.includes('--no-build')
+  root, latencyMs, discordRestMs, youtubeMetadataMs, jwt: option('jwt'), build: !process.argv.includes('--no-build')
 });
 
 let sessionNumber = 0;
-const newCookie = () => { const cookie = createSessionCookie(`${process.pid}-${++sessionNumber}`); return `${cookie.name}=${cookie.value}`; };
+const playlistOf = new Map();
+const newCookie = () => {
+  const { name, playlistId, value } = createSessionCookie(`${process.pid}-${++sessionNumber}`);
+  playlistOf.set(`${name}=${value}`, playlistId);
+  return `${name}=${value}`;
+};
 const request = async (cookie, path, body) => {
   const response = await fetch(base + path, {
     method: body ? 'POST' : 'GET', redirect: 'manual',
@@ -55,11 +60,15 @@ const record = (name, values, supabaseRequests) => {
 };
 
 try {
-  // JIT and connection warm-up with sessions that are not measured.
-  for (let index = 0; index < 5; index++) {
+  // Gives the web server time to finish what it loads at startup.
+  await wait(500);
+  // JIT and connection warm-up with sessions that are not measured, except for the first page.
+  for (let index = 0; index < 30; index++) {
     const cookie = newCookie();
+    const started = now();
     await request(cookie, '/pt/dashboard');
-    await request(cookie, `/api/playlists/${playlistId}/items?limit=25&offset=0`);
+    if (index === 0) record('load: first dashboard HTML after server start', [now() - started]);
+    await request(cookie, `/api/playlists/${playlistOf.get(cookie)}/items?limit=25&offset=0`);
     await command(cookie, 'loop', nextLoop());
   }
 
@@ -117,23 +126,27 @@ try {
 
   const loads = {
     'load: dashboard HTML': '/pt/dashboard', 'load: guilds': '/api/bot/guilds', 'load: voice channels': `/api/bot/guilds/${guildId}/channels`,
-    'load: playlists': '/api/playlists?limit=12&offset=0', 'load: playlist items': `/api/playlists/${playlistId}/items?limit=25&offset=0`
+    'load: playlists': '/api/playlists?limit=12&offset=0', 'load: playlist items': '/api/playlists/:id/items?limit=25&offset=0'
+  };
+  const load = async (session, path) => {
+    const started = now();
+    await request(session, path.replace(':id', playlistOf.get(session)));
+    return now() - started;
   };
   for (const [name, path] of Object.entries(loads)) {
     for (const mode of ['cold', 'warm']) {
       const values = [];
       const session = newCookie();
-      if (mode === 'warm') await request(session, path);
+      if (mode === 'warm') await load(session, path);
       const count = supabase.state.requests.length;
-      for (let index = 0; index < samples; index++) {
-        const target = mode === 'cold' ? newCookie() : session;
-        const started = now();
-        await request(target, path);
-        values.push(now() - started);
-      }
+      for (let index = 0; index < samples; index++) values.push(await load(mode === 'cold' ? newCookie() : session, path));
       record(`${name} (${mode} session)`, values, (supabase.state.requests.length - count) / samples);
     }
   }
+  // Each read has a different page size, so no earlier read can have stored it.
+  const uncached = [];
+  for (let index = 0; index < samples; index++) uncached.push(await load(newCookie(), `/api/playlists/:id/items?limit=${26 + index}&offset=25`));
+  record('load: playlist items page never read before', uncached);
   sse.abort();
   await wait(latencyMs * 2 + 1500);
   results.auditRows = supabase.state.audits.length;

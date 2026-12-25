@@ -1,76 +1,114 @@
 // Minimal Supabase stand-in (Auth + PostgREST) with a fixed round-trip latency.
-import { randomUUID } from 'node:crypto';
+import { generateKeyPairSync, sign } from 'node:crypto';
 import { createServer } from 'node:http';
 
 export const guildId = '100000000000000001';
-export const playlistId = '22222222-2222-4222-8222-222222222222';
+export const adminKey = 'bench-secret';
 const now = '2026-01-01T00:00:00.000Z';
+const keyId = 'bench-signing-key';
+const signingKey = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+const pad = (value, length) => String(value).padStart(length, '0');
 
-const playlists = Array.from({ length: 12 }, (_, index) => ({
-  id: index === 0 ? playlistId : `22222222-2222-4222-8222-${String(index).padStart(12, '0')}`,
+// Accounts that already exist. A cold session is a new login of one of them.
+const users = Array.from({ length: 15 }, (_, index) => `11111111-1111-4111-8111-${pad(index, 12)}`);
+const playlists = users.flatMap((ownerId, user) => Array.from({ length: 12 }, (_, index) => ({
+  id: `22222222-2222-4222-8${pad(user, 3)}-${pad(index, 12)}`, owner_id: ownerId,
   name: `Playlist ${index + 1}`, description: null, visibility: 'private',
-  items_count: 25, created_at: now, updated_at: now, playlist_collaborators: []
-}));
-const items = Array.from({ length: 25 }, (_, index) => ({
-  id: `33333333-3333-4333-8333-${String(index).padStart(12, '0')}`, playlist_id: playlistId, added_by: null,
-  youtube_url: `https://www.youtube.com/watch?v=bench${String(index).padStart(6, '0')}`, youtube_video_id: `bench${String(index).padStart(6, '0')}`,
+  items_count: 60, created_at: now, updated_at: now, playlist_collaborators: []
+})));
+const createItems = (playlistId) => Array.from({ length: 60 }, (_, index) => ({
+  id: `33333333-3333-4333-8333-${pad(index, 12)}`, playlist_id: playlistId, added_by: null,
+  youtube_url: `https://www.youtube.com/watch?v=bench${pad(index, 6)}`, youtube_video_id: `bench${pad(index, 6)}`,
   name: `Track ${index + 1}`, thumbnail_url: 'https://img.youtube.com/vi/x/hqdefault.jpg', duration: '3:00', position: index, created_at: now, updated_at: now
 }));
 
-// Every session belongs to a different user, so a cold session never finds data cached for another one.
-function createAccessToken(id, lifetimeSeconds, userId = randomUUID()) {
+let algorithm = 'ES256';
+let nextUser = 0;
+
+function createSession(id, lifetimeSeconds, userId) {
   const encode = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
   const exp = Math.floor(Date.now() / 1000) + lifetimeSeconds;
-  return { exp, userId, token: `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ sub: userId, exp, session_id: id, role: 'authenticated' })}.${encode(id)}` };
+  const header = algorithm === 'ES256' ? { alg: 'ES256', kid: keyId, typ: 'JWT' } : { alg: 'HS256', typ: 'JWT' };
+  const content = `${encode(header)}.${encode({ sub: userId, exp, session_id: id, role: 'authenticated', email: 'bench@example.test', user_metadata: { name: 'Bench' } })}`;
+  // The web server cannot verify HS256 tokens, so their signature is not a real one.
+  const signature = algorithm === 'ES256' ? sign('sha256', Buffer.from(content), { dsaEncoding: 'ieee-p1363', key: signingKey.privateKey }) : Buffer.from(id);
+  return {
+    access_token: `${content}.${signature.toString('base64url')}`, refresh_token: `refresh.${userId}.${id}`,
+    expires_at: exp, expires_in: lifetimeSeconds, token_type: 'bearer', user: { id: userId }
+  };
 }
 
-function createSession(id, lifetimeSeconds, knownUserId) {
-  const { exp, token, userId } = createAccessToken(id, lifetimeSeconds, knownUserId);
-  return { access_token: token, refresh_token: `refresh.${userId}.${id}`, expires_at: exp, expires_in: lifetimeSeconds, token_type: 'bearer', user: { id: userId } };
-}
-
+/** A new session of the next account, with the id of its first playlist. */
 export function createSessionCookie(id, lifetimeSeconds = 3600) {
-  const session = createSession(id, lifetimeSeconds);
-  return { name: 'sb-127-auth-token', value: `base64-${Buffer.from(JSON.stringify(session)).toString('base64url')}` };
+  const userId = users[nextUser++ % users.length];
+  const session = createSession(id, lifetimeSeconds, userId);
+  return {
+    name: 'sb-127-auth-token', value: `base64-${Buffer.from(JSON.stringify(session)).toString('base64url')}`,
+    playlistId: playlists.find((playlist) => playlist.owner_id === userId).id
+  };
 }
 
-export function startFakeSupabase({ port, latencyMs }) {
-  const state = { latencyMs, requests: [], audits: [], allowed: true };
+export function startFakeSupabase({ port, latencyMs, jwt = 'es256' }) {
+  algorithm = jwt.toUpperCase();
+  const state = { latencyMs, requests: [], audits: [], allowed: true, closedSessions: new Set() };
   const server = createServer(async (request, response) => {
     const url = new URL(request.url, 'http://localhost');
     let body = '';
     for await (const chunk of request) body += chunk;
     state.requests.push(`${request.method} ${url.pathname}`);
-    if (url.pathname === '/auth/v1/token') {
-      const [, refreshUserId, id] = JSON.parse(body).refresh_token.split('.');
-      return setTimeout(() => {
-        response.writeHead(200, { 'Content-Type': 'application/json' });
-        response.end(JSON.stringify(createSession(`${id}-refreshed`, 3600, refreshUserId)));
-      }, state.latencyMs);
-    }
-    const token = request.headers.authorization?.split('.')[1];
-    const userId = token && JSON.parse(Buffer.from(token, 'base64url').toString()).sub;
-    const reply = (status, value) => setTimeout(() => {
-      const single = request.headers.accept?.includes('vnd.pgrst.object');
-      response.writeHead(status, { 'Content-Type': 'application/json' });
-      response.end(value === undefined ? undefined : JSON.stringify(single && Array.isArray(value) ? value[0] : value));
+    const reply = (status, value, headers) => setTimeout(() => {
+      response.writeHead(status, { 'Content-Type': 'application/json', ...headers });
+      response.end(value === undefined ? undefined : JSON.stringify(value));
     }, state.latencyMs);
 
-    if (url.pathname === '/auth/v1/user') {
-      return reply(200, { id: userId, aud: 'authenticated', email: 'bench@example.test', user_metadata: { name: 'Bench' }, app_metadata: {}, created_at: now });
+    if (url.pathname === '/auth/v1/.well-known/jwks.json') {
+      const key = { ...signingKey.publicKey.export({ format: 'jwk' }), alg: 'ES256', kid: keyId, key_ops: ['verify'], use: 'sig' };
+      return reply(200, { keys: algorithm === 'ES256' ? [key] : [] });
     }
+    if (url.pathname === '/auth/v1/token') {
+      const [, userId, id] = JSON.parse(body).refresh_token.split('.');
+      return reply(200, createSession(`${id}-refreshed`, 3600, userId));
+    }
+
+    const authorization = request.headers.authorization?.replace('Bearer ', '');
+    const isAdmin = authorization === adminKey;
+    const claims = isAdmin || !authorization ? {} : JSON.parse(Buffer.from(authorization.split('.')[1], 'base64url').toString());
+    const userId = claims.sub;
+
+    if (url.pathname === '/auth/v1/logout') {
+      state.closedSessions.add(claims.session_id);
+      return reply(204);
+    }
+    if (url.pathname === '/auth/v1/user') {
+      if (state.closedSessions.has(claims.session_id)) return reply(403, { code: 403, error_code: 'session_not_found', msg: 'Session not found' });
+      return reply(200, { id: userId, aud: 'authenticated', email: claims.email, user_metadata: claims.user_metadata, app_metadata: {}, created_at: now });
+    }
+
+    // The admin key sees every row. A user only sees what row level security allows.
+    const visible = (rows, owner) => isAdmin ? rows : rows.filter((row) => row[owner] === userId);
+    const visiblePlaylists = () => visible(playlists, 'owner_id');
+    const id = url.searchParams.get('id')?.replace('eq.', '');
+    const itemsOf = (playlist, limit) => createItems(playlist.id).slice(0, limit);
+    const tables = {
+      platform_allowed_users: () => visible(state.allowed ? users.map((user) => ({ user_id: user, can_view_logs: false })) : [], 'user_id'),
+      guild_memberships: () => visible(users.map((user) => ({ user_id: user, guild_id: guildId, role: 'owner', can_read_queue: true, can_control_player: true })), 'user_id'),
+      playlists: () => visiblePlaylists().filter((row) => !id || row.id === id).map((row) => url.searchParams.get('select').includes('playlist_items(')
+        ? { id: row.id, playlist_items: itemsOf(row, Number(url.searchParams.get('playlist_items.limit') ?? 1000)) } : row),
+      playlist_items: () => visiblePlaylists().filter((row) => `eq.${row.id}` === url.searchParams.get('playlist_id')).flatMap((row) => itemsOf(row)),
+      playlist_collaborators: () => []
+    };
     const table = url.pathname.replace('/rest/v1/', '');
-    if (table === 'platform_allowed_users') return reply(200, state.allowed ? [{ user_id: userId, can_view_logs: false }] : []);
-    if (table === 'guild_memberships') return reply(200, [{ guild_id: guildId, role: 'owner', can_read_queue: true, can_control_player: true }]);
     if (table === 'command_audit_logs') {
       state.audits.push(...[JSON.parse(body)].flat());
       return reply(201);
     }
-    const id = url.searchParams.get('id')?.replace('eq.', '');
-    if (table === 'playlists') return reply(200, playlists.filter((row) => !id || row.id === id).map((row) => ({ ...row, owner_id: userId })));
-    if (table === 'playlist_items') return reply(200, items);
-    if (table === 'playlist_collaborators') return reply(200, []);
-    return reply(404, { message: 'not found' });
+    if (!tables[table]) return reply(404, { message: 'not found' });
+
+    const rows = tables[table]();
+    const offset = Number(url.searchParams.get('offset') ?? 0);
+    const page = rows.slice(offset, offset + Number(url.searchParams.get('limit') ?? 1000));
+    const total = request.headers.prefer?.includes('count=exact') ? rows.length : '*';
+    return reply(200, request.headers.accept?.includes('vnd.pgrst.object') ? page[0] : page, { 'Content-Range': `0-${page.length - 1}/${total}` });
   });
   return new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve({ state, close: () => server.close() })));
 }
