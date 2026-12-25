@@ -4,7 +4,7 @@ import { getPlayRequestId, logOperational, setSongLogContext } from '../logs/ope
 import { getYouTubeVideoId } from './youtube-stream';
 import type { QueueEvents, Song } from './queue-manager';
 import { connectToVoiceChannelById, VoiceConnectionServiceError } from './voice-connection-service';
-import { resolveSong } from './youtube-resolver';
+import { resolveSong, type SongMetadata } from './youtube-resolver';
 import { getQueue } from './queue-manager';
 
 export type PlayErrorCode =
@@ -23,6 +23,7 @@ export type ExecutePlayInput = {
   voiceChannelId: string;
   query: string;
   requester: string;
+  metadata?: SongMetadata;
   playRequestId?: string;
   events?: QueueEvents;
 };
@@ -70,7 +71,7 @@ export async function executePlay(input: ExecutePlayInput): Promise<ExecutePlayR
   }
 
   try {
-    const { song, warnings } = await resolveSong(query, input.requester);
+    const { song, warnings } = await resolveSong(query, input.requester, input.metadata);
     const { queue } = await connectToVoiceChannelById(input.client, input.guildId, input.voiceChannelId);
     if (getQueue(input.guildId) !== queue) {
       return { ok: false, code: 'VOICE_CONNECTION_FAILED', message: 'Playback queue changed while connecting.' };

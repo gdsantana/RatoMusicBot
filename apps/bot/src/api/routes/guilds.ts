@@ -238,10 +238,13 @@ export async function registerGuildServerRoutes(app: FastifyInstance, context: A
       return reply.code(404).send(body);
     }
 
-    const fetchedChannels = await guild.channels.fetch().catch((error: unknown) => {
-      console.error('[Guild Channels Fetch Error]', error);
-      return null;
-    });
+    // The gateway keeps this cache current (Guilds intent), so the Discord REST API is only a fallback.
+    const fetchedChannels = guild.channels.cache.size > 0
+      ? guild.channels.cache
+      : await guild.channels.fetch().catch((error: unknown) => {
+        console.error('[Guild Channels Fetch Error]', error);
+        return null;
+      });
 
     if (!fetchedChannels) {
       const body: ErrorResponse = {

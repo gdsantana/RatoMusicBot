@@ -2,12 +2,14 @@ import type { FastifyInstance } from 'fastify';
 
 import { executePlay, type PlayErrorCode } from '../../music/play-service';
 import type { Song } from '../../music/queue-manager';
+import { prefetchSong, type SongMetadata } from '../../music/youtube-resolver';
 import type { ApiContext } from '../types';
 
 type PlayBody = {
   guildId: string;
   voiceChannelId: string;
   link: string;
+  metadata?: SongMetadata;
 };
 
 type PlayResponse = {
@@ -53,7 +55,17 @@ const playRouteSchema = {
     properties: {
       guildId: { type: 'string' },
       voiceChannelId: { type: 'string' },
-      link: { type: 'string' }
+      link: { type: 'string' },
+      metadata: {
+        type: 'object',
+        description: 'Known video details. When present, the song is queued without waiting for YouTube.',
+        properties: {
+          title: { type: 'string', minLength: 1, maxLength: 300 },
+          duration: { type: 'string', pattern: '^[0-9]{1,3}(:[0-9]{2}){1,2}$' }
+        },
+        required: ['title', 'duration'],
+        additionalProperties: false
+      }
     },
     required: ['guildId', 'voiceChannelId', 'link']
   },
@@ -115,7 +127,33 @@ function getPlayErrorStatusCode(code: PlayErrorCode): number {
   }
 }
 
+const prefetchRouteSchema = {
+  tags: ['Commands'],
+  summary: 'Load video details before a play command',
+  security: [{ botApiToken: [] }],
+  body: {
+    type: 'object',
+    properties: {
+      guildId: { type: 'string' },
+      link: { type: 'string', minLength: 1, maxLength: 2048 }
+    },
+    required: ['guildId', 'link']
+  },
+  response: {
+    202: {
+      type: 'object',
+      properties: { ok: { type: 'boolean', const: true }, message: { type: 'string' } },
+      required: ['ok', 'message']
+    }
+  }
+} as const;
+
 export async function registerPlayRoutes(app: FastifyInstance, context: ApiContext): Promise<void> {
+  app.post<{ Body: { guildId: string; link: string } }>('/commands/prefetch', { schema: prefetchRouteSchema }, async (request, reply) => {
+    prefetchSong(request.body.link);
+    return reply.code(202).send({ ok: true, message: 'Prefetch accepted.' });
+  });
+
   app.post<{ Body: PlayBody }>('/commands/play', { schema: playRouteSchema }, async (request, reply) => {
     const result = await executePlay({
       client: context.client,
@@ -123,6 +161,7 @@ export async function registerPlayRoutes(app: FastifyInstance, context: ApiConte
       voiceChannelId: request.body.voiceChannelId,
       query: request.body.link,
       requester: 'API',
+      metadata: request.body.metadata,
       playRequestId: typeof request.headers['x-play-request-id'] === 'string' ? request.headers['x-play-request-id'] : undefined
     });
 
