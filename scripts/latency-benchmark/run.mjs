@@ -1,8 +1,8 @@
-// Usage: node scripts/latency-benchmark/run.mjs [--root <checkout>] [--rtt 40] [--samples 20] [--idle] [--jwt hs256] [--no-build] [--json out.json]
+// Usage: node scripts/latency-benchmark/run.mjs [--root <checkout>] [--rtt 40] [--samples 20] [--idle] [--jwt hs256] [--login] [--no-build] [--json out.json]
 import { writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createSessionCookie, guildId } from './fake-supabase.mjs';
+import { createSessionCookie, getFirstPlaylistId, guildId } from './fake-supabase.mjs';
 import { now, startStack, wait } from './stack.mjs';
 
 const option = (name, fallback) => {
@@ -20,11 +20,22 @@ const { base, listeners, mixerId, stop, supabase, trackId } = await startStack({
 
 let sessionNumber = 0;
 const playlistOf = new Map();
-const newCookie = () => {
-  const { name, playlistId, value } = createSessionCookie(`${process.pid}-${++sessionNumber}`);
+const newCookie = async () => {
+  const id = `${process.pid}-${++sessionNumber}`;
+  if (process.argv.includes('--login')) return logIn(id);
+  const { name, playlistId, value } = createSessionCookie(id);
   playlistOf.set(`${name}=${value}`, playlistId);
   return `${name}=${value}`;
 };
+/** Without --login, the server receives a session it has never seen, as after a restart. */
+async function logIn(id) {
+  const verifier = Buffer.from('"verifier"').toString('base64url');
+  const response = await fetch(`${base}/auth/callback?code=${id}`, { redirect: 'manual', headers: { cookie: `sb-127-auth-token-code-verifier=base64-${verifier}` } });
+  const cookie = response.headers.getSetCookie().map((value) => value.split(';')[0]).filter((value) => /^sb-127-auth-token(\.\d+)?=./.test(value)).join('; ');
+  const session = JSON.parse(Buffer.from(cookie.replaceAll(/(?:^|; )[^=]+=/g, '').replace('base64-', ''), 'base64url'));
+  playlistOf.set(cookie, getFirstPlaylistId(session.user.id));
+  return cookie;
+}
 const request = async (cookie, path, body) => {
   const response = await fetch(base + path, {
     method: body ? 'POST' : 'GET', redirect: 'manual',
@@ -64,7 +75,7 @@ try {
   await wait(500);
   // JIT and connection warm-up with sessions that are not measured, except for the first page.
   for (let index = 0; index < 30; index++) {
-    const cookie = newCookie();
+    const cookie = await newCookie();
     const started = now();
     await request(cookie, '/pt/dashboard');
     if (index === 0) record('load: first dashboard HTML after server start', [now() - started]);
@@ -72,7 +83,7 @@ try {
     await command(cookie, 'loop', nextLoop());
   }
 
-  const cookie = newCookie();
+  const cookie = await newCookie();
   const sse = new AbortController();
   const events = await fetch(`${base}/api/bot/guilds/${guildId}/playback/events`, { headers: { cookie }, signal: sse.signal });
   events.body.pipeTo(new WritableStream()).catch(() => {});
@@ -98,7 +109,7 @@ try {
   record('command: click -> HTTP response', responses, perCommand);
 
   const cold = [];
-  for (let index = 0; index < samples; index++) cold.push((await command(newCookie(), 'loop', nextLoop())).applied);
+  for (let index = 0; index < samples; index++) cold.push((await command(await newCookie(), 'loop', nextLoop())).applied);
   record('command: first one of a session', cold);
 
   if (process.argv.includes('--idle')) {
@@ -140,20 +151,20 @@ try {
   for (const [name, path] of Object.entries(loads)) {
     for (const mode of ['cold', 'warm']) {
       const values = [];
-      const session = newCookie();
+      const session = await newCookie();
       if (mode === 'warm') await load(session, path);
       const count = supabase.state.requests.length;
-      for (let index = 0; index < samples; index++) values.push(await load(mode === 'cold' ? newCookie() : session, path));
+      for (let index = 0; index < samples; index++) values.push(await load(mode === 'cold' ? await newCookie() : session, path));
       record(`${name} (${mode} session)`, values, (supabase.state.requests.length - count) / samples);
     }
   }
   // The browser requests in parallel what the page does not bring.
   for (const mode of ['cold', 'warm']) {
     const values = [];
-    const session = newCookie();
+    const session = await newCookie();
     if (mode === 'warm') await request(session, '/pt/dashboard');
     for (let index = 0; index < samples; index++) {
-      const target = mode === 'cold' ? newCookie() : session;
+      const target = mode === 'cold' ? await newCookie() : session;
       const started = now();
       const html = await request(target, '/pt/dashboard');
       await Promise.all([
@@ -169,8 +180,8 @@ try {
   const pages = [];
   const searches = [];
   for (let index = 0; index < samples; index++) {
-    pages.push(await load(newCookie(), `/api/playlists/:id/items?limit=${26 + index}&offset=25`));
-    searches.push(await load(newCookie(), `/api/playlists/:id/items?limit=25&offset=0&search=track%20${index + 1}`));
+    pages.push(await load(await newCookie(), `/api/playlists/:id/items?limit=${26 + index}&offset=25`));
+    searches.push(await load(await newCookie(), `/api/playlists/:id/items?limit=25&offset=0&search=track%20${index + 1}`));
   }
   record('load: playlist items, page never read before', pages);
   record('load: playlist items, search never done before', searches);

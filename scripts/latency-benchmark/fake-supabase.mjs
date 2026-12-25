@@ -38,13 +38,16 @@ function createSession(id, lifetimeSeconds, userId) {
   };
 }
 
+const takeUser = () => users[nextUser++ % users.length];
+export const getFirstPlaylistId = (userId) => playlists.find((playlist) => playlist.owner_id === userId).id;
+
 /** A new session of the next account, with the id of its first playlist. */
 export function createSessionCookie(id, lifetimeSeconds = 3600) {
-  const userId = users[nextUser++ % users.length];
+  const userId = takeUser();
   const session = createSession(id, lifetimeSeconds, userId);
   return {
     name: 'sb-127-auth-token', value: `base64-${Buffer.from(JSON.stringify(session)).toString('base64url')}`,
-    playlistId: playlists.find((playlist) => playlist.owner_id === userId).id
+    playlistId: getFirstPlaylistId(userId)
   };
 }
 
@@ -66,7 +69,9 @@ export function startFakeSupabase({ port, latencyMs, jwt = 'es256' }) {
       return reply(200, { keys: algorithm === 'ES256' ? [key] : [] });
     }
     if (url.pathname === '/auth/v1/token') {
-      const [, userId, id] = JSON.parse(body).refresh_token.split('.');
+      const { auth_code: code, refresh_token: refreshToken } = JSON.parse(body);
+      if (code) return reply(200, createSession(code, 3600, takeUser()));
+      const [, userId, id] = refreshToken.split('.');
       return reply(200, createSession(`${id}-refreshed`, 3600, userId));
     }
 
