@@ -190,7 +190,7 @@ Rotas no bot, protegidas por `BOT_API_TOKEN`:
 
 ## Fase 3: dashboard
 
-Um botão na interface do mixer abre um diálogo não modal com os sons da guild, no canto inferior esquerdo, acima do player. O resto do dashboard continua utilizável. O diálogo deve permitir:
+Um botão no canto inferior esquerdo do dashboard, acima do player, abre no mesmo lugar um diálogo não modal com os sons da guild. O resto do dashboard continua utilizável. O diálogo deve permitir:
 
 - buscar e filtrar sons por categoria;
 - disparar um efeito e ver quais estão tocando;

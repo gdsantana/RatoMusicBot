@@ -663,19 +663,25 @@ export function DashboardControlPanel({ displayName, avatarUrl, locale, showLogs
     });
   }
 
+  const showSoundpad = !isBrowserPlayback && Boolean(selectedGuildId);
+
   return (
     <section className="grid h-full min-h-0 grid-rows-[48px_minmax(0,1fr)_auto]" aria-label={t("aria")}>
       <DashboardHeader avatarUrl={avatarUrl} displayName={displayName} locale={locale} showLogs={showLogs} guilds={guilds} channels={channels} selectedGuildId={selectedGuildId} selectedChannelId={selectedChannelId} onGuildChange={setSelectedGuildId} onChannelChange={setSelectedChannelId} playbackTarget={playbackTarget} onPlaybackTargetChange={setPlaybackTarget} loop={loop} onLoopChange={handleLoopChange} canUseQueueCommands={canUseQueueCommands} t={t} />
       <StatusToast statusMessage={statusMessage} errorMessage={errorMessage} />
       <div ref={setSoundpadContainer} className="relative grid min-h-0 grid-rows-[minmax(0,1fr)_auto] gap-2 p-2 lg:grid-cols-[minmax(0,7fr)_minmax(0,3fr)] lg:grid-rows-1 lg:gap-3 lg:px-4 lg:py-3">
-        <div className="flex min-h-0 min-w-0 flex-col gap-2 overflow-y-auto overscroll-contain">
-          <PlaylistExplorer
-            canControl={canControl}
-            onAddToQueue={(item) => handlePlaylistItemCommand(item, "queue")}
-            onPlay={(item) => handlePlaylistItemCommand(item, "play")}
-            canPlayAlong={!isBrowserPlayback}
-            onPlayAlong={(item) => handlePlayAlong({ query: item.youtubeUrl })}
-          />
+        <div className="relative flex min-h-0 min-w-0 flex-col">
+          {/* The bottom space keeps the end of the list clear of the soundpad button. */}
+          <div className={`flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain ${showSoundpad ? "pb-14" : ""}`}>
+            <PlaylistExplorer
+              canControl={canControl}
+              onAddToQueue={(item) => handlePlaylistItemCommand(item, "queue")}
+              onPlay={(item) => handlePlaylistItemCommand(item, "play")}
+              canPlayAlong={!isBrowserPlayback}
+              onPlayAlong={(item) => handlePlayAlong({ query: item.youtubeUrl })}
+            />
+          </div>
+          {showSoundpad && <SoundpadDialog key={selectedGuildId} botInVoice={botInVoice} channel={channels.find((channel) => channel.id === selectedChannelId)} container={soundpadContainer} guildId={selectedGuildId} soundpad={soundpad} />}
         </div>
 
         <aside className="group/sidebar flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border bg-card">
@@ -700,7 +706,7 @@ export function DashboardControlPanel({ displayName, avatarUrl, locale, showLogs
             </Tabs.List>
             <Tabs.Content forceMount value="mixer" className="min-h-0 flex-1 data-[state=inactive]:hidden">
               {!isBrowserPlayback && selectedGuildId ? (
-                <MixerPanel key={selectedGuildId} botInVoice={botInVoice} channel={channels.find((channel) => channel.id === selectedChannelId)} guildId={selectedGuildId} mixer={mixer} soundpad={soundpad} soundpadContainer={soundpadContainer} />
+                <MixerPanel key={selectedGuildId} guildId={selectedGuildId} mixer={mixer} />
               ) : (
                 <p className="p-3 text-sm text-muted-foreground">{t("emptyCopy")}</p>
               )}
@@ -1161,7 +1167,7 @@ function isMixer(value: unknown): value is MixerState {
   });
 }
 
-function MixerPanel({ botInVoice, channel, guildId, mixer, soundpad, soundpadContainer }: { botInVoice: boolean; channel?: BotVoiceChannel; guildId: string; mixer: MixerState | null; soundpad: SoundpadState | null; soundpadContainer: HTMLElement | null }) {
+function MixerPanel({ guildId, mixer }: { guildId: string; mixer: MixerState | null }) {
   const t = useTranslations("dashboard.control.mixer");
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1203,12 +1209,9 @@ function MixerPanel({ botInVoice, channel, guildId, mixer, soundpad, soundpadCon
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col font-mono">
-      <div className="flex shrink-0 items-center justify-between gap-2 px-3 py-3">
-        <div className="min-w-0">
-          <h2 className="text-sm font-bold">{t("title")}</h2>
-          <span className="text-[10px] text-muted-foreground">{t("occupancy", { count: tracks.length })}</span>
-        </div>
-        <SoundpadDialog botInVoice={botInVoice} channel={channel} container={soundpadContainer} guildId={guildId} soundpad={soundpad} />
+      <div className="flex shrink-0 items-center justify-between gap-2 px-3 py-4">
+        <h2 className="text-sm font-bold">{t("title")}</h2>
+        <span className="shrink-0 text-[10px] text-muted-foreground">{t("occupancy", { count: tracks.length })}</span>
       </div>
       <div className="shrink-0 px-2 pb-2">
         <div className="flex min-w-0 items-center border border-border bg-background focus-within:ring-1 focus-within:ring-ring">

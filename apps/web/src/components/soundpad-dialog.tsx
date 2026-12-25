@@ -35,15 +35,16 @@ export function SoundpadDialog({ botInVoice, channel, container, guildId, soundp
   return (
     // Not modal, so the player stays usable while the soundpad is open.
     <Dialog modal={false} open={open} onOpenChange={(next) => { if (!locked) setOpen(next); }}>
+      {/* Sits in the corner where the panel opens. */}
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm" className="shrink-0 text-xs">
+        <Button variant="outline" size="sm" className="absolute bottom-0 left-0 z-10 bg-card text-xs shadow-lg data-[state=open]:invisible dark:bg-card dark:hover:bg-muted">
           <AudioLinesIcon aria-hidden="true" />{t("open")}
         </Button>
       </DialogTrigger>
       <DialogContent
         closeLabel={t("close")}
         container={container}
-        className="absolute top-auto bottom-2 left-2 flex h-[min(30rem,calc(100%-1rem))] max-w-md origin-bottom-left translate-x-0 translate-y-0 flex-col gap-3 overflow-y-auto border font-mono shadow-2xl lg:left-4"
+        className="absolute top-auto bottom-2 left-2 flex h-[min(30rem,calc(100%-1rem))] max-w-md origin-bottom-left translate-x-0 translate-y-0 flex-col gap-3 overflow-y-auto border font-mono shadow-2xl lg:bottom-3 lg:left-4"
         onInteractOutside={(event) => event.preventDefault()}
         // Escape pressed elsewhere on the page is not meant for the soundpad.
         onEscapeKeyDown={(event) => { if (!(event.target as Element).closest("[data-slot=dialog-content]")) event.preventDefault(); }}
