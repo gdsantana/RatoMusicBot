@@ -1,5 +1,6 @@
 import "server-only";
 
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { getDirectory } from "@/lib/auth/directory";
 import { getSupabaseConfig } from "@/lib/supabase/config";
@@ -12,6 +13,7 @@ export type GuildMembership = {
   role: "owner" | "admin" | "dj" | "viewer";
 };
 
+type TokenHeader = { alg?: string; kid?: string };
 type TokenClaims = { email?: string; exp: number; role?: string; sub: string; user_metadata?: Record<string, unknown> };
 export type AccessUser = { email?: string; id: string; user_metadata: Record<string, unknown> };
 
@@ -110,7 +112,7 @@ async function verifyLocally(accessToken: string): Promise<Access | null> {
   const supabase = createTokenClient(accessToken);
   let claims = token.payload;
 
-  if (!trustedTokens.has(accessToken)) {
+  if (!trustedTokens.has(accessToken) && !hasSecretSignature(accessToken, token.header)) {
     if (!directory.keys.some((key) => key.kid === token.header.kid)) return null;
     const { data } = await supabase.auth.getClaims(accessToken, { jwks: { keys: directory.keys } }).catch(() => ({ data: null }));
     if (!data) return null;
@@ -172,8 +174,19 @@ async function requestAccess(accessToken: string): Promise<Access> {
   };
 }
 
+/** For projects on the legacy HS256 secret, when the server has it. */
+function hasSecretSignature(accessToken: string, header: TokenHeader): boolean {
+  const secret = process.env.SUPABASE_JWT_SECRET;
+  if (!secret || header.alg !== "HS256") return false;
+
+  const end = accessToken.lastIndexOf(".");
+  const expected = createHmac("sha256", secret).update(accessToken.slice(0, end)).digest();
+  const received = Buffer.from(accessToken.slice(end + 1), "base64url");
+  return received.length === expected.length && timingSafeEqual(received, expected);
+}
+
 /** The content is not trusted until the signature or Supabase confirms it. */
-function decodeToken(accessToken: string): { header: { kid?: string }; payload: TokenClaims } | null {
+function decodeToken(accessToken: string): { header: TokenHeader; payload: TokenClaims } | null {
   try {
     const [header, payload] = accessToken.split(".", 2).map((part) => JSON.parse(Buffer.from(part, "base64url").toString("utf8")));
     return typeof payload?.sub === "string" ? { header, payload } : null;
