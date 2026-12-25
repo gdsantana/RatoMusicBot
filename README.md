@@ -80,6 +80,7 @@ Run checks:
 ```bash
 pnpm check
 pnpm check:web
+pnpm test
 ```
 
 Build both apps:
