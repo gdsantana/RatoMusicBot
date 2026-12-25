@@ -1,0 +1,146 @@
+// Usage: node scripts/latency-benchmark/run.mjs [--root <checkout>] [--rtt 40] [--samples 20] [--idle] [--no-build] [--json out.json]
+import { writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createSessionCookie, guildId, playlistId } from './fake-supabase.mjs';
+import { now, startStack, wait } from './stack.mjs';
+
+const option = (name, fallback) => {
+  const index = process.argv.indexOf(`--${name}`);
+  return index === -1 ? fallback : process.argv[index + 1];
+};
+const root = resolve(option('root', join(dirname(fileURLToPath(import.meta.url)), '../..')));
+const latencyMs = Number(option('rtt', 40));
+const discordRestMs = Number(option('discord', 120));
+const youtubeMetadataMs = Number(option('youtube', 900));
+const samples = Number(option('samples', 20));
+const { base, listeners, mixerId, stop, supabase, trackId } = await startStack({
+  root, latencyMs, discordRestMs, youtubeMetadataMs, build: !process.argv.includes('--no-build')
+});
+
+let sessionNumber = 0;
+const newCookie = () => { const cookie = createSessionCookie(`${process.pid}-${++sessionNumber}`); return `${cookie.name}=${cookie.value}`; };
+const request = async (cookie, path, body) => {
+  const response = await fetch(base + path, {
+    method: body ? 'POST' : 'GET', redirect: 'manual',
+    headers: { cookie, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body)
+  });
+  const text = await response.text();
+  if (response.status !== 200) throw new Error(`${path}: HTTP ${response.status} ${text.slice(0, 200)}`);
+  return text;
+};
+async function command(cookie, name, body, matches = () => true) {
+  const started = now();
+  let applied;
+  const reflected = new Promise((done, fail) => {
+    const timer = setTimeout(() => { listeners.delete(listener); fail(new Error(`${name} was not reflected`)); }, 10_000);
+    const listener = (message) => {
+      if (message.at < started || !matches(message.snapshot)) return;
+      clearTimeout(timer); listeners.delete(listener); applied = message.at - started; done();
+    };
+    listeners.add(listener);
+  });
+  const responded = request(cookie, `/api/bot/commands/${name}`, { guildId, ...body }).then(() => now() - started);
+  const [response] = await Promise.all([responded, reflected]);
+  return { applied, response };
+}
+let loopMode = 'off';
+// Repeating the current mode publishes nothing, so every call must change it.
+const nextLoop = () => ({ mode: (loopMode = loopMode === 'off' ? 'queue' : 'off') });
+const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
+const p95 = (values) => [...values].sort((a, b) => a - b)[Math.min(values.length - 1, Math.floor(values.length * 0.95))];
+const results = {};
+const record = (name, values, supabaseRequests) => {
+  results[name] = { median: +median(values).toFixed(1), p95: +p95(values).toFixed(1), supabaseRequests };
+};
+
+try {
+  // JIT and connection warm-up with sessions that are not measured.
+  for (let index = 0; index < 5; index++) {
+    const cookie = newCookie();
+    await request(cookie, '/pt/dashboard');
+    await request(cookie, `/api/playlists/${playlistId}/items?limit=25&offset=0`);
+    await command(cookie, 'loop', nextLoop());
+  }
+
+  const cookie = newCookie();
+  const sse = new AbortController();
+  const events = await fetch(`${base}/api/bot/guilds/${guildId}/playback/events`, { headers: { cookie }, signal: sse.signal });
+  events.body.pipeTo(new WritableStream()).catch(() => {});
+
+  const controls = [
+    ['pause', () => ({}), (snapshot) => snapshot.status === 'paused'],
+    ['resume', () => ({}), (snapshot) => snapshot.status === 'playing'],
+    ['loop', () => nextLoop()],
+    ['mixer-volume', (index) => ({ sessionId: mixerId, trackId, volume: index % 100 })],
+    ['queue-move', () => ({ fromIndex: 0, toIndex: 1 })]
+  ];
+  const applied = [];
+  const responses = [];
+  const before = supabase.state.requests.length;
+  for (let index = 1; index <= samples; index++) {
+    for (const [name, body, matches] of controls) {
+      const result = await command(cookie, name, body(index), matches);
+      applied.push(result.applied); responses.push(result.response);
+    }
+  }
+  const perCommand = (supabase.state.requests.length - before) / applied.length;
+  record('command: click -> applied by bot', applied, perCommand);
+  record('command: click -> HTTP response', responses, perCommand);
+
+  const cold = [];
+  for (let index = 0; index < samples; index++) cold.push((await command(newCookie(), 'loop', nextLoop())).applied);
+  record('command: first one of a session', cold);
+
+  if (process.argv.includes('--idle')) {
+    await wait(75_000);
+    record('command: after 75 s idle, dashboard open', [(await command(cookie, 'loop', { mode: 'song' })).applied]);
+  }
+
+  const plays = [];
+  const playlistPlays = [];
+  const prefetchedPlays = [];
+  for (let index = 0; index < 5; index++) {
+    const play = (id, extra) => command(cookie, 'play', { link: `https://www.youtube.com/watch?v=${id}`, voiceChannelId: '200000000000000001', ...extra },
+      (snapshot) => snapshot.songs.some((title) => title.includes(id)));
+    plays.push((await play(`direct${String(index).padStart(5, '0')}`)).applied);
+    const listed = `listed${String(index).padStart(5, '0')}`;
+    playlistPlays.push((await play(listed, { metadata: { title: `Track ${listed}`, duration: '3:00' } })).applied);
+    const pasted = `pasted${String(index).padStart(5, '0')}`;
+    await request(cookie, '/api/bot/commands/prefetch', { guildId, link: `https://www.youtube.com/watch?v=${pasted}` }).catch(() => {});
+    await wait(1200);
+    prefetchedPlays.push((await play(pasted)).applied);
+  }
+  record('play: link never seen before', plays);
+  record('play: playlist item', playlistPlays);
+  record('play: pasted link, 1.2 s before click', prefetchedPlays);
+
+  const loads = {
+    'load: dashboard HTML': '/pt/dashboard', 'load: guilds': '/api/bot/guilds', 'load: voice channels': `/api/bot/guilds/${guildId}/channels`,
+    'load: playlists': '/api/playlists?limit=12&offset=0', 'load: playlist items': `/api/playlists/${playlistId}/items?limit=25&offset=0`
+  };
+  for (const [name, path] of Object.entries(loads)) {
+    for (const mode of ['cold', 'warm']) {
+      const values = [];
+      const session = newCookie();
+      if (mode === 'warm') await request(session, path);
+      const count = supabase.state.requests.length;
+      for (let index = 0; index < samples; index++) {
+        const target = mode === 'cold' ? newCookie() : session;
+        const started = now();
+        await request(target, path);
+        values.push(now() - started);
+      }
+      record(`${name} (${mode} session)`, values, (supabase.state.requests.length - count) / samples);
+    }
+  }
+  sse.abort();
+  await wait(latencyMs * 2 + 1500);
+  results.auditRows = supabase.state.audits.length;
+  console.log(`root=${root} supabaseRtt=${latencyMs}ms discordRest=${discordRestMs}ms youtubeMetadata=${youtubeMetadataMs}ms`);
+  console.table(results);
+  if (option('json')) writeFileSync(option('json'), JSON.stringify(results, null, 2));
+} finally {
+  stop();
+}
+process.exit(0);
