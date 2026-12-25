@@ -93,8 +93,8 @@ export function logCommandAudit(
   input: { command: string; guildId: string; status: string; userId: string },
 ): void {
   const createdAt = new Date().toISOString();
-  const key = `${input.userId}:${input.guildId}:${input.status}`;
-  const isVolume = input.command === "mixer-volume";
+  const key = `${input.command}:${input.userId}:${input.guildId}:${input.status}`;
+  const isVolume = input.command === "mixer-volume" || input.command === "soundpad-volume";
 
   // Dragging a slider sends many volume updates; one row describes the whole gesture.
   if (isVolume) {

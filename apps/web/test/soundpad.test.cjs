@@ -3,37 +3,25 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 
 // In-memory stand-ins for the session, the database, the bucket and the bot.
-const state = { audits: [], insertCommits: false, deleteError: null, insertError: null, removeError: null, tableMissing: false, membership: null, rows: [], files: new Map(), downloads: 0, botCalls: [], botReply: null, botStatus: 200, user: 'user-1' };
-const rowsQuery = () => {
-  const filters = [];
-  const matches = () => state.rows.filter(row => filters.every(([key, value]) => row[key] === value));
-  const query = {
-    select: () => query,
-    eq: (key, value) => { filters.push([key, value]); return query; },
-    order: () => query,
-    maybeSingle: async () => ({ data: matches()[0] ?? null, error: null }),
-    then: (resolve, reject) => Promise.resolve(state.tableMissing ? { data: null, error: { message: 'relation does not exist' } } : { data: matches(), error: null }).then(resolve, reject),
-  };
-  return query;
-};
+const state = { audits: [], insertCommits: false, deleteError: null, insertError: null, removeError: null, tableMissing: false, membership: null, rows: [], files: new Map(), downloads: 0, listReads: 0, botCalls: [], botReply: null, botStatus: 200, user: 'user-1' };
 const supabase = {
   auth: { getSession: async () => ({ data: { session: state.user ? { access_token: state.user, expires_at: 0 } : null }, error: null }) },
   from(table) {
-    if (table === 'soundpad_sounds') return rowsQuery();
     if (table === 'command_audit_logs') return { insert: async row => { state.audits.push(row); return { error: null }; } };
     throw new Error(`Unexpected table ${table}`);
   },
 };
-// Writes go through the admin client, like in production.
+// Sounds are read and written with the admin client, like in production.
 const adminTable = () => {
   const filters = [];
-  let run = () => ({ data: matches(), error: null });
+  let run = () => { state.listReads++; return state.tableMissing ? { data: null, error: { message: 'relation does not exist' } } : { data: matches(), error: null }; };
   const matches = () => state.rows.filter(row => filters.every(([key, value]) => row[key] === value));
   const conflict = (name, except) => state.rows.some(row => row !== except && row.guild_id === '1' && row.name.toLowerCase() === name?.toLowerCase());
   const settle = async () => run();
   const query = {
     select: () => query,
     eq: (key, value) => { filters.push([key, value]); return query; },
+    order: () => query,
     insert: row => { run = () => {
       if (state.insertCommits) state.rows.push(row);
       if (state.insertError) return { data: null, error: state.insertError };
@@ -70,6 +58,7 @@ stub('../src/lib/bot-api.ts', { fetchBotApi: async (path, init) => { state.botCa
 
 const { encodeWav, parseWav } = require('../src/lib/soundpad/wav.ts');
 const { DEFAULT_SOUNDS } = require('../src/lib/soundpad/default-sounds.ts');
+const { forgetAudio } = require('../src/lib/soundpad/catalog.server.ts');
 const { takeCooldown } = require('../src/lib/soundpad/cooldown.ts');
 const base = '../src/app/api/bot/guilds/[guildId]/soundpad';
 const catalogRoute = require(`${base}/route.ts`);
@@ -93,9 +82,12 @@ const viewer = { ...dj, role: 'viewer', can_control_player: false };
 const context = (guildId = '1') => ({ params: Promise.resolve({ guildId }) });
 const post = (route, body, guildId) => route.POST(new Request('http://test', { method: 'POST', body: JSON.stringify(body) }), context(guildId));
 const customId = '11111111-1111-4111-8111-111111111111';
+/** Drops the lists in memory, as if the test had changed the rows before the server started. */
+const editDatabase = () => globalThis.__ratoSoundpad.rows.clear();
 let user = 0;
 test.beforeEach(() => {
-  Object.assign(state, { audits: [], insertCommits: false, deleteError: null, insertError: null, removeError: null, tableMissing: false, membership: dj, rows: [], files: new Map(), downloads: 0, botCalls: [], botReply: null, botStatus: 200, user: `user-${++user}` });
+  Object.assign(state, { audits: [], insertCommits: false, deleteError: null, insertError: null, removeError: null, tableMissing: false, membership: dj, rows: [], files: new Map(), downloads: 0, listReads: 0, botCalls: [], botReply: null, botStatus: 200, user: `user-${++user}` });
+  editDatabase();
 });
 
 test('parseWav returns only the samples and rejects anything but bounded s16le 48 kHz stereo', () => {
@@ -145,6 +137,7 @@ test('catalog lists default sounds plus the custom sounds of that guild only', a
   assert.equal(data.customUnavailable, false);
   assert.deepEqual(data.permissions, { canPlay: true });
 
+  editDatabase();
   state.tableMissing = true;
   const degraded = await (await catalogRoute.GET(new Request('http://test'), context())).json();
   assert.equal(degraded.data.customUnavailable, true);
@@ -174,6 +167,7 @@ test('play tells the bot which channel to join and refuses anything that is not 
 test('custom sounds are downloaded once, stay inside their guild and stop when removed', async () => {
   state.rows = [{ id: customId, guild_id: '1', name: 'Oi', category: 'memes', gain: 0.5, duration_ms: 500, storage_path: `1/${customId}.wav` }];
   state.files.set(`1/${customId}.wav`, makeWav(96000));
+  forgetAudio(customId);
   const play = guildId => { state.user = `user-${++user}`; return post(playRoute, { soundId: customId }, guildId); };
 
   assert.equal((await play()).status, 200);
@@ -181,9 +175,61 @@ test('custom sounds are downloaded once, stay inside their guild and stop when r
   assert.equal(state.downloads, 1);
   assert.equal(state.botCalls[1].init.body.byteLength, 96000);
   assert.equal((await play('2')).status, 404);
-  state.rows = [];
+  state.membership = { ...dj, role: 'admin' };
+  assert.equal((await change('DELETE', customId)).status, 200);
   assert.equal((await play()).status, 404);
   assert.equal(state.botCalls.length, 2);
+});
+
+const settled = () => new Promise(resolve => setTimeout(resolve, 20));
+
+test('the list of a guild is read once and again after each change', async () => {
+  const names = async () => (await (await catalogRoute.GET(new Request('http://test'), context())).json()).data.sounds.filter(sound => sound.source === 'custom').map(sound => sound.name);
+  assert.deepEqual(await names(), []);
+  assert.deepEqual(await names(), []);
+  assert.equal(state.listReads, 1);
+
+  const { id } = (await (await upload(makeWav(400))).json()).data.sound;
+  assert.deepEqual(await names(), ['Oi']);
+  await change('PATCH', id, { name: 'Novo' });
+  assert.deepEqual(await names(), ['Novo']);
+  await change('DELETE', id);
+  assert.deepEqual(await names(), []);
+});
+
+test('an uploaded sound plays without being downloaded', async () => {
+  const { id } = (await (await upload(makeWav(96000))).json()).data.sound;
+  const reads = state.listReads;
+  assert.equal((await post(playRoute, { soundId: id })).status, 200);
+  assert.equal(state.botCalls[0].init.body.byteLength, 96000);
+  assert.equal(state.downloads, 0);
+  await settled();
+  assert.equal(state.listReads, reads);
+});
+
+test('opening the soundpad downloads its sounds, only for those who may play them', async () => {
+  const ids = [2, 3].map(number => customId.replace(/.$/, number));
+  state.rows = ids.map(id => ({ id, guild_id: '1', name: id, category: 'memes', gain: 1, duration_ms: 500, storage_path: `1/${id}.wav` }));
+  ids.forEach(id => state.files.set(`1/${id}.wav`, makeWav(96000)));
+
+  state.membership = viewer;
+  await catalogRoute.GET(new Request('http://test'), context());
+  await settled();
+  assert.equal(state.downloads, 0);
+
+  state.membership = dj;
+  await Promise.all([catalogRoute.GET(new Request('http://test'), context()), catalogRoute.GET(new Request('http://test'), context())]);
+  await settled();
+  assert.equal(state.downloads, 2);
+  assert.equal((await post(playRoute, { soundId: ids[0] })).status, 200);
+  assert.equal(state.downloads, 2);
+});
+
+test('a sound added elsewhere is found although the list in memory does not have it', async () => {
+  await catalogRoute.GET(new Request('http://test'), context());
+  state.rows = [{ id: customId, guild_id: '1', name: 'Oi', category: 'memes', gain: 1, duration_ms: 500, storage_path: `1/${customId}.wav` }];
+  state.files.set(`1/${customId}.wav`, makeWav(96000));
+  assert.equal((await post(playRoute, { soundId: customId })).status, 200);
 });
 
 test('soundpad routes enforce permissions and forward bot refusals', async () => {
@@ -225,6 +271,7 @@ test('every member adds sounds and changes only their own, while admins change a
   assert.equal(added.status, 201);
   const { id } = (await added.json()).data.sound;
   state.rows.push({ id: otherId, guild_id: '1', name: 'De outra pessoa', created_by: 'someone', storage_path: 'x' }, { id: 'c', guild_id: '1', name: 'Sem autor', created_by: null });
+  editDatabase();
 
   assert.deepEqual(await editable(), ['Oi']);
   assert.equal((await change('PATCH', id, { name: 'Meu' })).status, 200);

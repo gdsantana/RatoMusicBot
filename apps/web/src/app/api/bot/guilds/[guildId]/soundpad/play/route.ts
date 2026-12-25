@@ -25,7 +25,7 @@ export async function POST(request: Request, context: SoundpadRouteContext) {
 
   let sound: Awaited<ReturnType<typeof loadSound>>;
   try {
-    sound = await loadSound(supabase, guildId, soundId);
+    sound = await loadSound(guildId, soundId);
   } catch (error) {
     console.warn("[Soundpad Sound Load Failed]", error instanceof Error ? error.message : error);
     return soundpadError("SOUND_LOAD_FAILED", "Failed to load the sound.", 502);

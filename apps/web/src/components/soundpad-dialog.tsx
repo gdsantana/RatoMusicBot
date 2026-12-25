@@ -12,6 +12,8 @@ import { ApiError, fetchJson } from "@/lib/fetch-json";
 import { COOLDOWN_MS } from "@/lib/soundpad/cooldown";
 import type { SoundpadCatalogResponse, SoundpadSound, SoundpadState } from "@/types/soundpad";
 
+const VOLUME_INTERVAL_MS = 80;
+
 type Catalog = SoundpadCatalogResponse["data"];
 
 /** Sounds rarely change, so each guild's catalog is kept until the page reloads or a sound is changed here. */
@@ -216,17 +218,15 @@ function SoundpadPanel({ botInVoice, channel, guildId, soundpad, onBusyChange, t
 
 function VolumeSlider({ disabled, volume, onCommit, t }: { disabled: boolean; volume: number; onCommit: (volume: number) => Promise<boolean>; t: SoundpadTranslations }) {
   const [draft, setDraft] = useState<number | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pending = useRef<number | null>(null);
   const sending = useRef(false);
   const live = useRef(volume);
   live.current = volume;
   const value = draft ?? volume;
 
-  // One request at a time, always ending on the latest value, so an older one can never win.
+  // The first value goes out immediately. Later ones replace each other until the next interval,
+  // always ending on the latest, even if the dialog closes meanwhile.
   async function flush() {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = null;
     if (sending.current) return;
     sending.current = true;
     let before = live.current;
@@ -235,24 +235,20 @@ function VolumeSlider({ disabled, volume, onCommit, t }: { disabled: boolean; vo
       pending.current = null;
       before = live.current;
       if (!await onCommit(next) && pending.current === null) setDraft(null);
+      await new Promise((resolve) => setTimeout(resolve, VOLUME_INTERVAL_MS));
     }
     sending.current = false;
     // Updates that arrived during the last request were not applied, and may include another user's change.
-    if (live.current !== before && !timer.current) setDraft(null);
+    if (live.current !== before) setDraft(null);
   }
-  const latestFlush = useRef(flush);
-  latestFlush.current = flush;
 
-  // Closing the dialog right after moving the slider must not lose the change.
-  useEffect(() => () => { void latestFlush.current(); }, []);
   // The live state arrived: stop overriding it, unless the user is still changing the volume.
-  useEffect(() => { if (!timer.current && !sending.current) setDraft(null); }, [volume]);
+  useEffect(() => { if (!sending.current) setDraft(null); }, [volume]);
 
   function change(next: number) {
     setDraft(next);
     pending.current = next;
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => void latestFlush.current(), 200);
+    void flush();
   }
 
   return (
