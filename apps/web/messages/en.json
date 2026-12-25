@@ -72,9 +72,9 @@
       "title": "Grant initial access",
       "steps": [
         "Open /login on the installed dashboard and sign in with Discord. Access denied is expected on first sign-in. Copy your UUID from Supabase → Authentication → Users.",
-        "In Table Editor → platform_allowed_users insert a row with this UUID in user_id. Save and sign in with Discord again to sync shared servers.",
+        "In Table Editor → platform_allowed_users insert a row with this UUID in user_id. Save and open the dashboard to sync shared servers.",
         "In guild_memberships find the row for your user_id and guild_id. Enable can_control_player and keep can_read_queue enabled. Save and reload the dashboard.",
-        "Join a voice channel, select the server and try /play with a YouTube link. If the server is missing, check the invitation and sign in again."
+        "Join a voice channel, select the server and try /play with a YouTube link. If the server is missing, check the invitation and reload the dashboard."
       ]
     },
     "update": {

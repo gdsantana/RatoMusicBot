@@ -3,6 +3,9 @@ import { DiscordAPIError, type Guild, RESTJSONErrorCodes } from 'discord.js';
 
 import type { ApiContext } from '../types';
 
+// Must stay below the web app's timeout, so a slow lookup does not discard the guilds already confirmed.
+const MEMBER_LOOKUP_DEADLINE_MS = 3_000;
+
 type UserParams = {
   userId: string;
 };
@@ -100,7 +103,10 @@ export async function registerUserRoutes(app: FastifyInstance, context: ApiConte
 
     const { userId } = request.params;
     const excludedGuildIds = new Set(request.query.excludeGuildIds?.split(','));
-    const candidates = [...context.client.guilds.cache.values()].filter((guild) => guild.available && !excludedGuildIds.has(guild.id));
+    // Newest first: recently added guilds are the ones most likely to be missing, and lookups may be queued by rate limits.
+    const candidates = [...context.client.guilds.cache.values()]
+      .filter((guild) => guild.available && !excludedGuildIds.has(guild.id))
+      .sort((left, right) => right.joinedTimestamp - left.joinedTimestamp);
     const memberships = await Promise.all(candidates.map((guild) => isGuildMember(guild, userId)));
     const guilds = candidates
       .filter((_guild, index) => memberships[index])
@@ -115,9 +121,16 @@ export async function registerUserRoutes(app: FastifyInstance, context: ApiConte
 }
 
 async function isGuildMember(guild: Guild, userId: string): Promise<boolean> {
+  let deadline: NodeJS.Timeout | undefined;
+
   try {
     // Without the GuildMembers intent the member cache misses departures, so always ask Discord.
-    await guild.members.fetch({ user: userId, force: true, cache: false });
+    await Promise.race([
+      guild.members.fetch({ user: userId, force: true, cache: false }),
+      new Promise<never>((_resolve, reject) => {
+        deadline = setTimeout(() => reject(new Error('Member lookup timed out.')), MEMBER_LOOKUP_DEADLINE_MS);
+      })
+    ]);
     return true;
   } catch (error) {
     const isUnknown = error instanceof DiscordAPIError
@@ -128,5 +141,7 @@ async function isGuildMember(guild: Guild, userId: string): Promise<boolean> {
     }
 
     return false;
+  } finally {
+    clearTimeout(deadline);
   }
 }

@@ -7,10 +7,10 @@ const { registerUserRoutes } = require('../src/api/routes/users.ts');
 
 const headers = { authorization: 'Bearer test-token' };
 
-function createGuild(id, lookup, available = true) {
+function createGuild(id, lookup, available = true, joinedTimestamp = 0) {
   const calls = [];
   return {
-    id, available, calls, name: `Guild ${id}`, iconURL: () => null,
+    id, available, calls, joinedTimestamp, name: `Guild ${id}`, iconURL: () => null,
     members: { fetch: async (options) => { calls.push(options); return lookup(); } }
   };
 }
@@ -58,6 +58,25 @@ test('user guilds lists only guilds where Discord confirms the member', async (t
   assert.equal(known.calls.length, 0);
   assert.equal(unavailable.calls.length, 0);
   assert.equal(console.warn.mock.callCount(), 1, 'only unexpected failures are logged');
+});
+
+test('a hanging lookup does not discard confirmed guilds, and newest guilds are checked first', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const order = [];
+  const hanging = createGuild('1', () => {
+    order.push('1');
+    setImmediate(() => t.mock.timers.tick(3000));
+    return new Promise(() => {});
+  }, true, 100);
+  const newest = createGuild('2', () => { order.push('2'); return {}; }, true, 200);
+
+  await withApp(createClient([hanging, newest]), async (app) => {
+    const response = await app.inject({ url: '/users/99/guilds', headers });
+    assert.equal(response.statusCode, 200, response.body);
+    assert.deepEqual(response.json().data.guilds.map((guild) => guild.id), ['2']);
+  });
+  assert.deepEqual(order, ['2', '1']);
 });
 
 test('user guilds accepts an empty exclusion list', async () => {

@@ -60,6 +60,8 @@ Missing memberships are created as viewer access by default.
 
 Existing manual promotions are preserved.
 
+Deleting a `guild_memberships` row does not revoke access while the user is still in that Discord server: the next dashboard load recreates it as viewer. To revoke all access, remove the user's `platform_allowed_users` row. To restrict a single guild, keep the row as `viewer` or `dj` and set `can_read_queue` and `can_control_player` to `false`; the guild and its voice channels stay visible.
+
 ## Local Deployment Notes
 
 For non-Docker local development:

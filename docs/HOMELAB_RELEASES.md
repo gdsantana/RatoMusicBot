@@ -29,7 +29,7 @@ O guia interativo fica em `/pt/docs`. Para migrar containers existentes, siga a 
 
    Para testar antes da publicação do instalador, execute `bash scripts/install.sh` pelo checkout após a release mais recente ter `update-homelab.sh`, `rato-compose.yml` e as duas imagens. A v2.2.0 exige GitHub CLI autenticada. O destino padrão é `~/rato-music`. Para escolher outra pasta inexistente, use `bash scripts/install.sh /caminho/novo`.
 5. Informe os valores solicitados e confirme com `y`. O instalador cria os dois arquivos de ambiente com acesso restrito ao usuário, gera um token interno compartilhado, cria a rede, baixa as imagens, aguarda os serviços e substitui os comandos globais da aplicação Discord. Se a inicialização falhar, confira os arquivos e a rede `rato-network`. Dentro da pasta de instalação, repita `RATO_COMPOSE_PROJECT=rato-music ./update-homelab.sh`. Para registrar os comandos após a recuperação, execute `docker exec rato-music-bot node apps/bot/dist/discord/deploy-commands.js`.
-6. Entre com Discord, copie o UUID em Authentication → Users e insira-o como `user_id` em `platform_allowed_users`. Entre novamente para sincronizar os servidores. Na linha do seu usuário e servidor em `guild_memberships`, habilite `can_control_player`. Confira a fila e teste `/play` em um canal de voz.
+6. Entre com Discord, copie o UUID em Authentication → Users e insira-o como `user_id` em `platform_allowed_users`. Abra o dashboard para sincronizar os servidores. Na linha do seu usuário e servidor em `guild_memberships`, habilite `can_control_player`. Confira a fila e teste `/play` em um canal de voz.
 
 ## Primeira migração
 
