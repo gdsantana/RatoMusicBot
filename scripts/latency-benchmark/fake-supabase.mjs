@@ -88,13 +88,14 @@ export function startFakeSupabase({ port, latencyMs, jwt = 'es256' }) {
     const visible = (rows, owner) => isAdmin ? rows : rows.filter((row) => row[owner] === userId);
     const visiblePlaylists = () => visible(playlists, 'owner_id');
     const id = url.searchParams.get('id')?.replace('eq.', '');
-    const itemsOf = (playlist, limit) => createItems(playlist.id).slice(0, limit);
+    const playlistFilter = url.searchParams.get('playlist_id')?.replace('eq.', '');
+    const nameFilter = url.searchParams.get('name')?.replace('ilike.', '').replaceAll('%', '').toLowerCase();
     const tables = {
       platform_allowed_users: () => visible(state.allowed ? users.map((user) => ({ user_id: user, can_view_logs: false })) : [], 'user_id'),
       guild_memberships: () => visible(users.map((user) => ({ user_id: user, guild_id: guildId, role: 'owner', can_read_queue: true, can_control_player: true })), 'user_id'),
-      playlists: () => visiblePlaylists().filter((row) => !id || row.id === id).map((row) => url.searchParams.get('select').includes('playlist_items(')
-        ? { id: row.id, playlist_items: itemsOf(row, Number(url.searchParams.get('playlist_items.limit') ?? 1000)) } : row),
-      playlist_items: () => visiblePlaylists().filter((row) => `eq.${row.id}` === url.searchParams.get('playlist_id')).flatMap((row) => itemsOf(row)),
+      playlists: () => visiblePlaylists().filter((row) => !id || row.id === id),
+      playlist_items: () => visiblePlaylists().filter((row) => !playlistFilter || row.id === playlistFilter)
+        .flatMap((row) => createItems(row.id)).filter((item) => !nameFilter || item.name.toLowerCase().includes(nameFilter)),
       playlist_collaborators: () => []
     };
     const table = url.pathname.replace('/rest/v1/', '');

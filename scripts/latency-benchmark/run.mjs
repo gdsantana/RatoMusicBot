@@ -130,8 +130,12 @@ try {
   };
   const load = async (session, path) => {
     const started = now();
-    await request(session, path.replace(':id', playlistOf.get(session)));
-    return now() - started;
+    const text = await request(session, path.replace(':id', playlistOf.get(session)));
+    const duration = now() - started;
+    // An empty answer would look fast.
+    const expected = path.includes('/items') ? 'Track' : path.includes('playlists') ? 'Playlist 1' : path.includes('dashboard') ? '<main' : '"id"';
+    if (!text.includes(expected)) throw new Error(`${path}: incomplete response ${text.slice(0, 200)}`);
+    return duration;
   };
   for (const [name, path] of Object.entries(loads)) {
     for (const mode of ['cold', 'warm']) {
@@ -143,10 +147,33 @@ try {
       record(`${name} (${mode} session)`, values, (supabase.state.requests.length - count) / samples);
     }
   }
-  // Each read has a different page size, so no earlier read can have stored it.
-  const uncached = [];
-  for (let index = 0; index < samples; index++) uncached.push(await load(newCookie(), `/api/playlists/:id/items?limit=${26 + index}&offset=25`));
-  record('load: playlist items page never read before', uncached);
+  // The browser requests in parallel what the page does not bring.
+  for (const mode of ['cold', 'warm']) {
+    const values = [];
+    const session = newCookie();
+    if (mode === 'warm') await request(session, '/pt/dashboard');
+    for (let index = 0; index < samples; index++) {
+      const target = mode === 'cold' ? newCookie() : session;
+      const started = now();
+      const html = await request(target, '/pt/dashboard');
+      await Promise.all([
+        html.includes('Bench guild') || request(target, '/api/bot/guilds'),
+        html.includes('Playlist 12') || request(target, '/api/playlists?limit=12&offset=0')
+      ]);
+      values.push(now() - started);
+    }
+    record(`load: dashboard with guilds and playlists (${mode} session)`, values);
+  }
+
+  // Each request is different, so no earlier read can have stored its response.
+  const pages = [];
+  const searches = [];
+  for (let index = 0; index < samples; index++) {
+    pages.push(await load(newCookie(), `/api/playlists/:id/items?limit=${26 + index}&offset=25`));
+    searches.push(await load(newCookie(), `/api/playlists/:id/items?limit=25&offset=0&search=track%20${index + 1}`));
+  }
+  record('load: playlist items, page never read before', pages);
+  record('load: playlist items, search never done before', searches);
   sse.abort();
   await wait(latencyMs * 2 + 1500);
   results.auditRows = supabase.state.audits.length;
