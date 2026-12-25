@@ -1,4 +1,4 @@
-// Usage: node scripts/latency-benchmark/run.mjs [--root <checkout>] [--rtt 40] [--samples 20] [--idle] [--jwt hs256] [--login] [--no-build] [--json out.json]
+// Usage: node scripts/latency-benchmark/run.mjs [--root <checkout>] [--rtt 40] [--samples 20] [--idle] [--jwt hs256|hs256-secret] [--login] [--no-build] [--json out.json]
 import { writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';

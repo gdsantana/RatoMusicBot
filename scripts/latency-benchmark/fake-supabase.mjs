@@ -1,9 +1,10 @@
 // Minimal Supabase stand-in (Auth + PostgREST) with a fixed round-trip latency.
-import { generateKeyPairSync, sign } from 'node:crypto';
+import { createHmac, generateKeyPairSync, sign } from 'node:crypto';
 import { createServer } from 'node:http';
 
 export const guildId = '100000000000000001';
 export const adminKey = 'bench-secret';
+export const jwtSecret = 'bench-jwt-secret';
 const now = '2026-01-01T00:00:00.000Z';
 const keyId = 'bench-signing-key';
 const signingKey = generateKeyPairSync('ec', { namedCurve: 'P-256' });
@@ -30,8 +31,7 @@ function createSession(id, lifetimeSeconds, userId) {
   const exp = Math.floor(Date.now() / 1000) + lifetimeSeconds;
   const header = algorithm === 'ES256' ? { alg: 'ES256', kid: keyId, typ: 'JWT' } : { alg: 'HS256', typ: 'JWT' };
   const content = `${encode(header)}.${encode({ sub: userId, exp, session_id: id, role: 'authenticated', email: 'bench@example.test', user_metadata: { name: 'Bench' } })}`;
-  // The web server cannot verify HS256 tokens, so their signature is not a real one.
-  const signature = algorithm === 'ES256' ? sign('sha256', Buffer.from(content), { dsaEncoding: 'ieee-p1363', key: signingKey.privateKey }) : Buffer.from(id);
+  const signature = algorithm === 'ES256' ? sign('sha256', Buffer.from(content), { dsaEncoding: 'ieee-p1363', key: signingKey.privateKey }) : createHmac('sha256', jwtSecret).update(content).digest();
   return {
     access_token: `${content}.${signature.toString('base64url')}`, refresh_token: `refresh.${userId}.${id}`,
     expires_at: exp, expires_in: lifetimeSeconds, token_type: 'bearer', user: { id: userId }
@@ -52,7 +52,7 @@ export function createSessionCookie(id, lifetimeSeconds = 3600) {
 }
 
 export function startFakeSupabase({ port, latencyMs, jwt = 'es256' }) {
-  algorithm = jwt.toUpperCase();
+  algorithm = jwt === 'es256' ? 'ES256' : 'HS256';
   const state = { latencyMs, requests: [], audits: [], allowed: true, closedSessions: new Set() };
   const server = createServer(async (request, response) => {
     const url = new URL(request.url, 'http://localhost');

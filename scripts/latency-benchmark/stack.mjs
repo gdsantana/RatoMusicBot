@@ -3,7 +3,7 @@ import { fork, spawn, spawnSync } from 'node:child_process';
 import { cpSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { adminKey, guildId, startFakeSupabase } from './fake-supabase.mjs';
+import { adminKey, guildId, jwtSecret, startFakeSupabase } from './fake-supabase.mjs';
 
 const ports = { supabase: 54399, bot: 5099, web: 3099 };
 export const botToken = 'bench-token';
@@ -20,7 +20,7 @@ export async function startStack({ root, latencyMs, discordRestMs, youtubeMetada
     API_PORT: String(ports.bot), BOT_API_TOKEN: botToken, BOT_INTERNAL_API_URL: botUrl,
     NEXT_PUBLIC_SITE_URL: base, RATO_SITE_URL: base,
     NEXT_PUBLIC_SUPABASE_URL: supabaseUrl, RATO_SUPABASE_URL: supabaseUrl,
-    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'bench-key', RATO_SUPABASE_PUBLISHABLE_KEY: 'bench-key', SUPABASE_SECRET_KEY: adminKey,
+    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'bench-key', RATO_SUPABASE_PUBLISHABLE_KEY: 'bench-key', SUPABASE_SECRET_KEY: adminKey, SUPABASE_JWT_SECRET: jwt === 'hs256-secret' ? jwtSecret : '',
     DISCORD_REST_MS: String(discordRestMs), YOUTUBE_METADATA_MS: String(youtubeMetadataMs), BENCH_GUILD_ID: guildId,
     OPERATIONAL_LOG_DIR: join(root, '.operational-logs')
   };
