@@ -30,14 +30,14 @@ Dados do Supabase no dashboard. "Sessão nova" é a primeira requisição depois
 | Busca de faixas nunca feita antes | 172 ms | 3,2 ms | 54x | 3,5 ms | 49x | |
 | HTML do dashboard | 226 ms | 18,3 ms | 12x | 17,5 ms | 13x | 16,7 ms |
 | Dashboard com guilds e playlists | 358 ms | 17,8 ms | 20x | 17,3 ms | 21x | 14,4 ms |
-| Dados prontos no navegador | 630 ms | 22 ms | 29x | | | |
+| Dados prontos no navegador | 627 ms | 22 ms | 28x | | | |
 
 Cada valor é a mediana de três execuções, alternadas entre as duas versões. A pior execução do HTML em sessão nova levou 21 ms (11x).
 
 O que não chega a 10x:
 
 - **Primeira página depois de iniciar o servidor**: 370 → 45 ms, 8x. O servidor se aquece sozinho ao iniciar, e o resto é compilação do código da própria página. Uma visita antes de o aquecimento terminar, cerca de 1 s, leva mais.
-- **Playlists visíveis no navegador**: 655 → 75 ms, 8,7x. Os dados chegam em 22 ms; os outros 53 ms são o navegador carregando CSS e JavaScript e desenhando a página.
+- **Playlists visíveis no navegador**: 647 → 78 ms, 8,3x (72 aberturas de cada versão). Os dados chegam em 22 ms; o resto é o navegador carregando CSS e JavaScript e desenhando a página. Sem nenhum CSS nem JavaScript, a mesma página ainda leva cerca de 60 ms.
 - **Sessões HS256 abertas antes de o servidor reiniciar**: a primeira leitura espera uma ida ao Supabase, cerca de 47 ms (62 ms no HTML). Com chaves de assinatura assimétricas isso não acontece. A troca é feita em *JWT Signing Keys*, no painel do Supabase.
 - **Playlists que não cabem na memória** (mais de 20 mil faixas em uma só): cada leitura vai ao banco.
 
@@ -65,6 +65,13 @@ O ganho cresce com a distância até o Supabase, porque esses caminhos não depe
 - Os caches ficam na memória do processo web. Com mais de uma instância, alterar uma playlist em uma só limpa o cache dela.
 - Uma música de playlist entra na fila sem consultar o YouTube. Se o vídeo não existir mais, a falha aparece ao abrir o áudio, não ao enviar o comando.
 - O middleware usa o runtime Node.js para compartilhar o cache com as rotas.
+
+## Testado e descartado
+
+- `inlineCss` do Next.js: o HTML fica cerca de 10 ms mais lento, sem ganho visível no navegador.
+- `node --no-lazy`: a primeira página depois de iniciar cai de cerca de 46 para 42 ms, com 50 MB a mais de memória o tempo todo.
+- Guardar a lista de guilds do bot e enviar menos traduções ao navegador: sem diferença mensurável.
+- Aquecer o dashboard com uma sessão fictícia ao iniciar: exigiria um atalho na autenticação.
 
 ## Medir de novo
 
