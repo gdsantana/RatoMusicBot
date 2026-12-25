@@ -26,6 +26,7 @@ BOT_API_TOKEN=generate_a_long_random_token
 Never expose these values to the browser:
 
 - `SUPABASE_SECRET_KEY`
+- `SUPABASE_JWT_SECRET` (optional)
 - `BOT_API_TOKEN`
 - `DISCORD_TOKEN`
 
@@ -43,7 +44,7 @@ Practical result:
 
 Checks are cached by the web server: revoking access takes effect within 60 seconds, granting it takes effect immediately.
 
-A new session is accepted by its signature, or because this server received its token from Supabase, and confirmed with Supabase right after. The first page does not wait for it. Projects on the legacy HS256 secret have no public key, so sessions opened before a server restart wait for one request to Supabase. See [PERFORMANCE.md](PERFORMANCE.md).
+A new session is accepted by its signature, or because this server received its token from Supabase, and confirmed with Supabase right after. The first page does not wait for it. Projects on the legacy HS256 secret have no public key, so sessions opened before a server restart wait for one request to Supabase, unless `SUPABASE_JWT_SECRET` is set. Anyone with that secret can create valid sessions, so migrating to asymmetric signing keys is the better option. See [PERFORMANCE.md](PERFORMANCE.md).
 
 ## Protected Areas
 

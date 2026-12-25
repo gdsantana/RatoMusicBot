@@ -36,9 +36,9 @@ Cada valor é a mediana de três execuções, alternadas entre as duas versões.
 
 O que não chega a 10x:
 
-- **Primeira página depois de iniciar o servidor**: 370 → 45 ms, 8x. O servidor se aquece sozinho ao iniciar, e o resto é compilação do código da própria página. Uma visita antes de o aquecimento terminar, cerca de 1 s, leva mais.
+- **Primeira página depois de iniciar o servidor**: 370 → 45 a 57 ms, de 6,5x a 8x. O servidor se aquece sozinho ao iniciar, e o resto é compilação do código da própria página. Uma visita durante o aquecimento, que dura cerca de 1 s, leva cerca de 80 ms.
 - **Playlists desenhadas na tela**: 627 → 73 ms, 8,6x (72 aberturas de cada versão, depois de passar pela página de login e contando até o quadro terminar). Os dados chegam em 22 ms; o resto é o navegador calculando estilos e desenhando a página. Bloquear todo o JavaScript não reduz esse tempo, então 10x (63 ms) exigiria uma página mais simples. Na primeira visita, sem CSS em cache: 647 → 78 ms.
-- **Sessões HS256 abertas antes de o servidor reiniciar**: a primeira leitura espera uma ida ao Supabase, cerca de 47 ms (62 ms no HTML). Com chaves de assinatura assimétricas isso não acontece. A troca é feita em *JWT Signing Keys*, no painel do Supabase.
+- **Sessões HS256 abertas antes de o servidor reiniciar, sem `SUPABASE_JWT_SECRET`**: a primeira leitura espera uma ida ao Supabase, cerca de 47 ms (62 ms no HTML). Com a variável definida, cai para cerca de 3 ms (21 ms no HTML), 11x ou mais. Com chaves de assinatura assimétricas ela não é necessária; a troca é feita em *JWT Signing Keys*, no painel do Supabase.
 - **Playlists que não cabem na memória** (mais de 20 mil faixas em uma só): cada leitura vai ao banco.
 
 O ganho cresce com a distância até o Supabase, porque esses caminhos não dependem dela. As medidas terminam quando o bot aplica o comando. O início do áudio de uma música nova ainda depende do `yt-dlp`, que não foi alterado.
@@ -82,4 +82,4 @@ node scripts/latency-benchmark/run.mjs --idle --login
 node scripts/latency-benchmark/run.mjs --root ../outro-checkout --rtt 100
 ```
 
-O servidor é aquecido com 30 páginas antes das medidas, nas duas versões. Com `--login`, cada sessão nova passa pelo login; sem ele, o servidor recebe uma sessão que nunca viu, como depois de reiniciar. Use `--jwt hs256` para simular um projeto com o segredo legado. As medidas no navegador foram feitas à parte, com Chromium headless.
+O servidor é aquecido com 30 páginas antes das medidas, nas duas versões. Com `--login`, cada sessão nova passa pelo login; sem ele, o servidor recebe uma sessão que nunca viu, como depois de reiniciar. Use `--jwt hs256` para simular um projeto com o segredo legado, ou `--jwt hs256-secret` para o mesmo projeto com `SUPABASE_JWT_SECRET`. As medidas no navegador foram feitas à parte, com Chromium headless.
