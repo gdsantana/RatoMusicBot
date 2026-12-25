@@ -6,6 +6,7 @@
   "scripts": {
     "build": "next build",
     "check": "tsc --noEmit",
+    "test": "node --conditions=react-server --import tsx --test test/*.test.cjs",
     "dev": "next dev",
     "start": "next start"
   },
