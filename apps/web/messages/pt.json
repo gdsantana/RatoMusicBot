@@ -72,9 +72,9 @@
       "title": "Libere o primeiro acesso",
       "steps": [
         "Abra /login no painel instalado e entre com Discord. No primeiro acesso, a tela de acesso negado é esperada. Copie seu UUID em Supabase → Authentication → Users.",
-        "Em Table Editor → platform_allowed_users, insira uma linha com esse UUID em user_id. Salve e entre de novo com Discord para sincronizar os servidores em comum.",
+        "Em Table Editor → platform_allowed_users, insira uma linha com esse UUID em user_id. Salve e abra o painel para sincronizar os servidores em comum.",
         "Em guild_memberships, localize a linha do seu user_id e guild_id. Ative can_control_player e mantenha can_read_queue ativo. Salve e recarregue o painel.",
-        "Entre em um canal de voz, selecione o servidor e teste /play com um link do YouTube. Se o servidor não aparecer, confira o convite do bot e refaça o login."
+        "Entre em um canal de voz, selecione o servidor e teste /play com um link do YouTube. Se o servidor não aparecer, confira o convite do bot e recarregue o painel."
       ]
     },
     "update": {

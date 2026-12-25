@@ -72,9 +72,9 @@
       "title": "Autoriza el primer acceso",
       "steps": [
         "Abre /login en el panel instalado e inicia sesión con Discord. Es normal ver acceso denegado la primera vez. Copia tu UUID en Supabase → Authentication → Users.",
-        "En Table Editor → platform_allowed_users inserta una fila con ese UUID en user_id. Guarda y vuelve a entrar con Discord para sincronizar los servidores compartidos.",
+        "En Table Editor → platform_allowed_users inserta una fila con ese UUID en user_id. Guarda y abre el panel para sincronizar los servidores compartidos.",
         "En guild_memberships busca la fila de tu user_id y guild_id. Activa can_control_player y mantén can_read_queue activo. Guarda y recarga el panel.",
-        "Entra en un canal de voz, selecciona el servidor y prueba /play con un enlace de YouTube. Si falta el servidor, revisa la invitación y vuelve a iniciar sesión."
+        "Entra en un canal de voz, selecciona el servidor y prueba /play con un enlace de YouTube. Si falta el servidor, revisa la invitación y recarga el panel."
       ]
     },
     "update": {

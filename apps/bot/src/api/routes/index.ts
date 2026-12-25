@@ -16,6 +16,7 @@ import { registerQueueActionRoutes } from './queue-actions';
 import { registerBrowserPlaybackRoutes } from './browser';
 import { registerPlaybackRoutes } from './playback';
 import { registerMixerRoutes } from './mixer';
+import { registerUserRoutes } from './users';
 
 
 export async function registerApiRoutes(app: FastifyInstance, context: ApiContext): Promise<void> {
@@ -24,6 +25,7 @@ export async function registerApiRoutes(app: FastifyInstance, context: ApiContex
   await app.register(async (protectedApp) => {
     await registerBotApiAuth(protectedApp);
     await registerGuildServerRoutes(protectedApp, context);
+    await registerUserRoutes(protectedApp, context);
     await registerJoinChannelRoutes(protectedApp, context);
     await registerPlayRoutes(protectedApp, context);
     await registerStopRoutes(protectedApp);

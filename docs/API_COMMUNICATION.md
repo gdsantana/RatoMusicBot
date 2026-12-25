@@ -29,6 +29,7 @@ These routes require `Authorization: Bearer $BOT_API_TOKEN`:
 
 - `GET /guilds`
 - `GET /guilds/:guildId/channels`
+- `GET /users/:userId/guilds` (bot guilds the Discord user belongs to; optional `excludeGuildIds` comma-separated list)
 - `GET /guilds/:guildId/queue`
 - `GET /guilds/:guildId/playback/events` (SSE; emits `snapshot` events)
 - `POST /guilds/:guildId/channels/:channelId/join`
