@@ -124,7 +124,7 @@ Without this row, the user can authenticate but is redirected to `/access-denied
 
 ## 8. Sync Guild Memberships
 
-After platform access is granted, ask the user to log out and log back in.
+After platform access is granted, the user only needs to open the dashboard. No new login is required.
 
 During the OAuth callback, the app can:
 
@@ -132,5 +132,7 @@ During the OAuth callback, the app can:
 - fetch the user's Discord guilds
 - compare them with guilds where the bot is installed
 - create missing viewer memberships
+
+On every dashboard load, the app also asks the bot which guilds without a membership row the user belongs to, and creates the missing viewer memberships. Guilds added after login appear on the next page load.
 
 Manual role upgrades are preserved.

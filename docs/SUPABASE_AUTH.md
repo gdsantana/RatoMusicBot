@@ -54,6 +54,8 @@ After a successful Discord login, the callback can sync shared guilds between:
 - the authenticated Discord user
 - the Discord bot
 
+The same sync also runs every time the dashboard loads its guild list (`GET /api/bot/guilds`), so a guild added after login appears without logging out. The Discord OAuth token is not kept after login, so this step asks the bot whether the user belongs to each guild that has no membership row yet. If that lookup fails or times out, the guilds already registered are still returned.
+
 Missing memberships are created as viewer access by default.
 
 Existing manual promotions are preserved.

@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import { toJsonResponse } from "@/lib/api/bot-route";
 import { getAllowedGuildIds, requirePlatformAccess } from "@/lib/auth/permissions";
+import { syncNewGuildMemberships } from "@/lib/auth/sync-discord-guilds";
 import { fetchBotApi } from "@/lib/bot-api";
 
 type BotGuild = {
+  available: boolean;
   id: string;
   name: string;
 };
@@ -49,6 +51,17 @@ export async function GET() {
   }
 
   const data = (await response.json()) as BotGuildsResponse;
+
+  if (data.data.guilds.some((guild) => guild.available && !allowedGuildIds.has(guild.id))) {
+    try {
+      const newGuildIds = await syncNewGuildMemberships({ knownGuildIds: allowedGuildIds, user: auth.context.user });
+      newGuildIds.forEach((guildId) => allowedGuildIds.add(guildId));
+    } catch (error) {
+      // Best effort: guilds that already have a membership must keep loading.
+      console.warn("[Discord Guild Sync Failed]", error instanceof Error ? error.message : error);
+    }
+  }
+
   const guilds = data.data.guilds.filter((guild) => allowedGuildIds.has(guild.id));
 
   return NextResponse.json({
