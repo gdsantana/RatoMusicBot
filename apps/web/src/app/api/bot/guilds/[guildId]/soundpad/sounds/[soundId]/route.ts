@@ -33,7 +33,7 @@ export async function PATCH(request: Request, context: RouteContext) {
   if (!changes) return soundpadError("INVALID_SOUND", "Send a valid name, category or gain.", 400);
 
   const result = await updateSound(auth.guildId, auth.soundId, changes, auth.authorId);
-  await logCommandAudit(auth.supabase, { command: "soundpad-update", guildId: auth.guildId, status: result.ok ? "success" : "failed", userId: auth.user.id });
+  logCommandAudit(auth.supabase, { command: "soundpad-update", guildId: auth.guildId, status: result.ok ? "success" : "failed", userId: auth.user.id });
   return result.ok ? NextResponse.json({ ok: true, data: { sound: result.sound } }) : saveError(result.code);
 }
 
@@ -42,7 +42,7 @@ export async function DELETE(_request: Request, context: RouteContext) {
   if (!auth.ok) return auth.response;
 
   const result = await deleteSound(auth.guildId, auth.soundId, auth.authorId);
-  await logCommandAudit(auth.supabase, { command: "soundpad-remove", guildId: auth.guildId, status: result.ok ? "success" : "failed", userId: auth.user.id });
+  logCommandAudit(auth.supabase, { command: "soundpad-remove", guildId: auth.guildId, status: result.ok ? "success" : "failed", userId: auth.user.id });
   return result.ok ? NextResponse.json({ ok: true }) : saveError(result.code);
 }
 

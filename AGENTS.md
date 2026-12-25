@@ -1,8 +1,8 @@
 # AGENTS.md
 
 ## Repo Shape
-- This is a pnpm workspace pinned to `pnpm@11.2.2`; the only implemented package is `apps/bot` (`@rato-music/bot`).
-- `apps/web` and `packages/{shared,database,config}` are placeholders with `.gitkeep`; do not assume database, shared library, or web app code exists.
+- This is a pnpm workspace pinned to `pnpm@11.2.2`; the implemented packages are `apps/bot` (`@rato-music/bot`), `apps/web` (`@rato-music/web`, the Next.js dashboard) and `packages/shared` (`@rato-music/log-files`).
+- `packages/{database,config}` are placeholders with `.gitkeep`; the Supabase schema lives in `supabase/migrations`.
 - The bot entrypoint is `apps/bot/src/index.ts`; Discord client/event wiring lives under `apps/bot/src/discord`, and slash command registration is `apps/bot/src/discord/deploy-commands.ts`.
 
 ## Commands
@@ -10,7 +10,9 @@
 - Type-check with `pnpm check` or `pnpm --filter @rato-music/bot check`.
 - Build with `pnpm build` or `pnpm --filter @rato-music/bot build`; output goes to `apps/bot/dist`.
 - Run in development with `pnpm dev`; run built code with `pnpm start` after `pnpm build`.
-- There are no repo lint, formatter, or test scripts configured; do not invent `pnpm test`/`pnpm lint` as verification.
+- Type-check the dashboard with `pnpm check:web`.
+- There are no repo lint, formatter, or test scripts configured; do not invent `pnpm test`/`pnpm lint` as verification. CI runs the bot tests with `node --import tsx --test test/*.test.cjs` from `apps/bot`.
+- Measure dashboard-to-bot latency with `node scripts/latency-benchmark/run.mjs`; read `docs/PERFORMANCE.md` before changing the caches or the command path.
 
 ## Runtime And Env
 - Node.js 22.12+ is required; Docker uses `node:22-bookworm-slim` and activates `pnpm@11.2.2` via Corepack.

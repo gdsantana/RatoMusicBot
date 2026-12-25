@@ -1,7 +1,7 @@
 import "server-only";
 
 import { randomUUID } from "node:crypto";
-import { SOUND_COLUMNS, SOUNDPAD_BUCKET, toSound, type SoundRow } from "@/lib/soundpad/catalog.server";
+import { forgetAudio, invalidateSounds, rememberAudio, SOUND_COLUMNS, SOUNDPAD_BUCKET, toSound, type SoundRow } from "@/lib/soundpad/catalog.server";
 import { MAX_CATEGORY_LENGTH, MAX_CUSTOM_SOUNDS, MAX_NAME_LENGTH } from "@/lib/soundpad/limits";
 import { encodeWav, parseWav } from "@/lib/soundpad/wav";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -64,6 +64,7 @@ export async function createSound(input: { category: string; guildId: string; na
     .select(SOUND_COLUMNS)
     .single();
 
+  invalidateSounds(input.guildId);
   if (error) {
     if (error.code === UNIQUE_VIOLATION) {
       await removeFile(path);
@@ -73,8 +74,10 @@ export async function createSound(input: { category: string; guildId: string; na
     const { error: undoError } = await supabase.from("soundpad_sounds").delete().eq("guild_id", input.guildId).eq("id", id);
     if (undoError) console.warn("[Soundpad Upload Not Undone]", path, undoError.message);
     else await removeFile(path);
+    invalidateSounds(input.guildId);
     return saveFailed("insert", error);
   }
+  rememberAudio(id, pcm);
   return { ok: true, sound: toSound(data as SoundRow, true) };
 }
 
@@ -87,6 +90,7 @@ export async function updateSound(guildId: string, soundId: string, changes: Sou
     .eq("id", soundId);
   const { data, error } = await (authorId ? query.eq("created_by", authorId) : query).select(SOUND_COLUMNS).maybeSingle();
 
+  invalidateSounds(guildId);
   if (error) return error.code === UNIQUE_VIOLATION ? { ok: false, code: "SOUND_NAME_TAKEN" } : saveFailed("update", error);
   return data ? { ok: true, sound: toSound(data as SoundRow, true) } : { ok: false, code: "SOUND_NOT_FOUND" };
 }
@@ -96,8 +100,10 @@ export async function deleteSound(guildId: string, soundId: string, authorId?: s
   const query = createSupabaseAdminClient().from("soundpad_sounds").delete().eq("guild_id", guildId).eq("id", soundId);
   const { data, error } = await (authorId ? query.eq("created_by", authorId) : query).select("storage_path").maybeSingle();
 
+  invalidateSounds(guildId);
   if (error) return saveFailed("delete", error);
   if (!data) return { ok: false, code: "SOUND_NOT_FOUND" };
+  forgetAudio(soundId);
   // The row is gone, so the sound is already unavailable even if its file stays behind.
   await removeFile((data as { storage_path: string }).storage_path);
   return { ok: true };

@@ -1,28 +1,23 @@
 import "server-only";
 
-import type { SupabaseClient, User } from "@supabase/supabase-js";
-import { NextResponse } from "next/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { after, NextResponse } from "next/server";
+import { type AccessUser, getAccess, type GuildMembership } from "@/lib/auth/access";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export type GuildPermission = "membership" | "read_queue" | "control_player" | "manage_soundpad";
 
-type GuildMembership = {
-  can_control_player: boolean;
-  can_read_queue: boolean;
-  guild_id: string;
-  role: "owner" | "admin" | "dj" | "viewer";
-};
-
 type AuthenticatedContext = {
+  accessToken: string;
+  canViewLogs: boolean;
+  /** Unix time in seconds. */
+  expiresAt: number;
+  memberships: ReadonlyMap<string, GuildMembership>;
   supabase: SupabaseClient;
-  user: User;
+  user: AccessUser;
 };
 
 type AuthResult =
-  | { ok: true; context: AuthenticatedContext }
-  | { ok: false; response: NextResponse };
-
-type PlatformAccessResult =
   | { ok: true; context: AuthenticatedContext }
   | { ok: false; response: NextResponse };
 
@@ -30,207 +25,107 @@ type PermissionResult =
   | { ok: true; context: AuthenticatedContext; membership: GuildMembership }
   | { ok: false; response: NextResponse };
 
-export async function requireAuthenticatedUser(): Promise<AuthResult> {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser();
+const VOLUME_AUDIT_WINDOW_MS = 1000;
+const pendingVolumeAudits = new Set<string>();
 
-  if (error || !user) {
-    return {
-      ok: false,
-      response: NextResponse.json(
-        {
-          ok: false,
-          error: {
-            code: "UNAUTHORIZED",
-            message: "Login is required.",
-          },
-        },
-        { status: 401 },
-      ),
-    };
-  }
+export async function requirePlatformAccess(): Promise<AuthResult> {
+  const client = await createSupabaseServerClient();
+  // Reads the cookie and only reaches Supabase when the token has to be refreshed.
+  const { data: { session } } = await client.auth.getSession();
 
-  return {
-    ok: true,
-    context: { supabase, user },
-  };
-}
-
-export async function hasPlatformAccess(supabase: SupabaseClient, userId: string): Promise<boolean> {
-  const { data, error } = await supabase
-    .from("platform_allowed_users")
-    .select("user_id")
-    .eq("user_id", userId)
-    .maybeSingle();
-
-  if (error) {
-    throw new Error(`Failed to validate platform access: ${error.message}`);
-  }
-
-  return Boolean(data);
-}
-
-export async function canViewOperationalLogs(supabase: SupabaseClient, userId: string): Promise<boolean> {
-  const operatorIds = process.env.LOG_OPERATOR_USER_IDS?.split(",").map((id) => id.trim());
-  if (operatorIds?.some(Boolean)) {
-    if (!operatorIds.includes(userId)) return false;
-    return hasPlatformAccess(supabase, userId).catch(() => false);
-  }
-
-  const { data, error } = await supabase
-    .from("platform_allowed_users")
-    .select("can_view_logs")
-    .eq("user_id", userId)
-    .maybeSingle();
-  return !error && data?.can_view_logs === true;
-}
-
-export async function requireOperationalLogsAccess(): Promise<AuthResult> {
-  const auth = await requireAuthenticatedUser();
-  if (!auth.ok) return auth;
-  if (await canViewOperationalLogs(auth.context.supabase, auth.context.user.id)) return auth;
-
-  return {
-    ok: false,
-    response: NextResponse.json({ ok: false, error: { code: "FORBIDDEN" } }, { status: 403 }),
-  };
-}
-
-export async function requirePlatformAccess(): Promise<PlatformAccessResult> {
-  const auth = await requireAuthenticatedUser();
-
-  if (!auth.ok) {
-    return auth;
-  }
+  if (!session) return deny("UNAUTHORIZED", "Login is required.", 401);
 
   try {
-    if (await hasPlatformAccess(auth.context.supabase, auth.context.user.id)) {
-      return auth;
+    const access = await getAccess(session.access_token);
+
+    if (access.ok) {
+      const { canViewLogs, memberships, supabase, user } = access;
+      return {
+        ok: true,
+        context: { accessToken: session.access_token, canViewLogs, expiresAt: session.expires_at ?? 0, memberships, supabase, user },
+      };
     }
+
+    return access.reason === "UNAUTHORIZED"
+      ? deny("UNAUTHORIZED", "Login is required.", 401)
+      : deny("PLATFORM_ACCESS_REQUIRED", "Your account is not authorized to access this platform.", 403);
   } catch (error) {
-    console.warn("[Platform Access Check Failed]", error instanceof Error ? error.message : error);
-
-    return {
-      ok: false,
-      response: NextResponse.json(
-        {
-          ok: false,
-          error: {
-            code: "PERMISSION_CHECK_FAILED",
-            message: "Failed to validate platform access.",
-          },
-        },
-        { status: 500 },
-      ),
-    };
+    console.warn("[Access Check Failed]", error instanceof Error ? error.message : error);
+    return deny("PERMISSION_CHECK_FAILED", "Failed to validate platform access.", 500);
   }
-
-  return {
-    ok: false,
-    response: NextResponse.json(
-      {
-        ok: false,
-        error: {
-          code: "PLATFORM_ACCESS_REQUIRED",
-          message: "Your account is not authorized to access this platform.",
-        },
-      },
-      { status: 403 },
-    ),
-  };
-}
-
-export async function getAllowedGuildIds(supabase: SupabaseClient, userId: string): Promise<Set<string>> {
-  const { data, error } = await supabase.from("guild_memberships").select("guild_id").eq("user_id", userId);
-
-  if (error) {
-    throw new Error(`Failed to load guild memberships: ${error.message}`);
-  }
-
-  return new Set((data ?? []).map((membership: { guild_id: string }) => membership.guild_id));
 }
 
 export async function requireGuildPermission(guildId: string, permission: GuildPermission): Promise<PermissionResult> {
   const auth = await requirePlatformAccess();
+  if (!auth.ok) return auth;
 
-  if (!auth.ok) {
-    return auth;
+  let membership = auth.context.memberships.get(guildId);
+
+  if (!hasGuildPermission(membership, permission)) {
+    // The permission may have been granted after the cached check.
+    const access = await getAccess(auth.context.accessToken, 0).catch(() => null);
+    if (!access) return deny("PERMISSION_CHECK_FAILED", "Failed to validate guild permissions.", 500);
+    membership = access.ok ? access.memberships.get(guildId) : undefined;
   }
-
-  const { supabase, user } = auth.context;
-  const { data, error } = await supabase
-    .from("guild_memberships")
-    .select("guild_id, role, can_read_queue, can_control_player")
-    .eq("user_id", user.id)
-    .eq("guild_id", guildId)
-    .maybeSingle();
-
-  if (error) {
-    return {
-      ok: false,
-      response: NextResponse.json(
-        {
-          ok: false,
-          error: {
-            code: "PERMISSION_CHECK_FAILED",
-            message: "Failed to validate guild permissions.",
-          },
-        },
-        { status: 500 },
-      ),
-    };
-  }
-
-  const membership = data as GuildMembership | null;
 
   if (!membership || !hasGuildPermission(membership, permission)) {
-    return {
-      ok: false,
-      response: NextResponse.json(
-        {
-          ok: false,
-          error: {
-            code: "FORBIDDEN",
-            message: "You do not have permission to access this guild.",
-          },
-        },
-        { status: 403 },
-      ),
-    };
+    return deny("FORBIDDEN", "You do not have permission to access this guild.", 403);
   }
 
-  return {
-    ok: true,
-    context: auth.context,
-    membership,
-  };
+  return { ok: true, context: auth.context, membership };
 }
 
-export async function logCommandAudit(
+export async function requireOperationalLogsAccess(): Promise<AuthResult> {
+  const auth = await requirePlatformAccess();
+  if (!auth.ok || canViewOperationalLogs(auth.context)) return auth;
+
+  return deny("FORBIDDEN", "You do not have permission to view logs.", 403);
+}
+
+export function canViewOperationalLogs({ canViewLogs, user }: Pick<AuthenticatedContext, "canViewLogs" | "user">): boolean {
+  const operatorIds = process.env.LOG_OPERATOR_USER_IDS?.split(",").map((id) => id.trim());
+  return operatorIds?.some(Boolean) ? operatorIds.includes(user.id) : canViewLogs;
+}
+
+/** Records the command after the response is sent, so auditing never delays playback control. */
+export function logCommandAudit(
   supabase: SupabaseClient,
   input: { command: string; guildId: string; status: string; userId: string },
-): Promise<void> {
-  const { error } = await supabase.from("command_audit_logs").insert({
-    command: input.command,
-    guild_id: input.guildId,
-    status: input.status,
-    user_id: input.userId,
-  });
+): void {
+  const createdAt = new Date().toISOString();
+  const key = `${input.command}:${input.userId}:${input.guildId}:${input.status}`;
+  const isVolume = input.command === "mixer-volume" || input.command === "soundpad-volume";
 
-  if (error) {
-    console.warn("[Command Audit Log Failed]", error.message);
+  // Dragging a slider sends many volume updates; one row describes the whole gesture.
+  if (isVolume) {
+    if (pendingVolumeAudits.has(key)) return;
+    pendingVolumeAudits.add(key);
   }
+
+  after(async () => {
+    if (isVolume) {
+      await new Promise((resolve) => setTimeout(resolve, VOLUME_AUDIT_WINDOW_MS));
+      pendingVolumeAudits.delete(key);
+    }
+
+    const { error } = await supabase.from("command_audit_logs").insert({
+      command: input.command,
+      created_at: createdAt,
+      guild_id: input.guildId,
+      status: input.status,
+      user_id: input.userId,
+    });
+
+    if (error) {
+      console.warn("[Command Audit Log Failed]", error.message);
+    }
+  });
 }
 
-export function hasGuildPermission(membership: GuildMembership, permission: GuildPermission): boolean {
-  if (permission === "membership") {
-    return true;
-  }
+export function hasGuildPermission(membership: GuildMembership | undefined, permission: GuildPermission): boolean {
+  if (!membership) return false;
 
-  if (membership.role === "owner" || membership.role === "admin") {
+  if (permission === "membership" || membership.role === "owner" || membership.role === "admin") {
     return true;
   }
 
@@ -239,9 +134,9 @@ export function hasGuildPermission(membership: GuildMembership, permission: Guil
     return false;
   }
 
-  if (permission === "read_queue") {
-    return membership.can_read_queue;
-  }
+  return permission === "read_queue" ? membership.can_read_queue : membership.can_control_player;
+}
 
-  return membership.can_control_player;
+function deny(code: string, message: string, status: number): { ok: false; response: NextResponse } {
+  return { ok: false, response: NextResponse.json({ ok: false, error: { code, message } }, { status }) };
 }

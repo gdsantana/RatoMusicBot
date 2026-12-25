@@ -1,9 +1,11 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { redirect } from "next/navigation";
 import { DashboardControlPanel } from "@/components/dashboard-control-panel";
-import { canViewOperationalLogs, hasPlatformAccess } from "@/lib/auth/permissions";
+import { canViewOperationalLogs, requirePlatformAccess } from "@/lib/auth/permissions";
+import { getBotGuilds } from "@/lib/bot-api";
+import { listPlaylists } from "@/lib/playlists/queries";
+import { PLAYLIST_PAGE_SIZE } from "@/lib/playlists/validation";
 import { type Locale, isLocale, localizePath } from "@/i18n/routing";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 type DashboardPageProps = {
   params: Promise<{ locale: string }>;
@@ -21,26 +23,26 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
   setRequestLocale(locale);
 
   const t = await getTranslations("dashboard");
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const auth = await requirePlatformAccess();
 
-  if (!user) {
-    redirect(localizePath("/login?next=/dashboard", locale));
+  if (!auth.ok) {
+    redirect(localizePath(auth.response.status === 401 ? "/login?next=/dashboard" : "/access-denied", locale));
   }
 
-  if (!(await hasPlatformAccess(supabase, user.id))) {
-    redirect(localizePath("/access-denied", locale));
-  }
-
-  const showLogs = await canViewOperationalLogs(supabase, user.id);
+  const { memberships, user } = auth.context;
+  // Sent with the page so the browser does not need more requests before the first render.
+  // Failures become null and the dashboard requests the data again.
+  const showLogs = canViewOperationalLogs(auth.context);
+  const [botGuilds, initialPlaylists] = await Promise.all([
+    getBotGuilds(memberships).catch(() => null),
+    listPlaylists(auth.context, { limit: PLAYLIST_PAGE_SIZE, offset: 0, search: null }).catch(() => null),
+  ]);
   const displayName = getDisplayName(user.user_metadata, user.email, t("fallbackUser"));
   const avatarUrl = typeof user.user_metadata.avatar_url === "string" && /^https:\/\//i.test(user.user_metadata.avatar_url) ? user.user_metadata.avatar_url : null;
 
   return (
     <main className="relative flex h-dvh flex-col overflow-hidden bg-transparent text-foreground">
-      <DashboardControlPanel avatarUrl={avatarUrl} displayName={displayName} locale={locale} showLogs={showLogs} />
+      <DashboardControlPanel avatarUrl={avatarUrl} displayName={displayName} hasOtherGuilds={botGuilds?.hasOthers ?? false} initialGuilds={botGuilds?.guilds ?? null} initialPlaylists={initialPlaylists} locale={locale} showLogs={showLogs} />
     </main>
   );
 }

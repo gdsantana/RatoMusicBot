@@ -3,6 +3,10 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { PlaylistAccess, PlaylistCollaboratorRow, PlaylistRow } from "@/types/playlists";
 
+export const playlistSelect = "id, owner_id, name, description, visibility, items_count, created_at, updated_at";
+export const playlistWithRoleSelect = `${playlistSelect}, playlist_collaborators(user_id, role)`;
+export type PlaylistWithRoleRow = PlaylistRow & { playlist_collaborators: Pick<PlaylistCollaboratorRow, "role" | "user_id">[] };
+
 export type PlaylistAccessResult =
   | {
       ok: true;
@@ -23,26 +27,28 @@ const accessRank: Record<PlaylistAccess, number> = {
   owner: 3,
 };
 
+/** Loads the playlist and the role of the user in one request. Row level security hides other playlists. */
 export async function getPlaylistAccess(
   supabase: SupabaseClient,
   playlistId: string,
   userId: string,
 ): Promise<PlaylistAccessResult> {
-  const { data: playlist, error: playlistError } = await supabase
+  const { data, error } = await supabase
     .from("playlists")
-    .select("id, owner_id, name, description, visibility, items_count, created_at, updated_at")
+    .select(playlistWithRoleSelect)
     .eq("id", playlistId)
+    .eq("playlist_collaborators.user_id", userId)
     .maybeSingle();
 
-  if (playlistError) {
+  if (error) {
     return {
       ok: false,
       code: "PERMISSION_CHECK_FAILED",
-      message: `Failed to load playlist: ${playlistError.message}`,
+      message: `Failed to load playlist: ${error.message}`,
     };
   }
 
-  if (!playlist) {
+  if (!data) {
     return {
       ok: false,
       code: "PLAYLIST_NOT_FOUND",
@@ -50,28 +56,10 @@ export async function getPlaylistAccess(
     };
   }
 
-  const playlistRow = playlist as PlaylistRow;
+  const playlist = data as PlaylistWithRoleRow;
+  const access = getRowAccess(playlist, userId);
 
-  if (playlistRow.owner_id === userId) {
-    return { ok: true, access: "owner", playlist: playlistRow };
-  }
-
-  const { data: collaborator, error: collaboratorError } = await supabase
-    .from("playlist_collaborators")
-    .select("playlist_id, user_id, role, created_at")
-    .eq("playlist_id", playlistId)
-    .eq("user_id", userId)
-    .maybeSingle();
-
-  if (collaboratorError) {
-    return {
-      ok: false,
-      code: "PERMISSION_CHECK_FAILED",
-      message: `Failed to load playlist collaborator: ${collaboratorError.message}`,
-    };
-  }
-
-  if (!collaborator) {
+  if (!access) {
     return {
       ok: false,
       code: "FORBIDDEN",
@@ -79,11 +67,11 @@ export async function getPlaylistAccess(
     };
   }
 
-  return {
-    ok: true,
-    access: (collaborator as PlaylistCollaboratorRow).role,
-    playlist: playlistRow,
-  };
+  return { ok: true, access, playlist };
+}
+
+export function getRowAccess(playlist: PlaylistWithRoleRow, userId: string): PlaylistAccess | null {
+  return playlist.owner_id === userId ? "owner" : playlist.playlist_collaborators.find((collaborator) => collaborator.user_id === userId)?.role ?? null;
 }
 
 export function hasPlaylistAccess(access: PlaylistAccess, requiredAccess: PlaylistAccess): boolean {

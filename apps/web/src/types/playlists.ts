@@ -75,6 +75,17 @@ export type PlaylistPagination = {
   offset: number;
 };
 
+export type PlaylistsPage = {
+  pagination: PlaylistPagination;
+  playlists: PlaylistSummary[];
+};
+
+export type PlaylistItemsPage = {
+  access: PlaylistAccess;
+  items: PlaylistItem[];
+  pagination: PlaylistPagination;
+};
+
 export type PlaylistApiErrorResponse = {
   ok: false;
   error: {

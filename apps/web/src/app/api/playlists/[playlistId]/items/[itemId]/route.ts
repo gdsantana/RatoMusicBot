@@ -1,12 +1,11 @@
 import { NextResponse } from "next/server";
 import { requirePlatformAccess } from "@/lib/auth/permissions";
 import { getAccessStatusCode, getPlaylistAccess, hasPlaylistAccess } from "@/lib/playlists/permissions";
+import { invalidatePlaylists, playlistItemSelect } from "@/lib/playlists/queries";
 import { jsonError, toPlaylistItem } from "@/lib/playlists/responses";
 import { isUuid } from "@/lib/playlists/validation";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { PlaylistItemRow } from "@/types/playlists";
-
-const itemSelect = "id, playlist_id, added_by, youtube_url, youtube_video_id, name, thumbnail_url, duration, position, created_at, updated_at";
 
 type RouteContext = {
   params: Promise<{
@@ -48,7 +47,7 @@ export async function DELETE(_request: Request, context: RouteContext) {
     .delete()
     .eq("id", itemId)
     .eq("playlist_id", playlistId)
-    .select(itemSelect)
+    .select(playlistItemSelect)
     .maybeSingle();
 
   if (error) {
@@ -66,6 +65,8 @@ export async function DELETE(_request: Request, context: RouteContext) {
       updated_at: new Date().toISOString(),
     })
     .eq("id", playlistId);
+
+  invalidatePlaylists(playlistId);
 
   if (countError) {
     return jsonError("PLAYLIST_COUNT_UPDATE_FAILED", "Playlist item was removed, but item count could not be updated.", 500);

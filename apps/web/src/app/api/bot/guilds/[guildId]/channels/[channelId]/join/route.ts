@@ -23,7 +23,7 @@ export async function POST(request: Request, context: RouteContext) {
     method: "POST",
   });
 
-  await logCommandAudit(permission.context.supabase, {
+  logCommandAudit(permission.context.supabase, {
     command: "join",
     guildId,
     status: response.ok ? "success" : "failed",

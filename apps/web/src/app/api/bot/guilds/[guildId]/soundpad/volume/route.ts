@@ -17,6 +17,6 @@ export async function POST(request: Request, context: SoundpadRouteContext) {
 
   const response = await postToBot(`/guilds/${guildId}/soundpad/volume`, { body: JSON.stringify({ volume }) });
   const { supabase, user } = permission.context;
-  await logCommandAudit(supabase, { command: "soundpad-volume", guildId, status: response.ok ? "success" : "failed", userId: user.id });
+  logCommandAudit(supabase, { command: "soundpad-volume", guildId, status: response.ok ? "success" : "failed", userId: user.id });
   return response;
 }

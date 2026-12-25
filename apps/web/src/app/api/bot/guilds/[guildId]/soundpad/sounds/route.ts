@@ -30,6 +30,6 @@ export async function POST(request: Request, context: SoundpadRouteContext) {
     throw error;
   }
 
-  await logCommandAudit(supabase, { command: "soundpad-upload", guildId, status: result.ok ? "success" : "failed", userId: user.id });
+  logCommandAudit(supabase, { command: "soundpad-upload", guildId, status: result.ok ? "success" : "failed", userId: user.id });
   return result.ok ? NextResponse.json({ ok: true, data: { sound: result.sound } }, { status: 201 }) : saveError(result.code);
 }

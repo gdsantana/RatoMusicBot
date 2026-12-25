@@ -17,7 +17,6 @@ import type {
   BotGuild,
   BotGuildsResponse,
   BotPlaybackSnapshotEvent,
-  BotQueueActionResponse,
   BotQueueResponse,
   BotVoiceChannel,
   BotVoiceChannelsResponse,
@@ -27,7 +26,8 @@ import type {
   PlaybackTarget,
   Song,
 } from "@/types/bot-api";
-import type { PlaylistItem } from "@/types/playlists";
+import { getYouTubeVideoId } from "@/lib/playlists/youtube";
+import type { PlaylistItem, PlaylistsPage } from "@/types/playlists";
 import type { SoundpadState } from "@/types/soundpad";
 import { SoundpadDialog } from "@/components/soundpad-dialog";
 import { fetchJson } from "@/lib/fetch-json";
@@ -40,6 +40,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 type DashboardControlPanelProps = {
   displayName: string;
   avatarUrl: string | null;
+  /** The bot is in guilds where the user has no membership yet. */
+  hasOtherGuilds: boolean;
+  /** Null when the server could not load them; the browser requests them again. */
+  initialGuilds: BotGuild[] | null;
+  initialPlaylists: PlaylistsPage | null;
   locale: string;
   showLogs: boolean;
 };
@@ -49,11 +54,15 @@ type PlaybackState = "idle" | "loading" | "buffering" | "playing" | "paused" | "
 const loopModes: LoopMode[] = ["off", "song", "queue"];
 const playbackTargets: PlaybackTarget[] = ["discord", "browser"];
 
-export function DashboardControlPanel({ displayName, avatarUrl, locale, showLogs }: DashboardControlPanelProps) {
+const EVENTS_RETRY_MS = 3000;
+const EVENTS_MAX_RETRY_MS = 60_000;
+const LINK_PREFETCH_DELAY_MS = 200;
+
+export function DashboardControlPanel({ displayName, avatarUrl, hasOtherGuilds, initialGuilds, initialPlaylists, locale, showLogs }: DashboardControlPanelProps) {
   const t = useTranslations("dashboard.control");
-  const [guilds, setGuilds] = useState<BotGuild[]>([]);
+  const [guilds, setGuilds] = useState<BotGuild[]>(() => initialGuilds?.filter((guild) => guild.available) ?? []);
   const [channels, setChannels] = useState<BotVoiceChannel[]>([]);
-  const [selectedGuildId, setSelectedGuildId] = useState("");
+  const [selectedGuildId, setSelectedGuildId] = useState(() => (guilds.length === 1 ? guilds[0].id : ""));
   const [soundpadContainer, setSoundpadContainer] = useState<HTMLDivElement | null>(null);
   const [selectedChannelId, setSelectedChannelId] = useState("");
   const [youtubeLink, setYoutubeLink] = useState("");
@@ -68,13 +77,16 @@ export function DashboardControlPanel({ displayName, avatarUrl, locale, showLogs
   const [browserSessionId] = useState(() => crypto.randomUUID());
   const [browserAudioUrl, setBrowserAudioUrl] = useState<string | null>(null);
   const [playbackState, setPlaybackState] = useState<PlaybackState>("idle");
-  const [statusMessage, setStatusMessage] = useState(t("status.idle"));
+  const [statusMessage, setStatusMessage] = useState(() => t(!initialGuilds ? "status.idle" : guilds.length ? "status.guildsReady" : "status.noGuilds"));
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const browserTelemetry = useRef(new Map<string, { proof: string; sent: Set<string> }>());
   const playbackEventEpochRef = useRef(0);
   const queueVersion = useRef(0);
+  const eventSourceRef = useRef<EventSource | null>(null);
+  const lastSnapshotRef = useRef<BotPlaybackSnapshotEvent | null>(null);
+  const commandChainRef = useRef<Promise<unknown>>(Promise.resolve());
 
   useEffect(() => {
     setMixer(null);
@@ -132,6 +144,7 @@ export function DashboardControlPanel({ displayName, avatarUrl, locale, showLogs
   }, [browserAudioUrl, isBrowserPlayback, reportBrowserEvent, t]);
 
   useEffect(() => {
+    if (initialGuilds) return;
     let ignore = false;
 
     async function loadGuilds() {
@@ -165,7 +178,42 @@ export function DashboardControlPanel({ displayName, avatarUrl, locale, showLogs
     return () => {
       ignore = true;
     };
-  }, [t]);
+  }, [initialGuilds, t]);
+
+  // The page does not wait for Discord. Guilds joined after the last sync appear when this answers.
+  useEffect(() => {
+    if (!initialGuilds || !hasOtherGuilds) return;
+    let ignore = false;
+
+    fetchJson<BotGuildsResponse>("/api/bot/guilds").then(({ data }) => {
+      const known = new Set(initialGuilds.map((guild) => guild.id));
+      const joined = data.guilds.filter((guild) => guild.available && !known.has(guild.id));
+      if (ignore || joined.length === 0) return;
+
+      const hadGuilds = initialGuilds.some((guild) => guild.available);
+      setGuilds((current) => [...current, ...joined]);
+      if (hadGuilds) return;
+      setStatusMessage(t("status.guildsReady"));
+      if (joined.length === 1) setSelectedGuildId(joined[0].id);
+    }).catch(() => {});
+
+    return () => { ignore = true; };
+  }, [hasOtherGuilds, initialGuilds, t]);
+
+  // The bot resolves the video while the user moves to the button, so playing it does not wait for YouTube.
+  useEffect(() => {
+    const link = youtubeLink.trim();
+    if (isBrowserPlayback || !selectedGuildId || !getYouTubeVideoId(link)) return;
+
+    const timer = setTimeout(() => {
+      void fetch("/api/bot/commands/prefetch", {
+        body: JSON.stringify({ guildId: selectedGuildId, link }),
+        headers: { "Content-Type": "application/json" },
+        method: "POST",
+      }).catch(() => {});
+    }, LINK_PREFETCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [isBrowserPlayback, selectedGuildId, youtubeLink]);
 
   useEffect(() => {
     const epoch = ++playbackEventEpochRef.current;
@@ -178,13 +226,10 @@ export function DashboardControlPanel({ displayName, avatarUrl, locale, showLogs
     let latestRevision = -1;
     let latestPlayback = "";
     let latestSoundpad: string | undefined;
-    const events = new EventSource(`/api/bot/guilds/${encodeURIComponent(selectedGuildId)}/playback/events`);
-    events.addEventListener("open", () => {
-      // A reconnect may target a restarted bot whose in-memory epoch restarted.
-      latestEpoch = -1;
-      latestRevision = -1;
-      latestPlayback = "";
-    });
+    let retryDelay = EVENTS_RETRY_MS;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    lastSnapshotRef.current = null;
+
     const handleSnapshot = (event: MessageEvent<string>) => {
       const snapshot = parsePlaybackSnapshot(event.data);
 
@@ -200,6 +245,8 @@ export function DashboardControlPanel({ displayName, avatarUrl, locale, showLogs
 
       latestEpoch = snapshot.epoch;
       latestRevision = snapshot.revision;
+      retryDelay = EVENTS_RETRY_MS;
+      lastSnapshotRef.current = snapshot;
       // Soundpad effects publish snapshots too; they must not reset playback messages and errors.
       const { revision: _revision, updatedAt: _updatedAt, soundpad: nextSoundpad, ...playback } = snapshot;
       setSoundpad(nextSoundpad ?? null);
@@ -213,11 +260,30 @@ export function DashboardControlPanel({ displayName, avatarUrl, locale, showLogs
       syncQueue(snapshot, snapshot.status);
     };
 
-    events.addEventListener("snapshot", handleSnapshot);
+    function connect() {
+      const events = new EventSource(`/api/bot/guilds/${encodeURIComponent(selectedGuildId)}/playback/events`);
+      eventSourceRef.current = events;
+      events.addEventListener("open", () => {
+        // A reconnect may target a restarted bot whose in-memory epoch restarted.
+        latestEpoch = -1;
+        latestRevision = -1;
+        latestPlayback = "";
+      });
+      events.addEventListener("snapshot", handleSnapshot);
+      events.addEventListener("error", () => {
+        // The browser reconnects dropped streams by itself, but gives up after an HTTP error.
+        if (events.readyState !== EventSource.CLOSED || eventSourceRef.current !== events) return;
+        retryTimer = setTimeout(connect, retryDelay);
+        retryDelay = Math.min(retryDelay * 2, EVENTS_MAX_RETRY_MS);
+      });
+    }
+
+    connect();
 
     return () => {
-      events.removeEventListener("snapshot", handleSnapshot);
-      events.close();
+      clearTimeout(retryTimer);
+      eventSourceRef.current?.close();
+      eventSourceRef.current = null;
 
       if (epoch === playbackEventEpochRef.current) {
         playbackEventEpochRef.current += 1;
@@ -276,11 +342,8 @@ export function DashboardControlPanel({ displayName, avatarUrl, locale, showLogs
         setErrorMessage(null);
         setStatusMessage(t("status.loadingGuild"));
 
-        const version = queueVersion.current;
-        const [channelsData, queueData] = await Promise.all([
-          fetchJson<BotVoiceChannelsResponse>(`/api/bot/guilds/${selectedGuildId}/channels`),
-          fetchJson<BotQueueResponse>(`/api/bot/guilds/${selectedGuildId}/queue`).catch(() => null),
-        ]);
+        // The queue arrives as the first event of the playback stream.
+        const channelsData = await fetchJson<BotVoiceChannelsResponse>(`/api/bot/guilds/${selectedGuildId}/channels`);
 
         if (ignore) {
           return;
@@ -289,15 +352,10 @@ export function DashboardControlPanel({ displayName, avatarUrl, locale, showLogs
         const usableChannels = channelsData.data.channels.filter((channel) => channel.canConnect && channel.canSpeak);
         setChannels(usableChannels);
 
-        if (usableChannels.length === 1) {
-          setSelectedChannelId(usableChannels[0].id);
-        } else if (!usableChannels.some((channel) => channel.id === selectedChannelId)) {
-          setSelectedChannelId("");
-        }
-
-        if (queueData?.ok && version === queueVersion.current) {
-          syncQueue(queueData.data);
-        }
+        setSelectedChannelId((current) => {
+          if (usableChannels.length === 1) return usableChannels[0].id;
+          return usableChannels.some((channel) => channel.id === current) ? current : "";
+        });
       } catch (error) {
         if (!ignore) {
           setPlaybackState("error");
@@ -312,7 +370,7 @@ export function DashboardControlPanel({ displayName, avatarUrl, locale, showLogs
     return () => {
       ignore = true;
     };
-  }, [browserSessionId, isBrowserPlayback, selectedGuildId, selectedChannelId, t]);
+  }, [browserSessionId, isBrowserPlayback, selectedGuildId, t]);
 
   function runCommand(action: () => Promise<void>) {
     setErrorMessage(null);
@@ -326,21 +384,42 @@ export function DashboardControlPanel({ displayName, avatarUrl, locale, showLogs
     });
   }
 
+  /**
+   * Shows the expected result of a Discord command at once and restores the state of the bot if it fails.
+   * Commands run in the order they were given, even when the user is faster than the network.
+   */
+  function runDiscordCommand(command: string, body: Record<string, unknown>, showExpected?: () => void) {
+    if (!selectedGuildId) {
+      runCommand(async () => { throw new Error(t("errors.missingGuild")); });
+      return;
+    }
+
+    const epoch = playbackEventEpochRef.current;
+    setErrorMessage(null);
+    if (showExpected) showExpected();
+    else setPlaybackState("loading");
+
+    const request = commandChainRef.current.then(() => fetchJson<BotCommandResponse>(`/api/bot/commands/${command}`, {
+      body: JSON.stringify({ guildId: selectedGuildId, ...body }),
+      method: "POST",
+    }));
+    commandChainRef.current = request.catch(() => {});
+    void request.then(() => refreshQueue(epoch)).catch((error) => {
+      if (epoch !== playbackEventEpochRef.current) return;
+      if (lastSnapshotRef.current) syncQueue(lastSnapshotRef.current, lastSnapshotRef.current.status);
+      else setPlaybackState("error");
+      setErrorMessage(getErrorMessage(error));
+      setStatusMessage(t("status.commandFailed"));
+    });
+  }
+
+  /** Only needed when the playback stream, which reports every change, is not connected. */
   async function refreshQueue(epoch: number) {
     if (epoch !== playbackEventEpochRef.current) return;
-    if (isBrowserPlayback) {
-      const queueData = await fetchJson<BotBrowserQueueResponse>(`/api/bot/browser/${browserSessionId}/queue`).catch(() => null);
+    const snapshot = lastSnapshotRef.current;
 
-      if (queueData?.ok) {
-        syncBrowserQueue(queueData.data);
-        setPlaybackState("playing");
-      } else {
-        setCurrentSong(null);
-        setQueuedSongs([]);
-        setBrowserAudioUrl(null);
-        setPlaybackState("playing");
-      }
-
+    if (snapshot && eventSourceRef.current?.readyState === EventSource.OPEN) {
+      setPlaybackState((current) => (current === "loading" ? snapshot.mixer?.status ?? snapshot.status : current));
       return;
     }
 
@@ -404,16 +483,17 @@ export function DashboardControlPanel({ displayName, avatarUrl, locale, showLogs
           method: "POST",
         });
         syncBrowserPlay(data.data);
+        setPlaybackState("playing");
       } else {
         await fetchJson<BotCommandResponse>("/api/bot/commands/play", {
           body: JSON.stringify({ guildId: selectedGuildId, link: youtubeLink.trim(), voiceChannelId: selectedChannelId }),
           method: "POST",
         });
+        await refreshQueue(epoch);
       }
 
       setYoutubeLink("");
       setStatusMessage(isBrowserPlayback ? t("status.browserPlaying") : t("status.playing"));
-      await refreshQueue(epoch);
     });
   }
 
@@ -432,14 +512,20 @@ export function DashboardControlPanel({ displayName, avatarUrl, locale, showLogs
           method: "POST",
         });
         syncBrowserPlay(data.data);
+        setPlaybackState("playing");
       } else {
         await fetchJson<BotCommandResponse>("/api/bot/commands/play", {
-          body: JSON.stringify({ guildId: selectedGuildId, link: item.youtubeUrl, voiceChannelId: selectedChannelId }),
+          body: JSON.stringify({
+            guildId: selectedGuildId,
+            link: item.youtubeUrl,
+            // Saved with the item, so the bot does not need to ask YouTube again.
+            metadata: item.duration ? { duration: item.duration, title: item.name.slice(0, 300) } : undefined,
+            voiceChannelId: selectedChannelId,
+          }),
           method: "POST",
         });
+        await refreshQueue(epoch);
       }
-
-      await refreshQueue(epoch);
     });
   }
 
@@ -462,25 +548,15 @@ export function DashboardControlPanel({ displayName, avatarUrl, locale, showLogs
   }
 
   function handleSimpleCommand(command: "pause" | "resume" | "skip" | "stop", nextState: PlaybackState, message: string) {
-    runCommand(async () => {
-      if (!isBrowserPlayback && !selectedGuildId) {
-        throw new Error(t("errors.missingGuild"));
-      }
+    setStatusMessage(message);
 
-      setStatusMessage(message);
+    if (!isBrowserPlayback) {
+      const isToggle = command === "pause" || command === "resume";
+      runDiscordCommand(command, {}, isToggle ? () => setPlaybackState(nextState) : undefined);
+      return;
+    }
 
-      if (isBrowserPlayback) {
-        await handleBrowserSimpleCommand(command, nextState);
-        return;
-      }
-
-      await fetchJson<BotCommandResponse>(`/api/bot/commands/${command}`, {
-        body: JSON.stringify({ guildId: selectedGuildId }),
-        method: "POST",
-      });
-
-      // Discord playback state is reconciled by its authoritative SSE snapshot.
-    });
+    runCommand(() => handleBrowserSimpleCommand(command, nextState));
   }
 
   async function handleBrowserSimpleCommand(command: "pause" | "resume" | "skip" | "stop", nextState: PlaybackState) {
@@ -554,112 +630,84 @@ export function DashboardControlPanel({ displayName, avatarUrl, locale, showLogs
   }
 
   function handleLoopChange(mode: LoopMode) {
+    setStatusMessage(t("status.loopChanged", { mode: getLoopLabel(mode, t) }));
+
+    if (!isBrowserPlayback) {
+      runDiscordCommand("loop", { mode }, () => setLoop(mode));
+      return;
+    }
+
     runCommand(async () => {
-      if (!isBrowserPlayback && !selectedGuildId) {
-        throw new Error(t("errors.missingGuild"));
-      }
-
       setLoop(mode);
-      setStatusMessage(t("status.loopChanged", { mode: getLoopLabel(mode, t) }));
-
-      if (isBrowserPlayback) {
-        const data = await fetchJson<BotBrowserQueueResponse>(`/api/bot/browser/${browserSessionId}/loop`, {
-          body: JSON.stringify({ mode }),
-          method: "POST",
-        });
-        syncBrowserQueue(data.data);
-        setPlaybackState(playbackState === "paused" ? "paused" : currentSong ? "playing" : "idle");
-        return;
-      }
-
-      await fetchJson<BotCommandResponse>("/api/bot/commands/loop", {
-        body: JSON.stringify({ guildId: selectedGuildId, mode }),
+      const data = await fetchJson<BotBrowserQueueResponse>(`/api/bot/browser/${browserSessionId}/loop`, {
+        body: JSON.stringify({ mode }),
         method: "POST",
       });
-       // Discord queue state is reconciled by its authoritative SSE snapshot.
+      syncBrowserQueue(data.data);
+      setPlaybackState(playbackState === "paused" ? "paused" : currentSong ? "playing" : "idle");
     });
   }
 
   function handleQueueRemove(index: number) {
+    setStatusMessage(t("status.queueItemRemoved"));
+
+    if (!isBrowserPlayback) {
+      runDiscordCommand("queue-remove", { index }, () => setQueuedSongs((songs) => songs.filter((_, position) => position !== index)));
+      return;
+    }
+
     runCommand(async () => {
-      if (!isBrowserPlayback && !selectedGuildId) {
-        throw new Error(t("errors.missingGuild"));
-      }
-
-      setStatusMessage(t("status.queueItemRemoved"));
-
-      if (isBrowserPlayback) {
-        const data = await fetchJson<BotBrowserQueueActionResponse>(`/api/bot/browser/${browserSessionId}/queue-remove`, {
-          body: JSON.stringify({ index }),
-          method: "POST",
-        });
-        syncBrowserQueue(data.data);
-        setPlaybackState(data.data.currentSong ? "playing" : "idle");
-        return;
-      }
-
-      await fetchJson<BotQueueActionResponse>("/api/bot/commands/queue-remove", {
-        body: JSON.stringify({ guildId: selectedGuildId, index }),
+      const data = await fetchJson<BotBrowserQueueActionResponse>(`/api/bot/browser/${browserSessionId}/queue-remove`, {
+        body: JSON.stringify({ index }),
         method: "POST",
       });
-       // Discord queue state is reconciled by its authoritative SSE snapshot.
+      syncBrowserQueue(data.data);
+      setPlaybackState(data.data.currentSong ? "playing" : "idle");
     });
   }
 
   function handleQueueMove(fromIndex: number, toIndex: number) {
+    setStatusMessage(t("status.queueItemMoved"));
+
+    if (!isBrowserPlayback) {
+      runDiscordCommand("queue-move", { fromIndex, toIndex }, () => setQueuedSongs((songs) => {
+        const next = [...songs];
+        next.splice(toIndex, 0, ...next.splice(fromIndex, 1));
+        return next;
+      }));
+      return;
+    }
+
     runCommand(async () => {
-      if (!isBrowserPlayback && !selectedGuildId) {
-        throw new Error(t("errors.missingGuild"));
-      }
-
-      setStatusMessage(t("status.queueItemMoved"));
-
-      if (isBrowserPlayback) {
-        const data = await fetchJson<BotBrowserQueueActionResponse>(`/api/bot/browser/${browserSessionId}/queue-move`, {
-          body: JSON.stringify({ fromIndex, toIndex }),
-          method: "POST",
-        });
-        syncBrowserQueue(data.data);
-        setPlaybackState(data.data.currentSong ? "playing" : "idle");
-        return;
-      }
-
-      await fetchJson<BotQueueActionResponse>("/api/bot/commands/queue-move", {
-        body: JSON.stringify({ guildId: selectedGuildId, fromIndex, toIndex }),
+      const data = await fetchJson<BotBrowserQueueActionResponse>(`/api/bot/browser/${browserSessionId}/queue-move`, {
+        body: JSON.stringify({ fromIndex, toIndex }),
         method: "POST",
       });
-       // Discord queue state is reconciled by its authoritative SSE snapshot.
+      syncBrowserQueue(data.data);
+      setPlaybackState(data.data.currentSong ? "playing" : "idle");
     });
   }
 
   function handleQueuePlayNow(index: number) {
+    setStatusMessage(t("status.queueItemPlayingNow"));
+
+    if (!isBrowserPlayback) {
+      runDiscordCommand("queue-play-now", { index });
+      return;
+    }
+
     runCommand(async () => {
-      if (!isBrowserPlayback && !selectedGuildId) {
-        throw new Error(t("errors.missingGuild"));
-      }
-
-      setStatusMessage(t("status.queueItemPlayingNow"));
-
-      if (isBrowserPlayback) {
-        const previousUrl = browserAudioUrl;
-        const data = await fetchJson<BotBrowserQueueActionResponse>(`/api/bot/browser/${browserSessionId}/queue-play-now`, {
-          body: JSON.stringify({ index }),
-          method: "POST",
-        });
-        const nextUrl = getBrowserStreamUrl(data.data);
-        syncBrowserQueue(data.data);
-        if (nextUrl && nextUrl === previousUrl) {
-          await replayCurrentBrowserAudio();
-        }
-        setPlaybackState(data.data.currentSong ? "playing" : "idle");
-        return;
-      }
-
-      await fetchJson<BotQueueActionResponse>("/api/bot/commands/queue-play-now", {
-        body: JSON.stringify({ guildId: selectedGuildId, index }),
+      const previousUrl = browserAudioUrl;
+      const data = await fetchJson<BotBrowserQueueActionResponse>(`/api/bot/browser/${browserSessionId}/queue-play-now`, {
+        body: JSON.stringify({ index }),
         method: "POST",
       });
-       // Discord queue state is reconciled by its authoritative SSE snapshot.
+      const nextUrl = getBrowserStreamUrl(data.data);
+      syncBrowserQueue(data.data);
+      if (nextUrl && nextUrl === previousUrl) {
+        await replayCurrentBrowserAudio();
+      }
+      setPlaybackState(data.data.currentSong ? "playing" : "idle");
     });
   }
 
@@ -675,6 +723,7 @@ export function DashboardControlPanel({ displayName, avatarUrl, locale, showLogs
           <div className={`flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain ${showSoundpad ? "pb-14" : ""}`}>
             <PlaylistExplorer
               canControl={canControl}
+              initialPlaylists={initialPlaylists}
               onAddToQueue={(item) => handlePlaylistItemCommand(item, "queue")}
               onPlay={(item) => handlePlaylistItemCommand(item, "play")}
               canPlayAlong={!isBrowserPlayback}
@@ -1185,7 +1234,9 @@ function MixerPanel({ guildId, mixer }: { guildId: string; mixer: MixerState | n
   }
 
   async function command(name: string, data: Record<string, unknown>) {
-    setBusy(true);
+    // Volume changes are sent while the slider moves, so they must not disable the controls.
+    const locksControls = name !== "volume";
+    if (locksControls) setBusy(true);
     setError("");
     try {
       await fetchJson<{ ok: true; message: string }>(`/api/bot/commands/mixer-${name}`, {
@@ -1196,7 +1247,7 @@ function MixerPanel({ guildId, mixer }: { guildId: string; mixer: MixerState | n
       setError(getErrorMessage(reason));
       return false;
     } finally {
-      setBusy(false);
+      if (locksControls) setBusy(false);
     }
   }
 
@@ -1232,13 +1283,14 @@ function MixerPanel({ guildId, mixer }: { guildId: string; mixer: MixerState | n
   );
 }
 
+const VOLUME_INTERVAL_MS = 80;
 const mixerColors = ["#00E5E5", "#D78BF5", "#50E39A", "#FFAE57"];
 
 function MixerTrackRow({ track, slot, sessionId, onCommand, busy, t }: { track: MixerTrack; slot: number; sessionId: string; onCommand: (name: string, data: Record<string, unknown>) => Promise<boolean>; busy: boolean; t: ReturnType<typeof useTranslations> }) {
   const [value, setValue] = useState(track.volume);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pending = useRef(false);
   const latest = useRef<number | null>(null);
+  // The first value goes out immediately; later ones replace each other until the next interval.
   const send = async (volume: number) => {
     latest.current = volume;
     if (pending.current) return;
@@ -1251,11 +1303,12 @@ function MixerTrackRow({ track, slot, sessionId, onCommand, busy, t }: { track: 
         setValue(track.volume);
         break;
       }
+      await new Promise((resolve) => setTimeout(resolve, VOLUME_INTERVAL_MS));
     }
     pending.current = false;
   };
-  useEffect(() => { if (!timer.current) setValue(track.volume); }, [track.volume]);
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  // While values are being sent, the events of the bot only repeat older ones.
+  useEffect(() => { if (!pending.current) setValue(track.volume); }, [track.volume]);
   const muteLabel = track.muted ? t("unmute") : t("mute");
   const pauseLabel = track.status === "paused" ? t("resume") : t("pause");
 
@@ -1278,7 +1331,7 @@ function MixerTrackRow({ track, slot, sessionId, onCommand, busy, t }: { track: 
       <div className="mt-3 flex min-w-0 items-center gap-2">
         <button type="button" className="mixer-icon" style={{ color }} aria-label={pauseLabel} title={pauseLabel} disabled={busy || track.status === "error" || track.status === "ended"} onClick={() => void onCommand(track.status === "paused" ? "resume" : "pause", { sessionId, trackId: track.id })}>{track.status === "paused" ? <PlayIcon aria-hidden="true" className="size-4" /> : <PauseIcon aria-hidden="true" className="size-4" />}</button>
         <button type="button" className={`mixer-icon ${track.muted ? "text-red-300" : "text-muted-foreground"}`} aria-label={muteLabel} aria-pressed={track.muted} title={muteLabel} disabled={busy} onClick={() => void onCommand("mute", { sessionId, trackId: track.id, muted: !track.muted })}>{track.muted ? <VolumeXIcon aria-hidden="true" className="size-4" /> : <Volume2Icon aria-hidden="true" className="size-4" />}</button>
-        <input className="mixer-range min-w-0 flex-1" style={{ accentColor: color, background: `linear-gradient(to right, ${color} ${value}%, #35313a ${value}%)` }} aria-label={t("trackVolume", { title: track.song.title })} type="range" min="0" max="100" value={value} disabled={busy} onChange={(event) => { const next = Number(event.target.value); setValue(next); if (timer.current) clearTimeout(timer.current); timer.current = setTimeout(() => { timer.current = null; send(next); }, 250); }} onPointerUp={(event) => { if (timer.current) clearTimeout(timer.current); timer.current = null; send(Number(event.currentTarget.value)); }} />
+        <input className="mixer-range min-w-0 flex-1" style={{ accentColor: color, background: `linear-gradient(to right, ${color} ${value}%, #35313a ${value}%)` }} aria-label={t("trackVolume", { title: track.song.title })} type="range" min="0" max="100" value={value} disabled={busy} onChange={(event) => { const next = Number(event.target.value); setValue(next); void send(next); }} />
         <span className="w-9 shrink-0 text-right text-[10px] tabular-nums text-muted-foreground">{value}%</span>
       </div>
     </div>
