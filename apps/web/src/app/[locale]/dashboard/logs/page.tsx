@@ -4,8 +4,7 @@ import { OperationalLogFeed } from "@/components/operational-log-feed";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
 import { isLocale, localizePath } from "@/i18n/routing";
-import { canViewOperationalLogs } from "@/lib/auth/permissions";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { canViewOperationalLogs, requirePlatformAccess } from "@/lib/auth/permissions";
 
 export const dynamic = "force-dynamic";
 
@@ -14,10 +13,9 @@ export default async function LogsPage({ params }: { params: Promise<{ locale: s
   const locale = isLocale(rawLocale) ? rawLocale : "en";
   setRequestLocale(locale);
 
-  const supabase = await createSupabaseServerClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect(localizePath("/login?next=/dashboard/logs", locale));
-  if (!(await canViewOperationalLogs(supabase, user.id))) redirect(localizePath("/access-denied", locale));
+  const auth = await requirePlatformAccess();
+  if (!auth.ok && auth.response.status === 401) redirect(localizePath("/login?next=/dashboard/logs", locale));
+  if (!auth.ok || !(await canViewOperationalLogs(auth.context.supabase, auth.context.user.id))) redirect(localizePath("/access-denied", locale));
 
   const t = await getTranslations("logs");
   return (

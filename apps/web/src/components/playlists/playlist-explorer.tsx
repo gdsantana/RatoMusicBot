@@ -1,10 +1,11 @@
 "use client";
 
-import { useDeferredValue, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { usePathname, useRouter } from "@/i18n/navigation";
-import type { PlaylistApiErrorResponse, PlaylistItem, PlaylistPagination, PlaylistSummary } from "@/types/playlists";
+import { clearCached, fetchPlaylistJson, loadPlaylistData, prefetchPlaylistData, readCached, writeCached } from "@/lib/playlists/client";
+import { PLAYLIST_PAGE_SIZE } from "@/lib/playlists/validation";
+import type { PlaylistItem, PlaylistItemsPage, PlaylistPagination, PlaylistsPage, PlaylistSummary } from "@/types/playlists";
 import { PlaylistCreateForm, type CreatePlaylistValues } from "./playlist-create-form";
 import { PlaylistDetail } from "./playlist-detail";
 import { PlaylistEmptyState } from "./playlist-empty-state";
@@ -20,25 +21,11 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 type PlaylistExplorerProps = {
   canControl: boolean;
   canPlayAlong: boolean;
+  /** First page rendered by the server. */
+  initialPlaylists: PlaylistsPage | null;
   onAddToQueue: (item: PlaylistItem) => void;
   onPlay: (item: PlaylistItem) => void;
   onPlayAlong: (item: PlaylistItem) => void;
-};
-
-type PlaylistsResponse = {
-  ok: true;
-  data: {
-    pagination: PlaylistPagination;
-    playlists: PlaylistSummary[];
-  };
-};
-
-type PlaylistItemsResponse = {
-  ok: true;
-  data: {
-    items: PlaylistItem[];
-    pagination: PlaylistPagination;
-  };
 };
 
 type CreatePlaylistResponse = {
@@ -71,25 +58,24 @@ type DeletePlaylistItemResponse = {
 
 type PlaylistFilter = "all" | "owned" | "recent";
 
-const playlistLimit = 12;
 const itemLimit = 25;
+const searchDelayMs = 200;
 
-export function PlaylistExplorer({ canControl, canPlayAlong, onAddToQueue, onPlay, onPlayAlong }: PlaylistExplorerProps) {
+export function PlaylistExplorer({ canControl, canPlayAlong, initialPlaylists, onAddToQueue, onPlay, onPlayAlong }: PlaylistExplorerProps) {
   const t = useTranslations("dashboard.control");
-  const pathname = usePathname();
-  const router = useRouter();
   const searchParams = useSearchParams();
   const requestedPlaylistId = searchParams.get("playlist");
   const ignoredRequestedPlaylistIdRef = useRef<string | null>(null);
   const [playlistSearch, setPlaylistSearch] = useState(() => searchParams.get("q") ?? "");
   const [playlistFilter, setPlaylistFilter] = useState<PlaylistFilter>(() => getPlaylistFilter(searchParams.get("filter")));
   const [itemSearch, setItemSearch] = useState(() => searchParams.get("itemQ") ?? "");
-  const [playlists, setPlaylists] = useState<PlaylistSummary[]>([]);
+  const firstPage = playlistSearch.trim() ? null : initialPlaylists;
+  const [playlists, setPlaylists] = useState<PlaylistSummary[]>(() => firstPage?.playlists ?? []);
   const [items, setItems] = useState<PlaylistItem[]>([]);
   const [selectedPlaylist, setSelectedPlaylist] = useState<PlaylistSummary | null>(null);
-  const [playlistPagination, setPlaylistPagination] = useState<PlaylistPagination | null>(null);
+  const [playlistPagination, setPlaylistPagination] = useState<PlaylistPagination | null>(() => firstPage?.pagination ?? null);
   const [itemPagination, setItemPagination] = useState<PlaylistPagination | null>(null);
-  const [isLoadingPlaylists, setIsLoadingPlaylists] = useState(true);
+  const [isLoadingPlaylists, setIsLoadingPlaylists] = useState(!firstPage);
   const [isLoadingItems, setIsLoadingItems] = useState(false);
   const [playlistError, setPlaylistError] = useState<string | null>(null);
   const [itemError, setItemError] = useState<string | null>(null);
@@ -104,44 +90,49 @@ export function PlaylistExplorer({ canControl, canPlayAlong, onAddToQueue, onPla
   const [showDeletePlaylist, setShowDeletePlaylist] = useState(false);
   const [playlistRefreshKey, setPlaylistRefreshKey] = useState(0);
   const [itemRefreshKey, setItemRefreshKey] = useState(0);
-  const deferredPlaylistSearch = useDeferredValue(playlistSearch.trim());
-  const deferredItemSearch = useDeferredValue(itemSearch.trim());
+  const requestedPlaylistSearch = useDebouncedValue(playlistSearch.trim());
+  // A pasted link is a track to add, not a search.
+  const requestedItemSearch = useDebouncedValue(/^https?:\/\//i.test(itemSearch.trim()) ? "" : itemSearch.trim());
+  const selectedPlaylistId = selectedPlaylist?.id;
+  // Loading more or changing data makes a refresh still in progress obsolete.
+  const playlistsVersion = useRef(0);
+  const itemsVersion = useRef(0);
 
   useEffect(() => {
-    let ignore = false;
+    if (initialPlaylists) writeCached(buildPlaylistsUrl("", 0), initialPlaylists);
+  }, [initialPlaylists]);
 
-    async function loadPlaylists() {
-      setIsLoadingPlaylists(true);
-      setPlaylistError(null);
+  useEffect(() => {
+    const url = buildPlaylistsUrl(requestedPlaylistSearch, 0);
+    const version = ++playlistsVersion.current;
+    const cached = readCached<PlaylistsPage>(url);
 
-      try {
-        const data = await fetchPlaylistJson<PlaylistsResponse>(buildPlaylistsUrl(deferredPlaylistSearch, 0));
-
-        if (ignore) {
-          return;
-        }
-
-        setPlaylists(data.data.playlists);
-        setPlaylistPagination(data.data.pagination);
-      } catch (error) {
-        if (!ignore) {
-          setPlaylistError(getErrorMessage(error));
-          setPlaylists([]);
-          setPlaylistPagination(null);
-        }
-      } finally {
-        if (!ignore) {
-          setIsLoadingPlaylists(false);
-        }
-      }
+    function show(page: PlaylistsPage) {
+      setPlaylists(page.playlists);
+      setPlaylistPagination(page.pagination);
     }
 
-    void loadPlaylists();
+    setPlaylistError(null);
+    setIsLoadingPlaylists(!cached);
+    if (cached) show(cached.data);
+    if (cached?.fresh) return;
+
+    loadPlaylistData<PlaylistsPage>(url).then((page) => {
+      if (version === playlistsVersion.current) show(page);
+    }).catch((error) => {
+      // Keep showing the previous data when only its refresh failed.
+      if (version !== playlistsVersion.current || cached) return;
+      setPlaylistError(getErrorMessage(error));
+      setPlaylists([]);
+      setPlaylistPagination(null);
+    }).finally(() => {
+      if (version === playlistsVersion.current) setIsLoadingPlaylists(false);
+    });
 
     return () => {
-      ignore = true;
+      if (version === playlistsVersion.current) playlistsVersion.current += 1;
     };
-  }, [deferredPlaylistSearch, playlistRefreshKey]);
+  }, [requestedPlaylistSearch, playlistRefreshKey]);
 
   useEffect(() => {
     const params = new URLSearchParams(searchParams.toString());
@@ -154,9 +145,10 @@ export function PlaylistExplorer({ canControl, canPlayAlong, onAddToQueue, onPla
     const query = params.toString();
 
     if (query !== searchParams.toString()) {
-      router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+      // Only the address changes. A router navigation would render the whole page on the server again.
+      window.history.replaceState(null, "", query ? `${window.location.pathname}?${query}` : window.location.pathname);
     }
-  }, [itemSearch, pathname, playlistFilter, playlistSearch, router, searchParams, selectedPlaylist?.id]);
+  }, [itemSearch, playlistFilter, playlistSearch, searchParams, selectedPlaylist?.id]);
 
   useEffect(() => {
     if (!requestedPlaylistId) {
@@ -176,45 +168,39 @@ export function PlaylistExplorer({ canControl, canPlayAlong, onAddToQueue, onPla
   }, [playlists, requestedPlaylistId, selectedPlaylist?.id]);
 
   useEffect(() => {
-    if (!selectedPlaylist) {
+    if (!selectedPlaylistId) {
       return;
     }
 
-    let ignore = false;
-    const playlistId = selectedPlaylist.id;
+    const url = buildItemsUrl(selectedPlaylistId, requestedItemSearch, 0);
+    const version = ++itemsVersion.current;
+    const cached = readCached<PlaylistItemsPage>(url);
 
-    async function loadItems() {
-      setIsLoadingItems(true);
-      setItemError(null);
-
-      try {
-        const data = await fetchPlaylistJson<PlaylistItemsResponse>(buildItemsUrl(playlistId, deferredItemSearch, 0));
-
-        if (ignore) {
-          return;
-        }
-
-        setItems(data.data.items);
-        setItemPagination(data.data.pagination);
-      } catch (error) {
-        if (!ignore) {
-          setItemError(getErrorMessage(error));
-          setItems([]);
-          setItemPagination(null);
-        }
-      } finally {
-        if (!ignore) {
-          setIsLoadingItems(false);
-        }
-      }
+    function show(page: PlaylistItemsPage) {
+      setItems(page.items);
+      setItemPagination(page.pagination);
     }
 
-    void loadItems();
+    setItemError(null);
+    setIsLoadingItems(!cached);
+    if (cached) show(cached.data);
+    if (cached?.fresh) return;
+
+    loadPlaylistData<PlaylistItemsPage>(url).then((page) => {
+      if (version === itemsVersion.current) show(page);
+    }).catch((error) => {
+      if (version !== itemsVersion.current || cached) return;
+      setItemError(getErrorMessage(error));
+      setItems([]);
+      setItemPagination(null);
+    }).finally(() => {
+      if (version === itemsVersion.current) setIsLoadingItems(false);
+    });
 
     return () => {
-      ignore = true;
+      if (version === itemsVersion.current) itemsVersion.current += 1;
     };
-  }, [deferredItemSearch, itemRefreshKey, selectedPlaylist]);
+  }, [requestedItemSearch, itemRefreshKey, selectedPlaylistId]);
 
   async function loadMorePlaylists() {
     if (!playlistPagination?.hasMore || isLoadingPlaylists) {
@@ -222,12 +208,14 @@ export function PlaylistExplorer({ canControl, canPlayAlong, onAddToQueue, onPla
     }
 
     setPlaylistError(null);
+    const version = ++playlistsVersion.current;
     const nextOffset = playlistPagination.offset + playlistPagination.limit;
 
     try {
-      const data = await fetchPlaylistJson<PlaylistsResponse>(buildPlaylistsUrl(deferredPlaylistSearch, nextOffset));
-      setPlaylists((current) => [...current, ...data.data.playlists]);
-      setPlaylistPagination(data.data.pagination);
+      const page = await loadPlaylistData<PlaylistsPage>(buildPlaylistsUrl(requestedPlaylistSearch, nextOffset));
+      if (version !== playlistsVersion.current) return;
+      setPlaylists((current) => [...current, ...page.playlists]);
+      setPlaylistPagination(page.pagination);
     } catch (error) {
       setPlaylistError(getErrorMessage(error));
     }
@@ -239,15 +227,26 @@ export function PlaylistExplorer({ canControl, canPlayAlong, onAddToQueue, onPla
     }
 
     setItemError(null);
+    const version = ++itemsVersion.current;
     const nextOffset = itemPagination.offset + itemPagination.limit;
 
     try {
-      const data = await fetchPlaylistJson<PlaylistItemsResponse>(buildItemsUrl(selectedPlaylist.id, deferredItemSearch, nextOffset));
-      setItems((current) => [...current, ...data.data.items]);
-      setItemPagination(data.data.pagination);
+      const page = await loadPlaylistData<PlaylistItemsPage>(buildItemsUrl(selectedPlaylist.id, requestedItemSearch, nextOffset));
+      if (version !== itemsVersion.current) return;
+      setItems((current) => [...current, ...page.items]);
+      setItemPagination(page.pagination);
     } catch (error) {
       setItemError(getErrorMessage(error));
     }
+  }
+
+  /** Discards cached and running reads, which may predate a change just made. */
+  function invalidateReads() {
+    clearCached();
+    playlistsVersion.current += 1;
+    itemsVersion.current += 1;
+    setIsLoadingPlaylists(false);
+    setIsLoadingItems(false);
   }
 
   function handleOpenPlaylist(playlist: PlaylistSummary) {
@@ -281,6 +280,7 @@ export function PlaylistExplorer({ canControl, canPlayAlong, onAddToQueue, onPla
         method: "POST",
       });
 
+      invalidateReads();
       setPlaylists((current) => [data.data.playlist, ...current]);
       setSelectedPlaylist(data.data.playlist);
       setPlaylistSearch("");
@@ -315,7 +315,9 @@ export function PlaylistExplorer({ canControl, canPlayAlong, onAddToQueue, onPla
         method: "POST",
       });
 
-      setItems((current) => [...current, data.data.item]);
+      invalidateReads();
+      // With more pages left, the new track belongs to the last one.
+      if (!itemPagination?.hasMore) setItems((current) => [...current, data.data.item]);
       setSelectedPlaylist((current) => (current ? { ...current, itemsCount: current.itemsCount + 1, updatedAt: new Date().toISOString() } : current));
       setPlaylists((current) => current.map((playlist) => (playlist.id === selectedPlaylist.id ? { ...playlist, itemsCount: playlist.itemsCount + 1, updatedAt: new Date().toISOString() } : playlist)));
       setItemSearch("");
@@ -340,7 +342,10 @@ export function PlaylistExplorer({ canControl, canPlayAlong, onAddToQueue, onPla
         method: "DELETE",
       });
 
+      invalidateReads();
       setItems((current) => current.filter((playlistItem) => playlistItem.id !== data.data.item.id));
+      // Later pages moved up by one, so their offsets are no longer valid.
+      if (itemPagination?.hasMore) setItemRefreshKey((current) => current + 1);
       setSelectedPlaylist((current) => (current ? { ...current, itemsCount: Math.max(current.itemsCount - 1, 0), updatedAt: new Date().toISOString() } : current));
       setPlaylists((current) => current.map((playlist) => (playlist.id === selectedPlaylist.id ? { ...playlist, itemsCount: Math.max(playlist.itemsCount - 1, 0), updatedAt: new Date().toISOString() } : playlist)));
       setNotice(t("playlistItemDeleteSuccess", { title: data.data.item.name }));
@@ -365,6 +370,7 @@ export function PlaylistExplorer({ canControl, canPlayAlong, onAddToQueue, onPla
         method: "DELETE",
       });
 
+      invalidateReads();
       setPlaylists((current) => current.filter((playlist) => playlist.id !== playlistToDelete.id));
       setSelectedPlaylist(null);
       setItems([]);
@@ -485,6 +491,7 @@ export function PlaylistExplorer({ canControl, canPlayAlong, onAddToQueue, onPla
                         itemsLabel={t("playlistItemsLabel")}
                         key={playlist.id}
                         onOpen={handleOpenPlaylist}
+                        onPrefetch={() => prefetchPlaylistData(buildItemsUrl(playlist.id, "", 0))}
                         playlist={playlist}
                         updatedLabel={t("playlistUpdatedLabel")}
                       />
@@ -508,7 +515,7 @@ export function PlaylistExplorer({ canControl, canPlayAlong, onAddToQueue, onPla
 }
 
 function buildPlaylistsUrl(search: string, offset: number) {
-  const params = new URLSearchParams({ limit: String(playlistLimit), offset: String(offset) });
+  const params = new URLSearchParams({ limit: String(PLAYLIST_PAGE_SIZE), offset: String(offset) });
 
   if (search) {
     params.set("search", search);
@@ -551,26 +558,16 @@ function setQueryParam(params: URLSearchParams, key: string, value: string) {
   }
 }
 
-async function fetchPlaylistJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, {
-    ...init,
-    cache: "no-store",
-    headers: {
-      "Content-Type": "application/json",
-      ...init?.headers,
-    },
-  });
-  const data = (await response.json().catch(() => null)) as T | PlaylistApiErrorResponse | null;
+function useDebouncedValue(value: string) {
+  const [debounced, setDebounced] = useState(value);
 
-  if (!response.ok || !data || (typeof data === "object" && "ok" in data && data.ok === false)) {
-    throw new Error(getApiErrorMessage(data as PlaylistApiErrorResponse | null, response.status));
-  }
+  useEffect(() => {
+    // Clearing a search needs no pause in typing.
+    const timer = setTimeout(() => setDebounced(value), value ? searchDelayMs : 0);
+    return () => clearTimeout(timer);
+  }, [value]);
 
-  return data as T;
-}
-
-function getApiErrorMessage(data: PlaylistApiErrorResponse | null, status: number) {
-  return data?.error?.message ?? data?.error?.code ?? `Playlist API returned HTTP ${status}`;
+  return debounced;
 }
 
 function getErrorMessage(error: unknown) {

@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { requirePlatformAccess } from "@/lib/auth/permissions";
+import { playlistSelect } from "@/lib/playlists/permissions";
+import { clearPlaylistCache, listPlaylists } from "@/lib/playlists/queries";
 import { jsonError, toPlaylistSummary } from "@/lib/playlists/responses";
 import { getOptionalString, getRequiredString, getVisibility, parsePagination, parseSearch } from "@/lib/playlists/validation";
-import type { PlaylistCollaboratorRow, PlaylistRow } from "@/types/playlists";
-
-const playlistSelect = "id, owner_id, name, description, visibility, items_count, created_at, updated_at";
+import type { PlaylistRow } from "@/types/playlists";
 
 export async function GET(request: Request) {
   const auth = await requirePlatformAccess();
@@ -13,56 +13,13 @@ export async function GET(request: Request) {
     return auth.response;
   }
 
-  const { limit, offset } = parsePagination(request.url);
-  const search = parseSearch(request.url);
-  let query = auth.context.supabase
-    .from("playlists")
-    .select(playlistSelect)
-    .order("updated_at", { ascending: false })
-    .range(offset, offset + limit);
-
-  if (search) {
-    query = query.ilike("name", `%${search}%`);
-  }
-
-  const { data, error } = await query;
-
-  if (error) {
+  try {
+    const data = await listPlaylists(auth.context, { ...parsePagination(request.url), search: parseSearch(request.url) });
+    return NextResponse.json({ ok: true, data });
+  } catch (error) {
+    console.warn("[Playlists Load Failed]", error instanceof Error ? error.message : error);
     return jsonError("PLAYLISTS_LOAD_FAILED", "Failed to load playlists.", 500);
   }
-
-  const rows = (data ?? []) as PlaylistRow[];
-  const pageRows = rows.slice(0, limit);
-  const collaboratorPlaylistIds = pageRows.filter((row) => row.owner_id !== auth.context.user.id).map((row) => row.id);
-  const collaboratorRoles = new Map<string, PlaylistCollaboratorRow["role"]>();
-
-  if (collaboratorPlaylistIds.length > 0) {
-    const { data: collaborators, error: collaboratorsError } = await auth.context.supabase
-      .from("playlist_collaborators")
-      .select("playlist_id, user_id, role, created_at")
-      .eq("user_id", auth.context.user.id)
-      .in("playlist_id", collaboratorPlaylistIds);
-
-    if (collaboratorsError) {
-      return jsonError("PLAYLIST_ACCESS_LOAD_FAILED", "Failed to load playlist access.", 500);
-    }
-
-    for (const collaborator of (collaborators ?? []) as PlaylistCollaboratorRow[]) {
-      collaboratorRoles.set(collaborator.playlist_id, collaborator.role);
-    }
-  }
-
-  return NextResponse.json({
-    ok: true,
-    data: {
-      playlists: pageRows.map((row) => toPlaylistSummary(row, row.owner_id === auth.context.user.id ? "owner" : collaboratorRoles.get(row.id) ?? "viewer")),
-      pagination: {
-        hasMore: rows.length > limit,
-        limit,
-        offset,
-      },
-    },
-  });
 }
 
 export async function POST(request: Request) {
@@ -89,6 +46,8 @@ export async function POST(request: Request) {
     })
     .select(playlistSelect)
     .single();
+
+  clearPlaylistCache();
 
   if (error) {
     return jsonError("PLAYLIST_CREATE_FAILED", "Failed to create playlist.", 500);

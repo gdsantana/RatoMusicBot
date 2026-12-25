@@ -1,13 +1,12 @@
 import { NextResponse } from "next/server";
 import { requirePlatformAccess } from "@/lib/auth/permissions";
 import { getAccessStatusCode, getPlaylistAccess, hasPlaylistAccess } from "@/lib/playlists/permissions";
+import { clearPlaylistCache, listPlaylistItems, playlistItemSelect } from "@/lib/playlists/queries";
 import { jsonError, toPlaylistItem } from "@/lib/playlists/responses";
 import { DEFAULT_ITEM_LIMIT, getRequiredString, isUuid, parsePagination, parseSearch } from "@/lib/playlists/validation";
 import { getYouTubeVideoId, resolveYouTubeVideoMetadata } from "@/lib/playlists/youtube";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { PlaylistItemRow } from "@/types/playlists";
-
-const itemSelect = "id, playlist_id, added_by, youtube_url, youtube_video_id, name, thumbnail_url, duration, position, created_at, updated_at";
 
 type RouteContext = {
   params: Promise<{
@@ -28,45 +27,19 @@ export async function GET(request: Request, context: RouteContext) {
     return auth.response;
   }
 
-  const access = await getPlaylistAccess(auth.context.supabase, playlistId, auth.context.user.id);
+  try {
+    const result = await listPlaylistItems(auth.context, playlistId, {
+      ...parsePagination(request.url, DEFAULT_ITEM_LIMIT),
+      search: parseSearch(request.url),
+    });
 
-  if (!access.ok) {
-    return jsonError(access.code, access.message, getAccessStatusCode(access.code));
-  }
-
-  const { limit, offset } = parsePagination(request.url, DEFAULT_ITEM_LIMIT);
-  const search = parseSearch(request.url);
-  let query = auth.context.supabase
-    .from("playlist_items")
-    .select(itemSelect)
-    .eq("playlist_id", playlistId)
-    .order("position", { ascending: true })
-    .range(offset, offset + limit);
-
-  if (search) {
-    query = query.ilike("name", `%${search}%`);
-  }
-
-  const { data, error } = await query;
-
-  if (error) {
+    return result.ok
+      ? NextResponse.json({ ok: true, data: result.data })
+      : jsonError(result.code, result.message, getAccessStatusCode(result.code));
+  } catch (error) {
+    console.warn("[Playlist Items Load Failed]", error instanceof Error ? error.message : error);
     return jsonError("PLAYLIST_ITEMS_LOAD_FAILED", "Failed to load playlist items.", 500);
   }
-
-  const rows = (data ?? []) as PlaylistItemRow[];
-
-  return NextResponse.json({
-    ok: true,
-    data: {
-      access: access.access,
-      items: rows.slice(0, limit).map(toPlaylistItem),
-      pagination: {
-        hasMore: rows.length > limit,
-        limit,
-        offset,
-      },
-    },
-  });
 }
 
 export async function POST(request: Request, context: RouteContext) {
@@ -134,7 +107,7 @@ export async function POST(request: Request, context: RouteContext) {
       youtube_url: youtubeUrl,
       youtube_video_id: youtubeVideoId,
     })
-    .select(itemSelect)
+    .select(playlistItemSelect)
     .single();
 
   if (error) {
@@ -148,6 +121,8 @@ export async function POST(request: Request, context: RouteContext) {
       updated_at: now,
     })
     .eq("id", playlistId);
+
+  clearPlaylistCache();
 
   if (countError) {
     return jsonError("PLAYLIST_COUNT_UPDATE_FAILED", "Playlist item was added, but item count could not be updated.", 500);

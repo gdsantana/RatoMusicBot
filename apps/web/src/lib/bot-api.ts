@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { BotHealthResponse } from "@/types/bot-api";
+import type { BotGuild, BotGuildsResponse, BotHealthResponse } from "@/types/bot-api";
 import { loadRootEnv } from "@/lib/load-root-env.server";
 
 const DEFAULT_BOT_INTERNAL_API_URL = "http://localhost:5000";
@@ -26,6 +26,15 @@ export async function getBotHealth(): Promise<BotHealthResponse> {
       error: error instanceof Error ? error.message : "Unknown bot API error",
     };
   }
+}
+
+/** Lists the guilds of the bot that are in `allowed`. Fails fast so a stalled bot does not hold the page. */
+export async function getBotGuilds(allowed: ReadonlyMap<string, unknown>): Promise<BotGuild[]> {
+  const response = await fetchBotApi("/guilds", { signal: AbortSignal.timeout(1500) });
+  if (!response.ok) throw new Error(`Bot guilds request failed with HTTP ${response.status}.`);
+
+  const { data } = (await response.json()) as BotGuildsResponse;
+  return data.guilds.filter((guild) => allowed.has(guild.id));
 }
 
 export async function fetchBotApi(path: string, init: RequestInit = {}): Promise<Response> {

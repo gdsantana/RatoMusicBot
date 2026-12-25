@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requirePlatformAccess } from "@/lib/auth/permissions";
 import { getAccessStatusCode, getPlaylistAccess, hasPlaylistAccess } from "@/lib/playlists/permissions";
+import { clearPlaylistCache } from "@/lib/playlists/queries";
 import { jsonError, toPlaylistCollaborator } from "@/lib/playlists/responses";
 import { getCollaboratorRole, getRequiredString, isUuid } from "@/lib/playlists/validation";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -106,6 +107,8 @@ export async function POST(request: Request, context: RouteContext) {
     )
     .select(collaboratorSelect)
     .single();
+
+  clearPlaylistCache();
 
   if (error) {
     return jsonError("PLAYLIST_COLLABORATOR_SAVE_FAILED", "Failed to save playlist collaborator.", 500);

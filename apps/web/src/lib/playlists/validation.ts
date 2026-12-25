@@ -1,6 +1,7 @@
 import type { PlaylistCollaboratorRole, PlaylistVisibility } from "@/types/playlists";
 
 export const DEFAULT_PLAYLIST_LIMIT = 30;
+export const PLAYLIST_PAGE_SIZE = 12;
 export const DEFAULT_ITEM_LIMIT = 50;
 export const MAX_PAGE_LIMIT = 100;
 export const MAX_SEARCH_LENGTH = 120;

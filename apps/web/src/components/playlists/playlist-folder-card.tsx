@@ -6,15 +6,19 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/componen
 type PlaylistFolderCardProps = {
   itemsLabel: string;
   onOpen: (playlist: PlaylistSummary) => void;
+  /** The user is about to open the playlist. */
+  onPrefetch: () => void;
   playlist: PlaylistSummary;
   updatedLabel: string;
 };
 
-export function PlaylistFolderCard({ itemsLabel, onOpen, playlist, updatedLabel }: PlaylistFolderCardProps) {
+export function PlaylistFolderCard({ itemsLabel, onOpen, onPrefetch, playlist, updatedLabel }: PlaylistFolderCardProps) {
   return (
     <Card
       className="interactive-card min-h-48 cursor-pointer hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
       onClick={() => onOpen(playlist)}
+      onFocus={onPrefetch}
+      onPointerEnter={onPrefetch}
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") onOpen(playlist);
       }}

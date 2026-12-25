@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
+import { getAccess } from "@/lib/auth/access";
 import { getSupabaseConfig } from "./config";
 
 export async function updateSupabaseSession(request: NextRequest) {
@@ -27,23 +28,15 @@ export async function updateSupabaseSession(request: NextRequest) {
     },
   });
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { data: { session } } = await supabase.auth.getSession();
+  const access = session && await getAccess(session.access_token).catch((error: unknown) => {
+    console.warn("[Access Check Failed]", error instanceof Error ? error.message : error);
+    return null;
+  });
 
-  if (!user) {
-    return { hasPlatformAccess: false, response, user };
-  }
-
-  const { data, error } = await supabase
-    .from("platform_allowed_users")
-    .select("user_id")
-    .eq("user_id", user.id)
-    .maybeSingle();
-
-  if (error) {
-    console.warn("[Platform Access Check Failed]", error.message);
-  }
-
-  return { hasPlatformAccess: Boolean(data) && !error, response, user };
+  return {
+    hasPlatformAccess: Boolean(access?.ok),
+    isAuthenticated: Boolean(access && (access.ok || access.reason === "PLATFORM_ACCESS_REQUIRED")),
+    response,
+  };
 }

@@ -5,7 +5,7 @@ import { logCommandAudit, requireGuildPermission } from "@/lib/auth/permissions"
 import { fetchBotApi } from "@/lib/bot-api";
 import { fetchPlaybackCommand } from "@/lib/operational-logs.server";
 
-const ALLOWED_COMMANDS = new Set(["loop", "pause", "play", "queue-move", "queue-play-now", "queue-remove", "resume", "skip", "stop", "mixer-start", "mixer-add", "mixer-remove", "mixer-volume", "mixer-mute", "mixer-pause", "mixer-resume", "mixer-stop"]);
+const ALLOWED_COMMANDS = new Set(["loop", "pause", "play", "prefetch", "queue-move", "queue-play-now", "queue-remove", "resume", "skip", "stop", "mixer-start", "mixer-add", "mixer-remove", "mixer-volume", "mixer-mute", "mixer-pause", "mixer-resume", "mixer-stop"]);
 
 type RouteContext = {
   params: Promise<{
@@ -55,7 +55,8 @@ export async function POST(request: Request, context: RouteContext) {
     ? await fetchPlaybackCommand("/commands/play", body, { playRequestId: randomUUID(), guildId, signal: request.signal })
     : await fetchBotApi(`/commands/${command}`, { body: JSON.stringify(body), method: "POST" });
 
-  await logCommandAudit(permission.context.supabase, {
+  // Prefetching does not change playback.
+  if (command !== "prefetch") logCommandAudit(permission.context.supabase, {
     command,
     guildId,
     status: response.ok ? "success" : "failed",

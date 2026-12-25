@@ -17,9 +17,9 @@ export async function middleware(request: NextRequest) {
   const isProtectedPage = PROTECTED_PAGE_PREFIXES.some((prefix) => pathnameWithoutLocale.startsWith(prefix));
 
   if (isProtectedPage) {
-    const { hasPlatformAccess, response: authResponse, user } = await updateSupabaseSession(request);
+    const { hasPlatformAccess, isAuthenticated, response: authResponse } = await updateSupabaseSession(request);
 
-    if (!user) {
+    if (!isAuthenticated) {
       const loginUrl = toSiteUrl(localizePath("/login", locale));
       loginUrl.searchParams.set("next", `${pathnameWithoutLocale}${search}`);
 
@@ -45,5 +45,7 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
+  // Shares the in-memory access cache with the route handlers.
+  runtime: "nodejs",
   matcher: ["/((?!api|auth|_next|_vercel|.*\\..*).*)"],
 };

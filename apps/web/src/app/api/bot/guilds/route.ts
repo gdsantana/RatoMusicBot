@@ -1,47 +1,15 @@
 import { NextResponse } from "next/server";
 import { toJsonResponse } from "@/lib/api/bot-route";
-import { getAllowedGuildIds, requirePlatformAccess } from "@/lib/auth/permissions";
+import { requirePlatformAccess } from "@/lib/auth/permissions";
 import { syncNewGuildMemberships } from "@/lib/auth/sync-discord-guilds";
 import { fetchBotApi } from "@/lib/bot-api";
-
-type BotGuild = {
-  available: boolean;
-  id: string;
-  name: string;
-};
-
-type BotGuildsResponse = {
-  ok: true;
-  data: {
-    count: number;
-    guilds: BotGuild[];
-  };
-};
+import type { BotGuildsResponse } from "@/types/bot-api";
 
 export async function GET() {
   const auth = await requirePlatformAccess();
 
   if (!auth.ok) {
     return auth.response;
-  }
-
-  let allowedGuildIds: Set<string>;
-
-  try {
-    allowedGuildIds = await getAllowedGuildIds(auth.context.supabase, auth.context.user.id);
-  } catch (error) {
-    console.warn("[Guild Permission Load Failed]", error instanceof Error ? error.message : error);
-
-    return NextResponse.json(
-      {
-        ok: false,
-        error: {
-          code: "PERMISSION_CHECK_FAILED",
-          message: "Failed to load guild permissions.",
-        },
-      },
-      { status: 500 },
-    );
   }
 
   const response = await fetchBotApi("/guilds");
@@ -51,6 +19,7 @@ export async function GET() {
   }
 
   const data = (await response.json()) as BotGuildsResponse;
+  const allowedGuildIds = new Set(auth.context.memberships.keys());
 
   if (data.data.guilds.some((guild) => guild.available && !allowedGuildIds.has(guild.id))) {
     try {
