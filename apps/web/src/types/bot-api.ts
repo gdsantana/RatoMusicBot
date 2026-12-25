@@ -1,3 +1,5 @@
+import type { SoundpadState } from "@/types/soundpad";
+
 export type BotHealthResponse = {
   ok: boolean;
   bot: {
@@ -91,6 +93,7 @@ export type BotPlaybackSnapshotEvent = {
   mixer: MixerState | null;
   revision: number;
   songs: Song[];
+  soundpad?: SoundpadState;
   status: "idle" | "buffering" | "playing" | "paused";
   updatedAt: string;
   voiceChannelId: string | null;

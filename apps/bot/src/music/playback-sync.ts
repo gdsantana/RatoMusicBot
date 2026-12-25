@@ -1,3 +1,4 @@
+import type { SoundpadSnapshot } from './mixer/soundpad-channel';
 import type { LoopMode, Song } from './queue-manager';
 
 export type PlaybackStatus = 'idle' | 'buffering' | 'playing' | 'paused';
@@ -14,6 +15,7 @@ export type GuildPlaybackSnapshot = {
   loop: LoopMode;
   mode: 'queue' | 'mixer';
   mixer: MixerSnapshot | null;
+  soundpad: SoundpadSnapshot;
   voiceChannelId: string | null;
   updatedAt: string;
 };
@@ -28,6 +30,10 @@ function cloneSong(song: Song): Song {
   return { ...song };
 }
 
+function cloneSoundpad(soundpad: SoundpadSnapshot): SoundpadSnapshot {
+  return { volume: soundpad.volume, activeEffects: soundpad.activeEffects.map(effect => ({ ...effect })) };
+}
+
 function toSnapshot(state: PlaybackState): GuildPlaybackSnapshot {
   return {
     guildId: state.guildId,
@@ -39,6 +45,7 @@ function toSnapshot(state: PlaybackState): GuildPlaybackSnapshot {
     loop: state.loop,
     mode: state.mode,
     mixer: state.mixer ? { ...state.mixer, tracks: state.mixer.tracks.map(track => ({ ...track, song: cloneSong(track.song) })) } : null,
+    soundpad: cloneSoundpad(state.soundpad),
     voiceChannelId: state.voiceChannelId,
     updatedAt: state.updatedAt
   };
@@ -58,6 +65,7 @@ function getOrCreateState(guildId: string): PlaybackState {
     loop: 'off',
     mode: 'queue',
     mixer: null,
+    soundpad: { volume: 100, activeEffects: [] },
     voiceChannelId: null,
     updatedAt: new Date().toISOString(),
     subscribers: new Set()
@@ -88,6 +96,7 @@ export function publishGuildPlayback(
   state.loop = snapshot.loop;
   state.mode = snapshot.mode;
   state.mixer = snapshot.mixer ? { ...snapshot.mixer, tracks: snapshot.mixer.tracks.map(track => ({ ...track, song: cloneSong(track.song) })) } : null;
+  state.soundpad = cloneSoundpad(snapshot.soundpad);
   state.voiceChannelId = snapshot.voiceChannelId;
   state.updatedAt = new Date().toISOString();
 

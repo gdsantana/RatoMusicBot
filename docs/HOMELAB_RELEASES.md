@@ -12,7 +12,7 @@ Se a publicação das imagens falhar, execute o workflow **Release and publish i
 
 O guia interativo fica em `/pt/docs`. Para migrar containers existentes, siga a seção seguinte. Em uma máquina Linux nova, use Bash, Docker Engine com Compose v2 que suporte `up --wait --wait-timeout`, OpenSSL e flock. Reserve as portas 3000 e 5000. Exponha apenas o painel por HTTPS.
 
-1. Crie um projeto no [Supabase](https://supabase.com/dashboard). No SQL Editor, execute o [setup.sql](https://github.com/gdsantana/RatoMusicBot/releases/latest/download/setup.sql) da release **uma única vez em um projeto vazio**. Pelo checkout, use os arquivos de `supabase/migrations` de 0001 a 0003 em ordem. A migração 0004 atende a instalações antigas com logs no banco.
+1. Crie um projeto no [Supabase](https://supabase.com/dashboard). No SQL Editor, execute o [setup.sql](https://github.com/gdsantana/RatoMusicBot/releases/latest/download/setup.sql) da release **uma única vez em um projeto vazio**. Pelo checkout, use os arquivos de `supabase/migrations` 0001, 0002, 0003 e 0005, nessa ordem. A migração 0004 atende a instalações antigas com logs no banco.
 2. Crie uma aplicação exclusiva no [Discord](https://discord.com/developers/applications), copie o Application ID e gere o token em Bot. Em Installation → Guild Install, selecione `bot` e `applications.commands` com View Channels, Send Messages, Connect e Speak. Use o Install Link para adicionar o bot ao servidor.
 3. [Configure o login Discord](SUPABASE_DISCORD_OAUTH_SETUP.md). Use o Client ID e Client Secret em Authentication → Providers → Discord. Cadastre o callback do Supabase no Discord e o endereço do painel com `/auth/callback` nos Redirect URLs do Supabase. Guarde Project URL e as chaves Publishable e Secret para o instalador.
 4. Para acesso privado, execute `gh auth login` e `docker login ghcr.io` com acesso de leitura aos pacotes. Inspecione o script da release e execute no terminal da máquina de destino.
@@ -61,6 +61,10 @@ O guia interativo fica em `/pt/docs`. Para migrar containers existentes, siga a 
 ## Próximas atualizações e rollback
 
 No mesmo diretório, execute `./update-homelab.sh` para instalar a release estável mais recente, ou `./update-homelab.sh v2.2.0` para selecionar uma tag específica. `-y` dispensa a confirmação e pode ser usado em um agendamento local após a validação inicial. Releases sem o arquivo de deploy são recusadas. O script registra a última operação concluída em `.rato/deployed-version` e mantém o Compose de cada versão em `.rato/releases/`.
+
+**Soundpad:** o updater não altera o banco. Na atualização que adiciona o soundpad, baixe [0005_soundpad.sql](https://github.com/gdsantana/RatoMusicBot/releases/latest/download/0005_soundpad.sql) e execute-o uma vez no SQL Editor do Supabase. Sem isso, só os sons padrão funcionam. Projetos criados com o `setup.sql` dessa versão ou de uma posterior já incluem a tabela e o bucket. O envio de sons customizados usa requisições de até 2 MiB: se houver um proxy reverso na frente do painel, permita esse tamanho (no nginx, `client_max_body_size 2m`).
+
+Quem tem acesso ao servidor no painel pode enviar sons customizados e editar ou remover os próprios. Para mudar os sons de outras pessoas, o usuário precisa ter `role` igual a `owner` ou `admin` em `guild_memberships`. Para tocar, precisa de `can_control_player`.
 
 Para atualização automática, após validar o processo manualmente, adicione uma linha ao `crontab -e` do mesmo usuário que autenticou o `gh` e o Docker. Substitua o caminho pelo diretório real e confirme que `gh`, `docker` e `flock` estão no `PATH` do cron:
 

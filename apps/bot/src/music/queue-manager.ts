@@ -17,6 +17,8 @@ import {
 } from './playback-sync';
 import type { MixerSnapshot } from './playback-sync';
 import { MixerSession } from './mixer/mixer-session';
+import { SoundpadChannel } from './mixer/soundpad-channel';
+import { SoundpadPlayer } from './mixer/soundpad-player';
 
 export type LoopMode = 'off' | 'song' | 'queue';
 
@@ -31,6 +33,8 @@ export type Song = {
   mix?: { song: Song; volume: number; muted?: boolean }[];
 };
 type LoggedResource = { song: Song; generation: number };
+
+export type PlayEffectResult = { ok: true; id: string } | { ok: false; code: 'SOUNDPAD_BUSY' | 'EFFECT_LIMIT' };
 
 export type QueueEvents = {
   onNowPlaying?: (song: Song) => void | Promise<void>;
@@ -53,6 +57,12 @@ export class GuildQueue {
   mixer: MixerSnapshot | null = null;
   mode: 'queue' | 'mixer' = 'queue';
   mixerSession: MixerSession | null = null;
+  readonly soundpad = new SoundpadChannel(() => this.publish());
+  private readonly soundpadPlayer = new SoundpadPlayer(this.soundpad, error => {
+    logOperational({ guildId: this.guildId, level: 'error', stage: 'soundpad', code: 'SOUNDPAD_PLAYER_ERROR', message: error.message });
+    this.publish();
+  });
+  private effectId = 0;
   private sessionId = 0;
   private songEvents: WeakMap<Song, QueueEvents>;
   private readonly epoch: number;
@@ -81,6 +91,13 @@ export class GuildQueue {
     // Eventos do Player
     this.player.on(AudioPlayerStatus.Idle, () => {
       this.onPlayerIdle();
+    });
+
+    // Music takes the connection back as soon as it starts or resumes, and goes on mixing the effects.
+    this.player.on('stateChange', (_previous, next) => {
+      if (next.status !== AudioPlayerStatus.Buffering && next.status !== AudioPlayerStatus.Playing) return;
+      this.soundpadPlayer.stop();
+      this.connection.subscribe(this.player);
     });
 
     this.player.on(AudioPlayerStatus.Playing, (_previous, next) => {
@@ -160,7 +177,8 @@ export class GuildQueue {
 
     this.voiceChannel = voiceChannel;
     this.connection = connection;
-    this.connection.subscribe(this.player);
+    if (this.soundpadPlayer.active) this.soundpadPlayer.moveTo(connection);
+    else this.connection.subscribe(this.player);
 
     if (previousConnection !== connection) {
       this.bindVoiceConnectionEvents(this.connection);
@@ -186,6 +204,7 @@ export class GuildQueue {
       loop: this.loop,
       mode: this.mode,
       mixer: this.mixer,
+      soundpad: this.soundpad.getSnapshot(),
       voiceChannelId: this.destroyed ? null : this.voiceChannel.id
     });
   }
@@ -197,6 +216,24 @@ export class GuildQueue {
         tracks: this.mixerSession.getSnapshot().map(track => ({ id: track.id, song: track.song, volume: track.volume, muted: track.muted, status: track.status })) };
     }
     this.publish(this.mixer?.status === 'paused' ? 'paused' : this.mixer?.status === 'playing' ? 'playing' : 'buffering');
+  }
+
+  /** Plays a decoded effect, over the music when there is any. Never touches the queue, current song or loop. */
+  playEffect(soundId: string, pcm: Buffer, gain?: number): PlayEffectResult {
+    const { status } = this.player.state;
+    const mixing = status === AudioPlayerStatus.Playing && this.mixerSession?.state === 'playing';
+    // Between songs or while reconnecting, the music player holds the connection without reading any effect.
+    if (this.destroyed || (!mixing && status !== AudioPlayerStatus.Idle && status !== AudioPlayerStatus.Paused)) return { ok: false, code: 'SOUNDPAD_BUSY' };
+    if (this.soundpad.full) return { ok: false, code: 'EFFECT_LIMIT' };
+    const id = `effect-${++this.effectId}`;
+    this.soundpad.trigger({ id, soundId, pcm, gain });
+    if (!mixing) this.soundpadPlayer.start(this.connection);
+    // Using the soundpad counts as activity.
+    if (this.inactivityTimer) {
+      this.clearInactivityDisconnect();
+      this.scheduleInactivityDisconnect();
+    }
+    return { ok: true, id };
   }
 
   async playGroup(tracks: { song: Song; volume: number; muted?: boolean }[]): Promise<void> {
@@ -221,7 +258,7 @@ export class GuildQueue {
     }
     this.currentSong = tracks[0]!.song;
     this.mode = 'mixer';
-    const session = new MixerSession({ tracks: tracks.map((track, index) => ({ id: `track-${index + 1}`, ...track })),
+    const session = new MixerSession({ soundpad: this.soundpad, tracks: tracks.map((track, index) => ({ id: `track-${index + 1}`, ...track })),
       onStateChange: () => { if (this.mixerSession === session) this.publishMixer(); },
       onTrackChange: () => { if (this.mixerSession === session) this.publishMixer(); } });
     this.mixerSession = session;
@@ -496,6 +533,8 @@ export class GuildQueue {
     this.generation += 1;
     this.currentSong = null;
     this.songs = [];
+    this.soundpad.clear();
+    this.soundpadPlayer.stop();
     this.publish('idle');
     try {
       this.connection.destroy();

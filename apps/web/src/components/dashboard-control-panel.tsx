@@ -9,7 +9,6 @@ import ratLogo from "../../rato branco enhanced.png";
 import { BotStatusCard } from "@/components/bot-status-card";
 import { PlaylistExplorer } from "@/components/playlists/playlist-explorer";
 import type {
-  BotApiErrorResponse,
   BotBrowserPlayResponse,
   BotBrowserQueue,
   BotBrowserQueueActionResponse,
@@ -29,6 +28,9 @@ import type {
   Song,
 } from "@/types/bot-api";
 import type { PlaylistItem } from "@/types/playlists";
+import type { SoundpadState } from "@/types/soundpad";
+import { SoundpadDialog } from "@/components/soundpad-dialog";
+import { fetchJson } from "@/lib/fetch-json";
 import { ChevronDownIcon, ChevronUpIcon, Gamepad2Icon, ListIcon, ListMusicIcon, LogOutIcon, MusicIcon, PauseIcon, PlayIcon, PlusIcon, SearchIcon, SlidersHorizontalIcon, Trash2Icon, Volume2Icon, VolumeXIcon, XIcon } from "lucide-react";
 import { DropdownMenu, Tabs } from "radix-ui";
 import { Button } from "@/components/ui/button";
@@ -52,12 +54,15 @@ export function DashboardControlPanel({ displayName, avatarUrl, locale, showLogs
   const [guilds, setGuilds] = useState<BotGuild[]>([]);
   const [channels, setChannels] = useState<BotVoiceChannel[]>([]);
   const [selectedGuildId, setSelectedGuildId] = useState("");
+  const [soundpadContainer, setSoundpadContainer] = useState<HTMLDivElement | null>(null);
   const [selectedChannelId, setSelectedChannelId] = useState("");
   const [youtubeLink, setYoutubeLink] = useState("");
   const [currentSong, setCurrentSong] = useState<Song | null>(null);
   const [queuedSongs, setQueuedSongs] = useState<Song[]>([]);
   const [loop, setLoop] = useState<LoopMode>("off");
   const [mixer, setMixer] = useState<MixerState | null>(null);
+  const [soundpad, setSoundpad] = useState<SoundpadState | null>(null);
+  const [botInVoice, setBotInVoice] = useState(false);
   const [playbackTarget, setPlaybackTarget] = useState<PlaybackTarget>("discord");
   const [isQueueExpanded, setIsQueueExpanded] = useState(false);
   const [browserSessionId] = useState(() => crypto.randomUUID());
@@ -73,6 +78,8 @@ export function DashboardControlPanel({ displayName, avatarUrl, locale, showLogs
 
   useEffect(() => {
     setMixer(null);
+    setSoundpad(null);
+    setBotInVoice(false);
   }, [selectedGuildId]);
 
   const isBrowserPlayback = playbackTarget === "browser";
@@ -169,11 +176,14 @@ export function DashboardControlPanel({ displayName, avatarUrl, locale, showLogs
 
     let latestEpoch = -1;
     let latestRevision = -1;
+    let latestPlayback = "";
+    let latestSoundpad: string | undefined;
     const events = new EventSource(`/api/bot/guilds/${encodeURIComponent(selectedGuildId)}/playback/events`);
     events.addEventListener("open", () => {
       // A reconnect may target a restarted bot whose in-memory epoch restarted.
       latestEpoch = -1;
       latestRevision = -1;
+      latestPlayback = "";
     });
     const handleSnapshot = (event: MessageEvent<string>) => {
       const snapshot = parsePlaybackSnapshot(event.data);
@@ -190,6 +200,16 @@ export function DashboardControlPanel({ displayName, avatarUrl, locale, showLogs
 
       latestEpoch = snapshot.epoch;
       latestRevision = snapshot.revision;
+      // Soundpad effects publish snapshots too; they must not reset playback messages and errors.
+      const { revision: _revision, updatedAt: _updatedAt, soundpad: nextSoundpad, ...playback } = snapshot;
+      setSoundpad(nextSoundpad ?? null);
+      setBotInVoice(snapshot.voiceChannelId !== null);
+      const playbackKey = JSON.stringify(playback);
+      const soundpadKey = JSON.stringify(nextSoundpad);
+      const onlySoundpadChanged = playbackKey === latestPlayback && soundpadKey !== latestSoundpad;
+      latestPlayback = playbackKey;
+      latestSoundpad = soundpadKey;
+      if (onlySoundpadChanged) return;
       syncQueue(snapshot, snapshot.status);
     };
 
@@ -643,19 +663,25 @@ export function DashboardControlPanel({ displayName, avatarUrl, locale, showLogs
     });
   }
 
+  const showSoundpad = !isBrowserPlayback && Boolean(selectedGuildId);
+
   return (
     <section className="grid h-full min-h-0 grid-rows-[48px_minmax(0,1fr)_auto]" aria-label={t("aria")}>
       <DashboardHeader avatarUrl={avatarUrl} displayName={displayName} locale={locale} showLogs={showLogs} guilds={guilds} channels={channels} selectedGuildId={selectedGuildId} selectedChannelId={selectedChannelId} onGuildChange={setSelectedGuildId} onChannelChange={setSelectedChannelId} playbackTarget={playbackTarget} onPlaybackTargetChange={setPlaybackTarget} loop={loop} onLoopChange={handleLoopChange} canUseQueueCommands={canUseQueueCommands} t={t} />
       <StatusToast statusMessage={statusMessage} errorMessage={errorMessage} />
-      <div className="grid min-h-0 grid-rows-[minmax(0,1fr)_auto] gap-2 p-2 lg:grid-cols-[minmax(0,7fr)_minmax(0,3fr)] lg:grid-rows-1 lg:gap-3 lg:px-4 lg:py-3">
-        <div className="flex min-h-0 min-w-0 flex-col gap-2 overflow-y-auto overscroll-contain">
-          <PlaylistExplorer
-            canControl={canControl}
-            onAddToQueue={(item) => handlePlaylistItemCommand(item, "queue")}
-            onPlay={(item) => handlePlaylistItemCommand(item, "play")}
-            canPlayAlong={!isBrowserPlayback}
-            onPlayAlong={(item) => handlePlayAlong({ query: item.youtubeUrl })}
-          />
+      <div ref={setSoundpadContainer} className="relative grid min-h-0 grid-rows-[minmax(0,1fr)_auto] gap-2 p-2 lg:grid-cols-[minmax(0,7fr)_minmax(0,3fr)] lg:grid-rows-1 lg:gap-3 lg:px-4 lg:py-3">
+        <div className="relative flex min-h-0 min-w-0 flex-col">
+          {/* The bottom space keeps the end of the list clear of the soundpad button. */}
+          <div className={`flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain ${showSoundpad ? "pb-14" : ""}`}>
+            <PlaylistExplorer
+              canControl={canControl}
+              onAddToQueue={(item) => handlePlaylistItemCommand(item, "queue")}
+              onPlay={(item) => handlePlaylistItemCommand(item, "play")}
+              canPlayAlong={!isBrowserPlayback}
+              onPlayAlong={(item) => handlePlayAlong({ query: item.youtubeUrl })}
+            />
+          </div>
+          {showSoundpad && <SoundpadDialog key={selectedGuildId} botInVoice={botInVoice} channel={channels.find((channel) => channel.id === selectedChannelId)} container={soundpadContainer} guildId={selectedGuildId} soundpad={soundpad} />}
         </div>
 
         <aside className="group/sidebar flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border bg-card">
@@ -1068,28 +1094,6 @@ function Equalizer({ active }: { active: boolean }) {
   );
 }
 
-async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, {
-    ...init,
-    cache: "no-store",
-    headers: {
-      "Content-Type": "application/json",
-      ...init?.headers,
-    },
-  });
-  const data = (await response.json().catch(() => null)) as T | BotApiErrorResponse | null;
-
-  if (!response.ok || !data || (typeof data === "object" && "ok" in data && data.ok === false)) {
-    throw new Error(getApiErrorMessage(data as BotApiErrorResponse | null, response.status));
-  }
-
-  return data as T;
-}
-
-function getApiErrorMessage(data: BotApiErrorResponse | null, status: number) {
-  return data?.message ?? data?.error?.message ?? data?.error?.code ?? `Bot API returned HTTP ${status}`;
-}
-
 function getErrorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Unknown dashboard error";
 }
@@ -1135,6 +1139,7 @@ function parsePlaybackSnapshot(value: string): BotPlaybackSnapshotEvent | null {
       !validLoop ||
       (snapshot.mode !== "queue" && snapshot.mode !== "mixer") ||
       (snapshot.mixer !== null && !isMixer(snapshot.mixer)) ||
+      (snapshot.soundpad !== undefined && !isSoundpad(snapshot.soundpad)) ||
       !Array.isArray(snapshot.songs) ||
       !isSong(snapshot.currentSong)
     ) {
@@ -1145,6 +1150,12 @@ function parsePlaybackSnapshot(value: string): BotPlaybackSnapshotEvent | null {
   } catch {
     return null;
   }
+}
+
+function isSoundpad(value: unknown): value is SoundpadState {
+  if (!value || typeof value !== "object") return false;
+  const soundpad = value as Partial<SoundpadState>;
+  return typeof soundpad.volume === "number" && Array.isArray(soundpad.activeEffects) && soundpad.activeEffects.every((effect) => typeof effect?.id === "string" && typeof effect.soundId === "string");
 }
 
 function isMixer(value: unknown): value is MixerState {

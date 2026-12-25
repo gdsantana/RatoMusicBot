@@ -17,6 +17,7 @@ import { registerBrowserPlaybackRoutes } from './browser';
 import { registerPlaybackRoutes } from './playback';
 import { registerMixerRoutes } from './mixer';
 import { registerUserRoutes } from './users';
+import { registerSoundpadRoutes } from './soundpad';
 
 
 export async function registerApiRoutes(app: FastifyInstance, context: ApiContext): Promise<void> {
@@ -38,5 +39,6 @@ export async function registerApiRoutes(app: FastifyInstance, context: ApiContex
     await registerBrowserPlaybackRoutes(protectedApp);
     await registerPlaybackRoutes(protectedApp);
     await registerMixerRoutes(protectedApp, context);
+    await registerSoundpadRoutes(protectedApp, context);
   });
 }

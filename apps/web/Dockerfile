@@ -36,6 +36,7 @@ USER node
 COPY --from=builder --chown=node:node /app/apps/web/.next/standalone ./
 COPY --from=builder --chown=node:node /app/apps/web/.next/static ./apps/web/.next/static
 COPY --from=builder --chown=node:node /app/apps/web/messages ./apps/web/messages
+COPY --from=builder --chown=node:node /app/apps/web/assets ./apps/web/assets
 
 EXPOSE 3000
 
