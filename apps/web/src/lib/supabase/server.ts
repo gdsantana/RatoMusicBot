@@ -2,6 +2,7 @@ import "server-only";
 
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { trustRefreshedTokens } from "@/lib/auth/access";
 import { loadRootEnv } from "@/lib/load-root-env.server";
 import { getSupabaseConfig } from "./config";
 
@@ -11,7 +12,7 @@ export async function createSupabaseServerClient() {
   const cookieStore = await cookies();
   const { supabasePublishableKey, supabaseUrl } = getSupabaseConfig();
 
-  return createServerClient(supabaseUrl, supabasePublishableKey, {
+  const supabase = createServerClient(supabaseUrl, supabasePublishableKey, {
     cookies: {
       getAll() {
         return cookieStore.getAll();
@@ -27,4 +28,7 @@ export async function createSupabaseServerClient() {
       },
     },
   });
+  trustRefreshedTokens(supabase);
+
+  return supabase;
 }

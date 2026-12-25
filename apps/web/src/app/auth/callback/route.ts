@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { isLocale, localizePath, routing } from "@/i18n/routing";
+import { trustAccessToken } from "@/lib/auth/access";
 import { refreshDirectory } from "@/lib/auth/directory";
 import { syncDiscordGuildMemberships } from "@/lib/auth/sync-discord-guilds";
 import { getSafeNextPath, toSiteUrl } from "@/lib/site-url";
@@ -17,6 +18,8 @@ export async function GET(request: NextRequest) {
     const { data, error } = await supabase.auth.exchangeCodeForSession(code);
 
     if (!error) {
+      if (data.session) trustAccessToken(data.session.access_token);
+
       if (data.session?.provider_token && data.user) {
         await syncDiscordGuildMemberships({
           providerToken: data.session.provider_token,

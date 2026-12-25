@@ -12,6 +12,7 @@ export type GuildMembership = {
   role: "owner" | "admin" | "dj" | "viewer";
 };
 
+type TokenClaims = { email?: string; exp: number; role?: string; sub: string; user_metadata?: Record<string, unknown> };
 export type AccessUser = { email?: string; id: string; user_metadata: Record<string, unknown> };
 
 export type Access =
@@ -36,6 +37,7 @@ const CONFIRMATION_DELAY_MS = 250;
 const shared = globalThis as typeof globalThis & {
   __ratoAccessCache?: TtlCache<Access>;
   __ratoRejectedTokens?: Set<string>;
+  __ratoTrustedTokens?: Set<string>;
 };
 const accessCache = (shared.__ratoAccessCache ??= new TtlCache<Access>({
   maxEntries: 500,
@@ -47,9 +49,12 @@ const accessCache = (shared.__ratoAccessCache ??= new TtlCache<Access>({
 
 // Tokens Supabase refused, or that logged out here. Their signature is no longer enough.
 const rejectedTokens = (shared.__ratoRejectedTokens ??= new Set<string>());
-const MAX_REJECTED_TOKENS = 5000;
+// Tokens this server received from Supabase, or that Supabase confirmed. Projects on the legacy
+// HS256 secret have no public key, so this is how their sessions start without waiting.
+const trustedTokens = (shared.__ratoTrustedTokens ??= new Set<string>());
+const MAX_REMEMBERED_TOKENS = 5000;
 
-/** With `maxAgeMs`, 0 always asks Supabase. Without it, a new token may be accepted by its signature while Supabase confirms the session. */
+/** With `maxAgeMs`, 0 always asks Supabase. Without it, a new token may be accepted by its signature or origin while Supabase confirms the session. */
 export async function getAccess(accessToken: string, maxAgeMs?: number): Promise<Access> {
   const load = () => loadAccess(accessToken);
 
@@ -71,9 +76,26 @@ export function forgetAccess(accessToken: string): void {
   accessCache.delete(accessToken);
 }
 
+/** Only for tokens that came in a response from Supabase, never for tokens read from a request. */
+export function trustAccessToken(accessToken: string): void {
+  remember(trustedTokens, accessToken);
+}
+
+/** Trusts the tokens that this client gets when it refreshes a session. */
+export function trustRefreshedTokens({ auth }: Pick<SupabaseClient, "auth">): void {
+  auth.onAuthStateChange((event, session) => {
+    if (event === "TOKEN_REFRESHED" && session) trustAccessToken(session.access_token);
+  });
+}
+
 function reject(accessToken: string): void {
-  if (rejectedTokens.size >= MAX_REJECTED_TOKENS) rejectedTokens.delete(rejectedTokens.values().next().value!);
-  rejectedTokens.add(accessToken);
+  trustedTokens.delete(accessToken);
+  remember(rejectedTokens, accessToken);
+}
+
+function remember(tokens: Set<string>, accessToken: string): void {
+  if (tokens.size >= MAX_REMEMBERED_TOKENS) tokens.delete(tokens.values().next().value!);
+  tokens.add(accessToken);
 }
 
 /** Returns null whenever the answer has to come from Supabase, including every denial. */
@@ -83,19 +105,26 @@ async function verifyLocally(accessToken: string): Promise<Access | null> {
   if (!directory || !token || rejectedTokens.has(accessToken)) return null;
 
   const allowed = directory.users.get(token.payload.sub);
-  if (!allowed || !directory.keys.some((key) => key.kid === token.header.kid)) return null;
+  if (!allowed) return null;
 
   const supabase = createTokenClient(accessToken);
-  const { data } = await supabase.auth.getClaims(accessToken, { jwks: { keys: directory.keys } }).catch(() => ({ data: null }));
-  if (data?.claims.role !== "authenticated") return null;
+  let claims = token.payload;
 
-  const { email, sub, user_metadata: metadata } = data.claims;
-  return { ok: true, ...allowed, supabase, user: { email, id: sub, user_metadata: metadata ?? {} } };
+  if (!trustedTokens.has(accessToken)) {
+    if (!directory.keys.some((key) => key.kid === token.header.kid)) return null;
+    const { data } = await supabase.auth.getClaims(accessToken, { jwks: { keys: directory.keys } }).catch(() => ({ data: null }));
+    if (!data) return null;
+    claims = data.claims;
+  }
+
+  if (claims.role !== "authenticated" || claims.exp * 1000 <= Date.now()) return null;
+  return { ok: true, ...allowed, supabase, user: { email: claims.email, id: claims.sub, user_metadata: claims.user_metadata ?? {} } };
 }
 
 async function loadAccess(accessToken: string): Promise<Access> {
   const access = await requestAccess(accessToken);
   if (!access.ok) reject(accessToken);
+  else if (!rejectedTokens.has(accessToken)) trustAccessToken(accessToken);
   return access;
 }
 
@@ -144,7 +173,7 @@ async function requestAccess(accessToken: string): Promise<Access> {
 }
 
 /** The content is not trusted until the signature or Supabase confirms it. */
-function decodeToken(accessToken: string): { header: { kid?: string }; payload: { sub: string } } | null {
+function decodeToken(accessToken: string): { header: { kid?: string }; payload: TokenClaims } | null {
   try {
     const [header, payload] = accessToken.split(".", 2).map((part) => JSON.parse(Buffer.from(part, "base64url").toString("utf8")));
     return typeof payload?.sub === "string" ? { header, payload } : null;

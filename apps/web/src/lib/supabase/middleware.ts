@@ -1,6 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
-import { getAccess } from "@/lib/auth/access";
+import { getAccess, trustRefreshedTokens } from "@/lib/auth/access";
 import { getSupabaseConfig } from "./config";
 
 export async function updateSupabaseSession(request: NextRequest) {
@@ -28,6 +28,7 @@ export async function updateSupabaseSession(request: NextRequest) {
     },
   });
 
+  trustRefreshedTokens(supabase);
   const { data: { session } } = await supabase.auth.getSession();
   const access = session && await getAccess(session.access_token).catch((error: unknown) => {
     console.warn("[Access Check Failed]", error instanceof Error ? error.message : error);
