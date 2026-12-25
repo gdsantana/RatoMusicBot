@@ -50,18 +50,6 @@ test('falhas não são armazenadas e o limite descarta a entrada mais antiga', a
   assert.equal(await cache.get('a', async () => 3), 3);
 });
 
-test('deleteWhere remove só as chaves escolhidas e descarta a carga em andamento delas', async () => {
-  const cache = new TtlCache({ maxEntries: 5, ttlMs: 1000 });
-  cache.set('a:1', 'velho');
-  cache.set('b:1', 'mantido');
-  const slow = deferred();
-  const running = cache.get('a:2', () => slow.promise);
-  cache.deleteWhere((key) => key.startsWith('a:'));
-  slow.resolve('velho');
-  await running;
-  assert.deepEqual(['a:1', 'a:2', 'b:1'].map((key) => cache.has(key)), [false, false, true]);
-});
-
 test('set prevalece sobre uma carga que já estava em andamento', async (t) => {
   t.mock.timers.enable({ apis: ['Date'] });
   const cache = new TtlCache({ maxEntries: 5, ttlMs: 100 });

@@ -41,12 +41,6 @@ export class TtlCache<T> {
     this.store(key, value);
   }
 
-  deleteWhere(matches: (key: string) => boolean): void {
-    for (const key of [...this.entries.keys(), ...this.pending.keys()]) {
-      if (matches(key)) this.delete(key);
-    }
-  }
-
   delete(key: string): void {
     this.entries.delete(key);
     this.pending.delete(key);

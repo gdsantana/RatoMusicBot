@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { clearCached, fetchPlaylistJson, loadPlaylistData, prefetchPlaylistData, readCached, writeCached } from "@/lib/playlists/client";
-import { PLAYLIST_ITEMS_PAGE_SIZE, PLAYLIST_PAGE_SIZE } from "@/lib/playlists/validation";
+import { PLAYLIST_PAGE_SIZE } from "@/lib/playlists/validation";
 import type { PlaylistItem, PlaylistItemsPage, PlaylistPagination, PlaylistsPage, PlaylistSummary } from "@/types/playlists";
 import { PlaylistCreateForm, type CreatePlaylistValues } from "./playlist-create-form";
 import { PlaylistDetail } from "./playlist-detail";
@@ -58,6 +58,7 @@ type DeletePlaylistItemResponse = {
 
 type PlaylistFilter = "all" | "owned" | "recent";
 
+const itemLimit = 25;
 const searchDelayMs = 200;
 
 export function PlaylistExplorer({ canControl, canPlayAlong, initialPlaylists, onAddToQueue, onPlay, onPlayAlong }: PlaylistExplorerProps) {
@@ -524,7 +525,7 @@ function buildPlaylistsUrl(search: string, offset: number) {
 }
 
 function buildItemsUrl(playlistId: string, search: string, offset: number) {
-  const params = new URLSearchParams({ limit: String(PLAYLIST_ITEMS_PAGE_SIZE), offset: String(offset) });
+  const params = new URLSearchParams({ limit: String(itemLimit), offset: String(offset) });
 
   if (search) {
     params.set("search", search);

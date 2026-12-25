@@ -1,5 +1,6 @@
 import type { PlaylistSummary } from "@/types/playlists";
 import { FolderIcon } from "lucide-react";
+import { useSyncExternalStore } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -13,6 +14,9 @@ type PlaylistFolderCardProps = {
 };
 
 export function PlaylistFolderCard({ itemsLabel, onOpen, onPrefetch, playlist, updatedLabel }: PlaylistFolderCardProps) {
+  // The server does not know the time zone and language of the browser, so it leaves the date out.
+  const updatedAt = useSyncExternalStore(subscribeToNothing, () => formatDate(playlist.updatedAt), () => "");
+
   return (
     <Card
       className="interactive-card min-h-48 cursor-pointer hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
@@ -45,14 +49,18 @@ export function PlaylistFolderCard({ itemsLabel, onOpen, onPrefetch, playlist, u
           {itemsLabel}: {playlist.itemsCount}
         </span>
         <span className="truncate font-mono text-muted-foreground">
-          {formatDate(playlist.updatedAt)}
+          {updatedAt}
         </span>
       </CardFooter>
     </Card>
   );
 }
 
+const subscribeToNothing = () => () => {};
+let dateFormat: Intl.DateTimeFormat | undefined;
+
 function formatDate(value: string) {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "--" : date.toLocaleDateString(undefined, { day: "2-digit", month: "short" });
+  dateFormat ??= new Intl.DateTimeFormat(undefined, { day: "2-digit", month: "short" });
+  return Number.isNaN(date.getTime()) ? "--" : dateFormat.format(date);
 }
