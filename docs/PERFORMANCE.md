@@ -10,34 +10,35 @@ Medianas com `scripts/latency-benchmark` em build de produção. O Supabase é s
 
 | Medida | Antes | Depois | Ganho |
 | --- | ---: | ---: | ---: |
-| Comando até ser aplicado pelo bot | 135 ms | 2,6 ms | 52x |
-| Primeiro comando de uma sessão nova | 135 ms | 3,2 ms | 42x |
-| Comando após 75 s parado, com o dashboard aberto | 149 ms | 12,4 ms | 12x |
-| Clique no navegador até ser aplicado pelo bot | 135 ms | 9,2 a 12 ms | 11x a 15x |
-| Música de playlist até entrar na fila | 1035 ms | 5,3 ms | 195x |
-| Link colado há mais de 1 s até entrar na fila | 1035 ms | 6,0 ms | 173x |
-| Link inédito, enviado na hora | 1036 ms | 905 ms | 1,1x |
+| Comando até ser aplicado pelo bot | 131 ms | 2,4 ms | 55x |
+| Primeiro comando depois do login | 131 ms | 4,0 ms | 33x |
+| Comando após 75 s parado, com o dashboard aberto (1 amostra) | 149 ms | 12,4 ms | 12x |
+| Clique no navegador até ser aplicado pelo bot | 135 ms | 7 a 12 ms | 11x a 18x |
+| Música de playlist até entrar na fila | 1031 ms | 4,1 ms | 252x |
+| Link colado há mais de 1 s até entrar na fila | 1033 ms | 5,4 ms | 191x |
+| Link inédito, enviado na hora | 1031 ms | 904 ms | 1,1x |
 
-Dados do Supabase no dashboard. "Sessão nova" é o primeiro acesso de uma conta que já existe, sem nada em cache para aquele token:
+Dados do Supabase no dashboard. "Sessão nova" é a primeira requisição depois do login, sem nada em cache para aquele token. ES256 e HS256 são os dois tipos de assinatura de sessão do Supabase:
 
-| Medida | Antes | Sessão nova | Ganho | Sessão em cache | Ganho |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Guilds | 134 ms | 3,6 ms | 37x | 2,6 ms | 52x |
-| Canais de voz | 255 ms | 3,7 ms | 69x | 4,2 ms | 61x |
-| Lista de playlists | 132 ms | 3,7 ms | 36x | 2,1 ms | 63x |
-| Primeiras 25 faixas da playlist | 175 ms | 3,1 ms | 57x | 2,1 ms | 83x |
-| Página de faixas nunca lida antes | 174 ms | 2,7 ms | 65x | | |
-| Busca de faixas nunca feita antes | 174 ms | 2,7 ms | 65x | | |
-| HTML do dashboard | 238 ms | 21,6 ms | 11x | 20,3 ms | 11x |
-| Dashboard com guilds e playlists | 367 ms | 21,8 ms | 17x | 18,0 ms | 20x |
+| Medida | Antes | Sessão nova, ES256 | Ganho | Sessão nova, HS256 | Ganho | Sessão em cache |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Guilds | 131 ms | 4,6 ms | 29x | 4,5 ms | 29x | 2,6 ms |
+| Canais de voz | 251 ms | 4,8 ms | 52x | 4,5 ms | 56x | 2,8 ms |
+| Lista de playlists | 129 ms | 3,4 ms | 38x | 3,2 ms | 40x | 1,8 ms |
+| Primeiras 25 faixas da playlist | 172 ms | 3,6 ms | 48x | 3,5 ms | 49x | 2,1 ms |
+| Página de faixas nunca lida antes | 172 ms | 3,4 ms | 51x | 3,5 ms | 49x | |
+| Busca de faixas nunca feita antes | 172 ms | 3,2 ms | 54x | 3,5 ms | 49x | |
+| HTML do dashboard | 226 ms | 18,3 ms | 12x | 17,5 ms | 13x | 16,7 ms |
+| Dashboard com guilds e playlists | 358 ms | 17,8 ms | 20x | 17,3 ms | 21x | 14,4 ms |
+| Dados prontos no navegador | 630 ms | 22 ms | 29x | | | |
 
-Cada valor é a mediana de três execuções, alternadas entre as duas versões. O HTML varia: 26,2, 21,5 e 21,6 ms em sessão nova. Esse tempo é a renderização da página, porque ela não espera mais o Supabase.
+Cada valor é a mediana de três execuções, alternadas entre as duas versões. A pior execução do HTML em sessão nova levou 21 ms (11x).
 
 O que não chega a 10x:
 
-- **Projetos que ainda assinam sessões com o segredo legado (HS256)**: a primeira leitura de uma sessão nova espera uma ida ao Supabase, cerca de 48 ms (70 ms no HTML). Com chaves de assinatura assimétricas valem os números da tabela. A troca é feita em *JWT Signing Keys*, no painel do Supabase.
-- **Primeira página depois de iniciar o servidor**: 391 → 108 ms, 3,6x.
-- **Playlists visíveis no navegador**, com o tempo do JavaScript da página: 671 → cerca de 92 ms, 7x.
+- **Primeira página depois de iniciar o servidor**: 370 → 45 ms, 8x. O servidor se aquece sozinho ao iniciar, e o resto é compilação do código da própria página. Uma visita antes de o aquecimento terminar, cerca de 1 s, leva mais.
+- **Playlists visíveis no navegador**: 655 → 75 ms, 8,7x. Os dados chegam em 22 ms; os outros 53 ms são o navegador carregando CSS e JavaScript e desenhando a página.
+- **Sessões HS256 abertas antes de o servidor reiniciar**: a primeira leitura espera uma ida ao Supabase, cerca de 47 ms (62 ms no HTML). Com chaves de assinatura assimétricas isso não acontece. A troca é feita em *JWT Signing Keys*, no painel do Supabase.
 - **Playlists que não cabem na memória** (mais de 20 mil faixas em uma só): cada leitura vai ao banco.
 
 O ganho cresce com a distância até o Supabase, porque esses caminhos não dependem dela. As medidas terminam quando o bot aplica o comando. O início do áudio de uma música nova ainda depende do `yt-dlp`, que não foi alterado.
@@ -45,9 +46,10 @@ O ganho cresce com a distância até o Supabase, porque esses caminhos não depe
 ## Como funciona
 
 - **Acesso em cache** (`apps/web/src/lib/auth/access.ts`): sessão, acesso à plataforma e permissões são lidos em paralelo e guardados por token durante até 60 s. Requisições simultâneas compartilham a mesma leitura.
-- **Sessão nova sem espera** (`apps/web/src/lib/auth/directory.ts`): o servidor mantém em memória as chaves públicas de assinatura, os usuários autorizados e as permissões, atualizados a cada 40 s. O token é verificado pela assinatura e o Supabase confirma a sessão logo depois. Um token recusado, ou que fez logout, nunca mais é aceito só pela assinatura. Toda negação vem do Supabase.
+- **Sessão nova sem espera** (`apps/web/src/lib/auth/directory.ts`): o servidor mantém em memória as chaves públicas de assinatura, os usuários autorizados e as permissões, atualizados a cada 40 s. O token é aceito pela assinatura, ou porque este servidor o recebeu do Supabase no login ou na renovação, e o Supabase confirma a sessão logo depois. Um token recusado, ou que fez logout, nunca mais é aceito sem consulta. Toda negação vem do Supabase.
 - **Cache sempre quente**: enquanto o dashboard está aberto, o stream de eventos renova o acesso a cada 40 s. Se o acesso foi revogado, o stream é encerrado.
 - **Auditoria depois da resposta**: o registro usa `after()`. Um gesto no controle de volume gera uma linha por segundo, no máximo.
+- **Servidor aquecido** (`apps/web/src/lib/warm-up.ts`): em produção, o servidor pede algumas páginas públicas a si mesmo ao iniciar.
 - **Playlists** (`apps/web/src/lib/playlists/queries.ts`): a lista e todas as faixas são carregadas ao iniciar o servidor (até 20 mil faixas; acima disso, cada playlist é carregada na primeira leitura). Páginas e buscas são resolvidas na memória. O acesso é conferido no código por dono e colaborador, com as mesmas regras do banco. Toda alteração feita pelo dashboard recarrega o que mudou, e leituras com mais de 30 s são atualizadas em segundo plano. Uma playlist fora da memória é lida com as políticas do banco. O navegador mostra o que já tem, atualiza em segundo plano e carrega as faixas quando o ponteiro chega à playlist.
 - **Página inicial**: guilds e playlists já vêm no HTML. A fila vem do primeiro evento do stream. Os `loading.tsx` foram removidos porque o React segura o conteúdo por até 300 ms depois de mostrar o loader; `NavigationLoader` continua cobrindo a navegação entre páginas.
 - **Comandos do Discord**: a interface mostra o resultado esperado na hora, envia os comandos em ordem e volta ao estado do bot se um deles falhar.
@@ -67,9 +69,9 @@ O ganho cresce com a distância até o Supabase, porque esses caminhos não depe
 ## Medir de novo
 
 ```bash
-node scripts/latency-benchmark/run.mjs --idle
+node scripts/latency-benchmark/run.mjs --idle --login
 # Comparar com outro checkout, com as dependências instaladas:
 node scripts/latency-benchmark/run.mjs --root ../outro-checkout --rtt 100
 ```
 
-O servidor é aquecido com 30 páginas antes das medidas, nas duas versões. Use `--jwt hs256` para simular um projeto com o segredo legado. As medidas no navegador foram feitas à parte, com Chromium headless.
+O servidor é aquecido com 30 páginas antes das medidas, nas duas versões. Com `--login`, cada sessão nova passa pelo login; sem ele, o servidor recebe uma sessão que nunca viu, como depois de reiniciar. Use `--jwt hs256` para simular um projeto com o segredo legado. As medidas no navegador foram feitas à parte, com Chromium headless.

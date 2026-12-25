@@ -43,7 +43,7 @@ Practical result:
 
 Checks are cached by the web server: revoking access takes effect within 60 seconds, granting it takes effect immediately.
 
-With asymmetric JWT signing keys, a new session is accepted by its signature and confirmed with Supabase right after, so the first page does not wait for it. Projects on the legacy HS256 secret keep working, but each new session waits for one request to Supabase. See [PERFORMANCE.md](PERFORMANCE.md).
+A new session is accepted by its signature, or because this server received its token from Supabase, and confirmed with Supabase right after. The first page does not wait for it. Projects on the legacy HS256 secret have no public key, so sessions opened before a server restart wait for one request to Supabase. See [PERFORMANCE.md](PERFORMANCE.md).
 
 ## Protected Areas
 
