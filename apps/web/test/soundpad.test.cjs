@@ -106,12 +106,13 @@ test('parseWav returns only the samples and rejects anything but bounded s16le 4
   assert.throws(() => parseWav(makeWav(400).subarray(0, 200)), code('INVALID_WAV'));
   assert.throws(() => parseWav(Buffer.from('not audio at all')), code('INVALID_WAV'));
   assert.throws(() => parseWav(Buffer.alloc(0)), code('INVALID_WAV'));
-});
 
-test('parseWav skips extra chunks before the samples', () => {
+  // Other chunks may come before the samples.
   const wav = makeWav(400);
   const list = Buffer.from([...Buffer.from('LIST'), 3, 0, 0, 0, 1, 2, 3, 0]);
   assert.equal(parseWav(Buffer.concat([wav.subarray(0, 36), list, wav.subarray(36)])).pcm.byteLength, 400);
+  const pcm = Uint8Array.from({ length: 400 }, (_, i) => i % 256);
+  assert.deepEqual(Buffer.from(parseWav(encodeWav(pcm)).pcm), Buffer.from(pcm));
 });
 
 test('every default sound has a valid file and the declared duration', () => {
@@ -183,28 +184,22 @@ test('custom sounds are downloaded once, stay inside their guild and stop when r
 
 const settled = () => new Promise(resolve => setTimeout(resolve, 20));
 
-test('the list of a guild is read once and again after each change', async () => {
+test('an uploaded sound is listed and plays at once, and the list is read again only after a change', async () => {
   const names = async () => (await (await catalogRoute.GET(new Request('http://test'), context())).json()).data.sounds.filter(sound => sound.source === 'custom').map(sound => sound.name);
   assert.deepEqual(await names(), []);
   assert.deepEqual(await names(), []);
   assert.equal(state.listReads, 1);
 
-  const { id } = (await (await upload(makeWav(400))).json()).data.sound;
+  const { id } = (await (await upload(makeWav(96000))).json()).data.sound;
   assert.deepEqual(await names(), ['Oi']);
+  const reads = state.listReads;
+  assert.equal((await post(playRoute, { soundId: id })).status, 200);
+  await settled();
+  assert.deepEqual([state.botCalls[0].init.body.byteLength, state.downloads, state.listReads], [96000, 0, reads]);
   await change('PATCH', id, { name: 'Novo' });
   assert.deepEqual(await names(), ['Novo']);
   await change('DELETE', id);
   assert.deepEqual(await names(), []);
-});
-
-test('an uploaded sound plays without being downloaded', async () => {
-  const { id } = (await (await upload(makeWav(96000))).json()).data.sound;
-  const reads = state.listReads;
-  assert.equal((await post(playRoute, { soundId: id })).status, 200);
-  assert.equal(state.botCalls[0].init.body.byteLength, 96000);
-  assert.equal(state.downloads, 0);
-  await settled();
-  assert.equal(state.listReads, reads);
 });
 
 test('opening the soundpad downloads its sounds, only for those who may play them', async () => {
@@ -232,7 +227,7 @@ test('a sound added elsewhere is found although the list in memory does not have
   assert.equal((await post(playRoute, { soundId: customId })).status, 200);
 });
 
-test('soundpad routes enforce permissions and forward bot refusals', async () => {
+test('soundpad routes enforce permissions and forward bot refusals', async t => {
   state.membership = viewer;
   assert.equal((await post(playRoute, { soundId: 'laser' })).status, 403);
   assert.equal((await post(volumeRoute, { volume: 10 })).status, 403);
@@ -249,6 +244,15 @@ test('soundpad routes enforce permissions and forward bot refusals', async () =>
   assert.equal((await post(playRoute, { soundId: 'laser' })).status, 409);
   for (const volume of [-1, 101, '10', null]) assert.equal((await post(volumeRoute, { volume })).status, 400);
   assert.equal((await post(volumeRoute, { volume: 10 }, 'abc')).status, 400);
+  state.botStatus = 200;
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const volume of [0, 100]) assert.equal((await post(volumeRoute, { volume })).status, 200);
+  assert.deepEqual([state.botCalls.at(-1).path, JSON.parse(state.botCalls.at(-1).init.body)], ['/guilds/1/soundpad/volume', { volume: 100 }]);
+  // Dragging the slider is recorded once.
+  t.mock.timers.tick(1000);
+  await new Promise(setImmediate);
+  assert.deepEqual(state.audits.map(({ command, status }) => [command, status]).slice(-1), [['soundpad-volume', 'success']]);
+  assert.equal(state.audits.filter(({ command, status }) => command === 'soundpad-volume' && status === 'success').length, 1);
 });
 
 const owner = { ...viewer, role: 'owner' };
@@ -257,11 +261,6 @@ const upload = (body, { name = 'Oi', category = 'Memes', guildId } = {}) =>
 const change = (method, soundId, body, guildId = '1') =>
   soundRoute[method](new Request('http://test', { method, body: body && JSON.stringify(body) }), { params: Promise.resolve({ guildId, soundId }) });
 const errorCode = async response => (await response.json()).error.code;
-
-test('encodeWav round-trips through parseWav', () => {
-  const pcm = Uint8Array.from({ length: 400 }, (_, i) => i % 256);
-  assert.deepEqual(Buffer.from(parseWav(encodeWav(pcm)).pcm), Buffer.from(pcm));
-});
 
 test('every member adds sounds and changes only their own, while admins change any', async () => {
   const editable = async () => (await (await catalogRoute.GET(new Request('http://test'), context())).json()).data.sounds.filter(sound => sound.editable).map(sound => sound.name);
@@ -309,6 +308,7 @@ test('upload stores a clean WAV and its row under the guild', async () => {
   assert.equal(row.storage_path, `1/${sound.id}.wav`);
   assert.equal(row.created_by, state.user);
   assert.equal(row.size_bytes, 192044);
+  assert.deepEqual(state.audits.map(({ command, status }) => [command, status]), [['soundpad-upload', 'success']]);
   assert.equal(state.files.get(row.storage_path).includes('GPS!'), false);
 });
 
@@ -326,6 +326,7 @@ test('upload refuses invalid input without storing anything', async () => {
   const endless = new ReadableStream({ pull(controller) { sent++; controller.enqueue(new Uint8Array(1024 * 1024)); } });
   assert.equal((await upload(endless)).status, 413);
   assert.ok(sent < 6);
+  assert.equal((await upload(makeWav(400), { guildId: 'abc' })).status, 400);
   assert.equal(state.files.size, 0);
   assert.equal(state.rows.length, 0);
 });

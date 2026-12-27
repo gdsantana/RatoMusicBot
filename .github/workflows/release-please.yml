@@ -37,12 +37,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm check && pnpm check:web
-      - name: Test bot
-        working-directory: apps/bot
-        run: node --import tsx --test test/*.test.cjs
-      - name: Test web
-        working-directory: apps/web
-        run: node --conditions=react-server --import tsx --test test/*.test.cjs
+      - run: pnpm test
       - run: bash scripts/test-update-homelab.sh
       - name: Create or update release
         if: github.event_name == 'push'

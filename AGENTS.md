@@ -12,6 +12,8 @@
 - `pnpm test` runs the bot, web and `packages/shared` tests. There is no `pnpm lint`.
 - `.github/workflows/pull-request.yml` runs the type checks, tests and both builds on every pull request to `main`.
 - Changes to sessions, permissions or playlist access need a case in `apps/web/test/access.test.cjs` or `apps/web/test/playlist-access.test.cjs`.
+- Tests call the real API, routes and commands. `apps/bot/test/support.cjs` replaces only Discord voice, `play-dl` and `yt-dlp`; `apps/web/test/support.cjs` replaces only the network and what Next.js provides to a request. Require it before anything from `src`, and assert what the user hears, sees or is refused instead of stubbing our own modules.
+- A `todo` test records a known bug: it fails without failing the suite. Remove the mark when the bug is fixed.
 - Measure dashboard-to-bot latency with `node scripts/latency-benchmark/run.mjs`; read `docs/PERFORMANCE.md` before changing the caches or the command path.
 
 ## Runtime And Env

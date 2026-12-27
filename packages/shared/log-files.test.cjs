@@ -46,6 +46,8 @@ test('retention hides expired rows immediately and trims the oldest UTC day', as
   await writeFile(file, [JSON.stringify(expired), 'bad row', JSON.stringify(retained), '{"partial":'].join('\n'));
   await writeFile(join(directory, 'web-2026-11-25.jsonl'), 'expired file\n');
   await writeFile(join(directory, 'unrelated.jsonl'), 'unrelated\n');
+  // Left behind by a process that ended while trimming a file.
+  await writeFile(join(directory, `web-2026-11-25.jsonl.${randomUUID()}.tmp`), 'partial');
 
   assert.deepEqual((await readLogPage(directory, {}, now)).rows, [retained]);
   await pruneLogFiles(directory, now);
