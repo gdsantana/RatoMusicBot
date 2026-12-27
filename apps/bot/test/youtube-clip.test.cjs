@@ -4,6 +4,7 @@ const { PassThrough, Readable } = require('node:stream');
 const prism = require('prism-media');
 const OpusScript = require('opusscript');
 const { StreamType } = require('@discordjs/voice');
+require('./support.cjs');
 
 // The fake download already delivers Opus packets, so there is no container to open.
 prism.opus.WebmDemuxer = class extends PassThrough { constructor() { super({ objectMode: true }); } };

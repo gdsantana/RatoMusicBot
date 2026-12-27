@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { TtlCache } = require('../../web/src/lib/ttl-cache.ts');
+const { TtlCache } = require('../src/lib/ttl-cache.ts');
 
 const deferred = () => Promise.withResolvers();
 

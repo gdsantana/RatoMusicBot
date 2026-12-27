@@ -133,7 +133,7 @@ Confirme que `http://127.0.0.1:4416/ping` responde antes de testar `mweb`.
 
 ## Diagnostico Seguro
 
-Para testar a interpretacao dos links sem acessar o YouTube, execute `node --import tsx --test test/youtube-live.test.cjs` em `apps/bot`.
+Para testar a interpretacao dos links sem acessar o YouTube, execute `node --import tsx --test test/youtube-stream.test.cjs` em `apps/bot`.
 Para validar uma gravacao, compare `https://www.youtube.com/live/pMsvr55cTZ0` com `https://www.youtube.com/watch?v=pMsvr55cTZ0` no player. Os dois links devem abrir o mesmo video. Uma transmissao em andamento pode nao oferecer Opus por HTTPS.
 
 Teste primeiro o client sem token e nao imprima a URL assinada:

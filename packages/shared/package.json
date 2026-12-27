@@ -3,5 +3,8 @@
   "version": "1.0.0",
   "private": true,
   "main": "./log-files.cjs",
-  "types": "./log-files.d.cts"
+  "types": "./log-files.d.cts",
+  "scripts": {
+    "test": "node --test log-files.test.cjs"
+  }
 }

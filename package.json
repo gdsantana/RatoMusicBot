@@ -9,6 +9,7 @@
     "build:web": "pnpm --filter @rato-music/web build",
     "check": "pnpm --filter @rato-music/bot check",
     "check:web": "pnpm --filter @rato-music/web check",
+    "test": "pnpm --filter @rato-music/bot test && pnpm --filter @rato-music/web test && pnpm --filter @rato-music/log-files test",
     "dev": "pnpm --parallel --filter @rato-music/bot --filter @rato-music/web run dev",
     "dev:bot": "pnpm --filter @rato-music/bot dev",
     "dev:web": "pnpm --filter @rato-music/web dev",
