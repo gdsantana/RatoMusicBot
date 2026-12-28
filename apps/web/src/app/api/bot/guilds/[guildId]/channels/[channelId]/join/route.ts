@@ -1,3 +1,4 @@
+import { NextResponse } from "next/server";
 import { logCommandAudit, requireGuildPermission } from "@/lib/auth/permissions";
 import { getJsonBody, toJsonResponse } from "@/lib/api/bot-route";
 import { fetchBotApi } from "@/lib/bot-api";
@@ -11,6 +12,12 @@ type RouteContext = {
 
 export async function POST(request: Request, context: RouteContext) {
   const { channelId, guildId } = await context.params;
+
+  // It becomes part of the bot URL, where "../" would reach guilds and commands that were not authorized.
+  if (!/^[0-9]+$/.test(channelId)) {
+    return NextResponse.json({ ok: false, error: { code: "INVALID_CHANNEL_ID", message: "A valid channelId is required." } }, { status: 400 });
+  }
+
   const permission = await requireGuildPermission(guildId, "control_player");
 
   if (!permission.ok) {
