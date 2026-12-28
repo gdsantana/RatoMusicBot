@@ -68,6 +68,16 @@ test('only known commands for a valid guild reach the bot', async () => {
   assert.equal(bot.requests.length, 0);
 });
 
+test('the channel of a join cannot lead the request to another guild or command', async () => {
+  const ana = signIn('ana');
+  // Next.js decodes the parameter, so "..%2F" in the address arrives here as "../".
+  for (const channelId of ['../../2/channels/7', '../../../commands/stop?', '../../../commands/stop#', '..\\..\\..\\commands\\stop?', '%2e%2e/%2e%2e/2/channels/7', '..', '7/../8', '7\n', 'x', '']) {
+    const { code, status } = await call(ana, join.POST, { body: { guildId: '2' }, params: { channelId, guildId: '1' } });
+    assert.deepEqual([status, code], [400, 'INVALID_CHANNEL_ID'], JSON.stringify(channelId));
+  }
+  assert.equal(bot.requests.length, 0);
+});
+
 test('a permission granted just now works without logging in again', async () => {
   const bia = signIn('bia');
   assert.equal((await command(bia, 'skip')).status, 403);
