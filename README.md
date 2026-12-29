@@ -33,6 +33,7 @@ curl -fsSL https://github.com/gdsantana/RatoMusicBot/releases/latest/download/in
 - YouTube search and metadata via `play-dl`.
 - YouTube audio streaming via `yt-dlp`, with a PO Token provider fallback.
 - Internal bot HTTP API for dashboard integration.
+- Keyboard shortcuts in the dashboard for the player, mixer and soundpad. Press `?` to list them.
 - Discord OAuth login for the dashboard through Supabase.
 
 ## Requirements

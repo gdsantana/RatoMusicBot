@@ -209,7 +209,9 @@
         "unmute": "Unmute",
         "pause": "Pause",
         "resume": "Resume",
-        "remove": "Remove"
+        "remove": "Remove",
+        "channelChosen": "CH {number}: {title}",
+        "volumeChanged": "{title}: volume {value}%"
       },
       "soundpad": {
         "open": "Soundpad",
@@ -310,6 +312,12 @@
           "added": "\"{name}\" was added.",
           "updated": "\"{name}\" was saved.",
           "removed": "\"{name}\" was removed."
+        },
+        "pages": {
+          "label": "Sound pages",
+          "previous": "Previous page",
+          "next": "Next page",
+          "current": "Page {page} of {total}"
         }
       },
       "loopTitle": "[ LOOP_MODE ]",
@@ -475,7 +483,39 @@
         "missingPlaylistTarget": "Select a server and voice channel before playing playlist items.",
         "missingBrowserPlaylistTarget": "Select a server before playing playlist items in the browser."
       },
-      "queueAddToMixer": "Add to mixer"
+      "queueAddToMixer": "Add to mixer",
+      "shortcuts": {
+        "title": "Keyboard shortcuts",
+        "description": "They work across the whole panel, except while you type in a field.",
+        "close": "Close",
+        "space": "Space",
+        "player": {
+          "title": "Player",
+          "toggle": "Play or pause",
+          "skip": "Skip track",
+          "volumeUp": "Volume up",
+          "volumeDown": "Volume down",
+          "mute": "Mute or unmute"
+        },
+        "mixer": {
+          "title": "Mixer",
+          "channel": "Choose the channel that volume and mute control",
+          "toggleChannel": "Pause or resume only that channel"
+        },
+        "soundpad": {
+          "title": "Soundpad",
+          "toggle": "Open or close",
+          "play": "Play the sound with that number (soundpad open)",
+          "previousPage": "Previous page",
+          "nextPage": "Next page"
+        },
+        "singleKeys": "Use shortcuts without Ctrl in this browser",
+        "notice": {
+          "volume": "Volume {value}%",
+          "muted": "Sound muted",
+          "unmuted": "Sound on"
+        }
+      }
     }
   },
   "accessDenied": {

@@ -209,7 +209,9 @@
         "unmute": "Activar sonido",
         "pause": "Pausar",
         "resume": "Reanudar",
-        "remove": "Quitar"
+        "remove": "Quitar",
+        "channelChosen": "CH {number}: {title}",
+        "volumeChanged": "{title}: volumen {value}%"
       },
       "soundpad": {
         "open": "Soundpad",
@@ -310,6 +312,12 @@
           "added": "Se añadió \"{name}\".",
           "updated": "Se guardó \"{name}\".",
           "removed": "Se eliminó \"{name}\"."
+        },
+        "pages": {
+          "label": "Páginas de sonidos",
+          "previous": "Página anterior",
+          "next": "Página siguiente",
+          "current": "Página {page} de {total}"
         }
       },
       "loopTitle": "[ LOOP_MODE ]",
@@ -475,7 +483,39 @@
         "missingPlaylistTarget": "Selecciona servidor y canal de voz antes de reproducir ítems de la playlist.",
         "missingBrowserPlaylistTarget": "Selecciona servidor antes de reproducir ítems de la playlist en el browser."
       },
-      "queueAddToMixer": "Añadir al mezclador"
+      "queueAddToMixer": "Añadir al mezclador",
+      "shortcuts": {
+        "title": "Atajos de teclado",
+        "description": "Funcionan en todo el panel, excepto mientras escribes en un campo.",
+        "close": "Cerrar",
+        "space": "Espacio",
+        "player": {
+          "title": "Reproductor",
+          "toggle": "Reproducir o pausar",
+          "skip": "Saltar canción",
+          "volumeUp": "Subir volumen",
+          "volumeDown": "Bajar volumen",
+          "mute": "Silenciar o activar sonido"
+        },
+        "mixer": {
+          "title": "Mixer",
+          "channel": "Elegir el canal que controlan el volumen y el silencio",
+          "toggleChannel": "Pausar o reanudar solo ese canal"
+        },
+        "soundpad": {
+          "title": "Soundpad",
+          "toggle": "Abrir o cerrar",
+          "play": "Reproducir el sonido con ese número (soundpad abierto)",
+          "previousPage": "Página anterior",
+          "nextPage": "Página siguiente"
+        },
+        "singleKeys": "Usar atajos sin Ctrl en este navegador",
+        "notice": {
+          "volume": "Volumen {value}%",
+          "muted": "Sonido desactivado",
+          "unmuted": "Sonido activado"
+        }
+      }
     }
   },
   "accessDenied": {
