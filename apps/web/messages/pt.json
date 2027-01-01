@@ -209,7 +209,9 @@
         "unmute": "Ativar som",
         "pause": "Pausar",
         "resume": "Retomar",
-        "remove": "Remover"
+        "remove": "Remover",
+        "channelChosen": "CH {number}: {title}",
+        "volumeChanged": "{title}: volume {value}%"
       },
       "soundpad": {
         "open": "Soundpad",
@@ -310,6 +312,12 @@
           "added": "\"{name}\" foi adicionado.",
           "updated": "\"{name}\" foi salvo.",
           "removed": "\"{name}\" foi removido."
+        },
+        "pages": {
+          "label": "Páginas de sons",
+          "previous": "Página anterior",
+          "next": "Próxima página",
+          "current": "Página {page} de {total}"
         }
       },
       "loopTitle": "[ LOOP_MODE ]",
@@ -475,7 +483,39 @@
         "missingPlaylistTarget": "Selecione servidor e canal de voz antes de tocar itens da playlist.",
         "missingBrowserPlaylistTarget": "Selecione servidor antes de tocar itens da playlist no browser."
       },
-      "queueAddToMixer": "Adicionar ao mixer"
+      "queueAddToMixer": "Adicionar ao mixer",
+      "shortcuts": {
+        "title": "Atalhos de teclado",
+        "description": "Funcionam no painel inteiro, menos enquanto você digita em um campo.",
+        "close": "Fechar",
+        "space": "Espaço",
+        "player": {
+          "title": "Player",
+          "toggle": "Tocar ou pausar",
+          "skip": "Pular música",
+          "volumeUp": "Aumentar volume",
+          "volumeDown": "Diminuir volume",
+          "mute": "Silenciar ou ativar som"
+        },
+        "mixer": {
+          "title": "Mixer",
+          "channel": "Escolher o canal que o volume e o mudo controlam",
+          "toggleChannel": "Pausar ou retomar só esse canal"
+        },
+        "soundpad": {
+          "title": "Soundpad",
+          "toggle": "Abrir ou fechar",
+          "play": "Tocar o som com esse número (soundpad aberto)",
+          "previousPage": "Página anterior",
+          "nextPage": "Próxima página"
+        },
+        "singleKeys": "Usar atalhos sem Ctrl neste navegador",
+        "notice": {
+          "volume": "Volume {value}%",
+          "muted": "Som desativado",
+          "unmuted": "Som ativado"
+        }
+      }
     }
   },
   "accessDenied": {

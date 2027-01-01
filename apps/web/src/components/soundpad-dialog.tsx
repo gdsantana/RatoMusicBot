@@ -2,13 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { AudioLinesIcon, PencilIcon, PlayIcon, PlusIcon, SearchIcon, Volume2Icon } from "lucide-react";
+import { AudioLinesIcon, ChevronLeftIcon, ChevronRightIcon, PencilIcon, PlayIcon, PlusIcon, SearchIcon, Volume2Icon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Kbd } from "@/components/ui/kbd";
 import { Skeleton } from "@/components/ui/skeleton";
 import { describeError, SoundpadSoundForm, type SoundpadTranslations } from "@/components/soundpad-sound-form";
 import { ApiError, fetchJson } from "@/lib/fetch-json";
+import { SOUNDS_PER_PAGE, usePlayerShortcuts, useSoundpadShortcuts } from "@/lib/shortcuts";
 import { COOLDOWN_MS } from "@/lib/soundpad/cooldown";
 import type { SoundpadCatalogResponse, SoundpadSound, SoundpadState } from "@/types/soundpad";
 
@@ -34,19 +36,27 @@ export function SoundpadDialog({ botInVoice, channel, container, guildId, soundp
   const [open, setOpen] = useState(false);
   const [locked, setLocked] = useState(false);
 
+  usePlayerShortcuts(({ type }) => {
+    if (type !== "soundpad") return false;
+    if (!locked) setOpen(!open);
+    return true;
+  });
+
   return (
     // Not modal, so the player stays usable while the soundpad is open.
     <Dialog modal={false} open={open} onOpenChange={(next) => { if (!locked) setOpen(next); }}>
       {/* Sits in the corner where the panel opens. */}
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm" className="absolute bottom-0 left-0 z-10 bg-card text-xs shadow-lg data-[state=open]:invisible dark:bg-card dark:hover:bg-muted">
+        <Button aria-keyshortcuts="S" title={`${t("open")} (S)`} variant="outline" size="sm" className="absolute bottom-0 left-0 z-10 bg-card text-xs shadow-lg data-[state=open]:invisible dark:bg-card dark:hover:bg-muted">
           <AudioLinesIcon aria-hidden="true" />{t("open")}
         </Button>
       </DialogTrigger>
       <DialogContent
         closeLabel={t("close")}
         container={container}
-        className="absolute top-auto bottom-2 left-2 flex h-[min(30rem,calc(100%-1rem))] max-w-md origin-bottom-left translate-x-0 translate-y-0 flex-col gap-3 overflow-y-auto border font-mono shadow-2xl lg:bottom-3 lg:left-4"
+        className="absolute top-auto bottom-2 left-2 flex h-[min(36rem,calc(100%-1rem))] max-w-md origin-bottom-left translate-x-0 translate-y-0 flex-col gap-3 overflow-y-auto border font-mono shadow-2xl lg:bottom-3 lg:left-4"
+        // The panel gets the focus instead of the search, where the letters of the shortcuts would be typed.
+        onOpenAutoFocus={(event) => { event.preventDefault(); (event.currentTarget as HTMLElement).focus(); }}
         onInteractOutside={(event) => event.preventDefault()}
         // Escape pressed elsewhere on the page is not meant for the soundpad.
         onEscapeKeyDown={(event) => { if (!(event.target as Element).closest("[data-slot=dialog-content]")) event.preventDefault(); }}
@@ -68,6 +78,7 @@ function SoundpadPanel({ botInVoice, channel, guildId, soundpad, onBusyChange, t
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
+  const [page, setPage] = useState(0);
   const [notice, setNotice] = useState("");
   const [joining, setJoining] = useState(false);
   const [editing, setEditing] = useState<SoundpadSound | "new" | null>(null);
@@ -163,14 +174,14 @@ function SoundpadPanel({ botInVoice, channel, guildId, soundpad, onBusyChange, t
       <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:items-center">
         <div className="flex min-w-0 flex-1 items-center border border-border bg-background focus-within:ring-1 focus-within:ring-ring">
           <SearchIcon aria-hidden="true" className="ml-3 size-4 shrink-0 text-muted-foreground" />
-          <Input type="search" className="min-w-0 flex-1 border-0 bg-transparent px-2 text-xs shadow-none focus-visible:ring-0 dark:bg-transparent" aria-label={t("search")} placeholder={t("search")} value={search} onChange={(event) => setSearch(event.target.value)} />
+          <Input type="search" className="min-w-0 flex-1 border-0 bg-transparent px-2 text-xs shadow-none focus-visible:ring-0 dark:bg-transparent" aria-label={t("search")} placeholder={t("search")} value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} />
         </div>
         <VolumeSlider disabled={!catalog.permissions.canPlay || !botInVoice} volume={soundpad?.volume ?? 100} onCommit={changeVolume} t={t} />
       </div>
 
       <div role="group" aria-label={t("category")} className="flex shrink-0 gap-1.5 overflow-x-auto pb-1">
         {["", ...categories].map((label) => (
-          <button key={label} type="button" aria-pressed={activeCategory === label} onClick={() => setCategory(label)} className="min-h-8 shrink-0 border px-2.5 text-[11px] text-muted-foreground hover:border-secondary hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:outline-none aria-pressed:border-secondary aria-pressed:text-secondary">
+          <button key={label} type="button" aria-pressed={activeCategory === label} onClick={() => { setCategory(label); setPage(0); }} className="min-h-8 shrink-0 border px-2.5 text-[11px] text-muted-foreground hover:border-secondary hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:outline-none aria-pressed:border-secondary aria-pressed:text-secondary">
             {label || t("allCategories")}
           </button>
         ))}
@@ -181,24 +192,69 @@ function SoundpadPanel({ botInVoice, channel, guildId, soundpad, onBusyChange, t
       {catalog.customUnavailable && <p className="shrink-0 border-l-2 border-warning bg-muted/40 px-3 py-2 text-xs">{t("customUnavailable")}</p>}
       {error && <p role="alert" className="shrink-0 text-xs text-red-300">{error}</p>}
 
-      <div className="min-h-36 flex-1 overflow-y-auto overscroll-contain">
-        {visible.length === 0 && <p className="py-6 text-center text-xs text-muted-foreground">{t("noResults")}</p>}
+      <SoundList
+        activeIds={activeIds}
+        disabled={Boolean(blocked) || joining}
+        onEdit={(sound) => { setError(""); setNotice(""); setEditing(sound); }}
+        onPageChange={setPage}
+        onPlay={(sound) => void play(sound)}
+        page={page}
+        sounds={visible}
+        t={t}
+      />
+      <div className="flex shrink-0 items-center justify-between gap-3">
+        <p role="status" className="min-w-0 text-xs text-secondary [overflow-wrap:anywhere]">{notice}</p>
+        <Button variant="outline" disabled={catalog.customUnavailable} onClick={() => { setError(""); setNotice(""); setEditing("new"); }}><PlusIcon aria-hidden="true" />{t("add")}</Button>
+      </div>
+      <p role="status" className="sr-only">{activeTitles.length > 0 && t("nowPlaying", { names: activeTitles.join(", ") })}</p>
+    </>
+  );
+}
+
+type ListedSound = SoundpadSound & { label: string; title: string };
+
+function SoundList({ activeIds, disabled, onEdit, onPageChange, onPlay, page, sounds, t }: { activeIds: Set<string>; disabled: boolean; onEdit: (sound: SoundpadSound) => void; onPageChange: (page: number) => void; onPlay: (sound: SoundpadSound) => void; page: number; sounds: ListedSound[]; t: SoundpadTranslations }) {
+  const list = useRef<HTMLDivElement>(null);
+  const pages = Math.max(1, Math.ceil(sounds.length / SOUNDS_PER_PAGE));
+  // Removing sounds may leave fewer pages.
+  const current = Math.min(page, pages - 1);
+  const shown = sounds.slice(current * SOUNDS_PER_PAGE, (current + 1) * SOUNDS_PER_PAGE);
+
+  function turnPage(step: number) {
+    // The focused sound leaves the page, and Escape only closes the soundpad from inside it.
+    if (list.current?.contains(document.activeElement)) list.current.focus();
+    list.current?.scrollTo({ top: 0 });
+    onPageChange((current + step + pages) % pages);
+  }
+
+  useSoundpadShortcuts((shortcut) => {
+    if (shortcut.type === "page") turnPage(shortcut.step);
+    else if (!disabled && shown[shortcut.index]) onPlay(shown[shortcut.index]);
+  });
+
+  return (
+    <>
+      <div ref={list} tabIndex={-1} className="min-h-36 flex-1 overflow-y-auto overscroll-contain outline-none">
+        {sounds.length === 0 && <p className="py-6 text-center text-xs text-muted-foreground">{t("noResults")}</p>}
         <ul className="grid grid-cols-2 gap-2 p-0.5">
-          {visible.map((sound) => {
+          {shown.map((sound, index) => {
             const active = activeIds.has(sound.id);
             return (
               <li key={sound.id} className="relative min-w-0">
-                <button type="button" disabled={Boolean(blocked) || joining} data-active={active || undefined} aria-label={t("play", { name: sound.title })} title={sound.title} onClick={() => void play(sound)} className={`group/sound flex h-16 w-full min-w-0 items-center gap-2.5 border bg-card px-3 ${sound.editable ? "pr-11" : ""} text-left transition-[scale,border-color,background-color] duration-150 ease-out hover:border-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 data-active:border-secondary data-active:bg-secondary/10`}>
-                  {active
-                    ? <AudioLinesIcon aria-hidden="true" className="size-5 shrink-0 text-secondary motion-safe:animate-pulse" />
-                    : <PlayIcon aria-hidden="true" className="size-5 shrink-0 text-muted-foreground group-hover/sound:text-primary" />}
+                <button type="button" disabled={disabled} data-active={active || undefined} aria-keyshortcuts={`Control+${index + 1}`} aria-label={t("play", { name: sound.title })} title={`${sound.title} (Ctrl + ${index + 1})`} onClick={() => onPlay(sound)} className={`group/sound flex h-14 w-full min-w-0 items-center gap-2.5 border bg-card px-3 ${sound.editable ? "pr-11" : ""} text-left transition-[scale,border-color,background-color] duration-150 ease-out hover:border-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 data-active:border-secondary data-active:bg-secondary/10`}>
+                  <span className="grid shrink-0 justify-items-center gap-1">
+                    {active
+                      ? <AudioLinesIcon aria-hidden="true" className="size-4 text-secondary motion-safe:animate-pulse" />
+                      : <PlayIcon aria-hidden="true" className="size-4 text-muted-foreground group-hover/sound:text-primary" />}
+                    <Kbd aria-hidden="true" className="h-4 min-w-4 px-1 pointer-coarse:hidden">{index + 1}</Kbd>
+                  </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-xs font-semibold">{sound.title}</span>
                     <span className="block truncate text-[10px] text-muted-foreground">{active ? t("playing") : t("seconds", { value: sound.durationMs / 1000 })} · {sound.label}</span>
                   </span>
                 </button>
                 {sound.editable && (
-                  <button type="button" aria-label={t("edit", { name: sound.title })} title={t("edit", { name: sound.title })} onClick={() => { setError(""); setNotice(""); setEditing(sound); }} className="absolute inset-y-px right-px grid w-10 place-items-center text-muted-foreground hover:text-secondary focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:outline-none">
+                  <button type="button" aria-label={t("edit", { name: sound.title })} title={t("edit", { name: sound.title })} onClick={() => onEdit(sound)} className="absolute inset-y-px right-px grid w-10 place-items-center text-muted-foreground hover:text-secondary focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:outline-none">
                     <PencilIcon aria-hidden="true" className="size-4" />
                   </button>
                 )}
@@ -207,11 +263,13 @@ function SoundpadPanel({ botInVoice, channel, guildId, soundpad, onBusyChange, t
           })}
         </ul>
       </div>
-      <div className="flex shrink-0 items-center justify-between gap-3">
-        <p role="status" className="min-w-0 text-xs text-secondary [overflow-wrap:anywhere]">{notice}</p>
-        <Button variant="outline" disabled={catalog.customUnavailable} onClick={() => { setError(""); setNotice(""); setEditing("new"); }}><PlusIcon aria-hidden="true" />{t("add")}</Button>
-      </div>
-      <p role="status" className="sr-only">{activeTitles.length > 0 && t("nowPlaying", { names: activeTitles.join(", ") })}</p>
+      {pages > 1 && (
+        <nav aria-label={t("pages.label")} className="flex shrink-0 items-center justify-between gap-2">
+          <Button variant="ghost" size="icon-sm" aria-keyshortcuts="Control+," aria-label={t("pages.previous")} title={`${t("pages.previous")} (Ctrl + ,)`} onClick={() => turnPage(-1)}><ChevronLeftIcon aria-hidden="true" /></Button>
+          <p role="status" className="text-xs text-muted-foreground tabular-nums">{t("pages.current", { page: current + 1, total: pages })}</p>
+          <Button variant="ghost" size="icon-sm" aria-keyshortcuts="Control+." aria-label={t("pages.next")} title={`${t("pages.next")} (Ctrl + .)`} onClick={() => turnPage(1)}><ChevronRightIcon aria-hidden="true" /></Button>
+        </nav>
+      )}
     </>
   );
 }

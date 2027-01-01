@@ -29,8 +29,10 @@ import type {
 import { getYouTubeVideoId } from "@/lib/playlists/youtube";
 import type { PlaylistItem, PlaylistsPage } from "@/types/playlists";
 import type { SoundpadState } from "@/types/soundpad";
+import { ShortcutsDialog } from "@/components/shortcuts-dialog";
 import { SoundpadDialog } from "@/components/soundpad-dialog";
 import { fetchJson } from "@/lib/fetch-json";
+import { changeVolume, usePlayerShortcuts } from "@/lib/shortcuts";
 import { ChevronDownIcon, ChevronUpIcon, Gamepad2Icon, ListIcon, ListMusicIcon, LogOutIcon, MusicIcon, PauseIcon, PlayIcon, PlusIcon, SearchIcon, SlidersHorizontalIcon, Trash2Icon, Volume2Icon, VolumeXIcon, XIcon } from "lucide-react";
 import { DropdownMenu, Tabs } from "radix-ui";
 import { Button } from "@/components/ui/button";
@@ -79,6 +81,9 @@ export function DashboardControlPanel({ displayName, avatarUrl, hasOtherGuilds, 
   const [playbackState, setPlaybackState] = useState<PlaybackState>("idle");
   const [statusMessage, setStatusMessage] = useState(() => t(!initialGuilds ? "status.idle" : guilds.length ? "status.guildsReady" : "status.noGuilds"));
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  /** What a shortcut changed, since its control may be out of sight. */
+  const [notice, setNotice] = useState<{ text: string } | null>(null);
+  const showNotice = useCallback((text: string) => setNotice({ text }), []);
   const [isPending, startTransition] = useTransition();
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const browserTelemetry = useRef(new Map<string, { proof: string; sent: Set<string> }>());
@@ -711,12 +716,40 @@ export function DashboardControlPanel({ displayName, avatarUrl, hasOtherGuilds, 
     });
   }
 
+  const pause = () => handleSimpleCommand("pause", "paused", t("status.pausing"));
+  const resume = () => handleSimpleCommand("resume", "playing", t("status.resuming"));
+  const skip = () => handleSimpleCommand("skip", "playing", t("status.skipping"));
+
+  // On Discord, the volume belongs to the channels of the mixer, which handle it themselves.
+  usePlayerShortcuts((shortcut) => {
+    const audio = audioRef.current;
+    if (!canUseQueueCommands || !currentSong) return false;
+
+    if (shortcut.type === "toggle") {
+      if (playbackState === "paused") resume();
+      else pause();
+    } else if (shortcut.type === "skip") {
+      skip();
+    } else if (shortcut.type === "volume" && isBrowserPlayback && audio) {
+      const volume = changeVolume(Math.round(audio.volume * 100), shortcut.step);
+      audio.volume = volume / 100;
+      showNotice(t("shortcuts.notice.volume", { value: volume }));
+    } else if (shortcut.type === "mute" && isBrowserPlayback && audio) {
+      audio.muted = !audio.muted;
+      showNotice(t(audio.muted ? "shortcuts.notice.muted" : "shortcuts.notice.unmuted"));
+    } else {
+      return false;
+    }
+    return true;
+  });
+
   const showSoundpad = !isBrowserPlayback && Boolean(selectedGuildId);
 
   return (
     <section className="grid h-full min-h-0 grid-rows-[48px_minmax(0,1fr)_auto]" aria-label={t("aria")}>
       <DashboardHeader avatarUrl={avatarUrl} displayName={displayName} locale={locale} showLogs={showLogs} guilds={guilds} channels={channels} selectedGuildId={selectedGuildId} selectedChannelId={selectedChannelId} onGuildChange={setSelectedGuildId} onChannelChange={setSelectedChannelId} playbackTarget={playbackTarget} onPlaybackTargetChange={setPlaybackTarget} loop={loop} onLoopChange={handleLoopChange} canUseQueueCommands={canUseQueueCommands} t={t} />
       <StatusToast statusMessage={statusMessage} errorMessage={errorMessage} />
+      <ShortcutNotice notice={notice} />
       <div ref={setSoundpadContainer} className="relative grid min-h-0 grid-rows-[minmax(0,1fr)_auto] gap-2 p-2 lg:grid-cols-[minmax(0,7fr)_minmax(0,3fr)] lg:grid-rows-1 lg:gap-3 lg:px-4 lg:py-3">
         <div className="relative flex min-h-0 min-w-0 flex-col">
           {/* The bottom space keeps the end of the list clear of the soundpad button. */}
@@ -755,7 +788,7 @@ export function DashboardControlPanel({ displayName, avatarUrl, hasOtherGuilds, 
             </Tabs.List>
             <Tabs.Content forceMount value="mixer" className="min-h-0 flex-1 data-[state=inactive]:hidden">
               {!isBrowserPlayback && selectedGuildId ? (
-                <MixerPanel key={selectedGuildId} guildId={selectedGuildId} mixer={mixer} />
+                <MixerPanel key={selectedGuildId} guildId={selectedGuildId} mixer={mixer} onNotice={showNotice} />
               ) : (
                 <p className="p-3 text-sm text-muted-foreground">{t("emptyCopy")}</p>
               )}
@@ -791,9 +824,9 @@ export function DashboardControlPanel({ displayName, avatarUrl, hasOtherGuilds, 
           canUseQueueCommands={canUseQueueCommands}
           commandBusy={commandBusy}
           currentSong={currentSong}
-          onPause={() => handleSimpleCommand("pause", "paused", t("status.pausing"))}
-          onPlay={() => handleSimpleCommand("resume", "playing", t("status.resuming"))}
-          onSkip={() => handleSimpleCommand("skip", "playing", t("status.skipping"))}
+          onPause={pause}
+          onPlay={resume}
+          onSkip={skip}
           onStop={() => handleSimpleCommand("stop", "stopped", t("status.stopping"))}
           playbackState={playbackState}
           t={t}
@@ -834,6 +867,21 @@ function StatusToast({ statusMessage, errorMessage }: { statusMessage: string; e
   return visible ? <div role={errorMessage ? "alert" : "status"} className={`fixed right-4 top-14 z-[60] max-w-[min(24rem,calc(100vw-2rem))] border bg-card px-4 py-3 font-mono text-xs shadow-lg ${errorMessage ? "border-red-400 text-red-300" : "border-secondary/50 text-foreground"}`}>{errorMessage ?? statusMessage}</div> : null;
 }
 
+function ShortcutNotice({ notice }: { notice: { text: string } | null }) {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (!notice) return;
+    setVisible(true);
+    const timer = setTimeout(() => setVisible(false), 1500);
+    return () => clearTimeout(timer);
+  }, [notice]);
+  return (
+    <div role="status" className="pointer-events-none fixed inset-x-4 bottom-28 z-[60] flex justify-center md:bottom-20">
+      {visible && notice && <p className="max-w-md truncate border border-secondary/50 bg-card px-4 py-2 font-mono text-xs shadow-lg">{notice.text}</p>}
+    </div>
+  );
+}
+
 function DashboardHeader({ displayName, avatarUrl, locale, showLogs, guilds, channels, selectedGuildId, selectedChannelId, onGuildChange, onChannelChange, playbackTarget, onPlaybackTargetChange, loop, onLoopChange, canUseQueueCommands, t }: {
   displayName: string; avatarUrl: string | null; locale: string; showLogs: boolean; guilds: BotGuild[]; channels: BotVoiceChannel[]; selectedGuildId: string; selectedChannelId: string;
   onGuildChange: (id: string) => void; onChannelChange: (id: string) => void; playbackTarget: PlaybackTarget; onPlaybackTargetChange: (target: PlaybackTarget) => void;
@@ -859,6 +907,7 @@ function DashboardHeader({ displayName, avatarUrl, locale, showLogs, guilds, cha
       </div>
       <div className="flex shrink-0 items-center gap-2 sm:gap-3">
         <BotStatusCard variant="compact" />
+        <ShortcutsDialog />
         <DropdownMenu.Root>
           <DropdownMenu.Trigger className="flex h-9 min-w-0 items-center gap-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={displayName}>
             <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-full border border-primary/50 bg-primary/10 text-xs font-bold text-primary">{avatarUrl ? <img src={avatarUrl} alt="" className="size-full object-cover" /> : displayName.slice(0, 1).toLocaleUpperCase()}</span>
@@ -958,10 +1007,10 @@ function FloatingPlayer({
       </div>
 
       <div className="grid grid-cols-4 gap-1 sm:gap-2" role="group" aria-label={t("playbackControls")}>
-        <PlayerIconButton disabled={!canResume} label={t("buttons.play")} icon="play" onClick={onPlay} />
-        <PlayerIconButton disabled={!canControlTrack || playbackState === "paused"} label={t("buttons.pause")} icon="pause" onClick={onPause} secondary />
+        <PlayerIconButton disabled={!canResume} label={t("buttons.play")} shortcut="K" icon="play" onClick={onPlay} />
+        <PlayerIconButton disabled={!canControlTrack || playbackState === "paused"} label={t("buttons.pause")} shortcut="K" icon="pause" onClick={onPause} secondary />
         <PlayerIconButton disabled={!canControlTrack} label={t("buttons.stop")} icon="stop" onClick={onStop} />
-        <PlayerIconButton disabled={!canControlTrack} label={t("buttons.skip")} icon="skip" onClick={onSkip} secondary />
+        <PlayerIconButton disabled={!canControlTrack} label={t("buttons.skip")} shortcut="N" icon="skip" onClick={onSkip} secondary />
       </div>
     </aside>
   );
@@ -1100,14 +1149,15 @@ function QueueActionButton({ children, disabled, label, onClick }: { children: R
   );
 }
 
-function PlayerIconButton({ disabled, icon, label, onClick, secondary = false }: { disabled: boolean; icon: "pause" | "play" | "skip" | "stop"; label: string; onClick: () => void; secondary?: boolean }) {
+function PlayerIconButton({ disabled, icon, label, onClick, secondary = false, shortcut }: { disabled: boolean; icon: "pause" | "play" | "skip" | "stop"; label: string; onClick: () => void; secondary?: boolean; shortcut?: string }) {
   return (
     <Button
+      aria-keyshortcuts={shortcut}
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
       size="icon"
-      title={label}
+      title={shortcut ? `${label} (${shortcut})` : label}
       type="button"
       variant={secondary ? "secondary" : "default"}
     >
@@ -1216,7 +1266,7 @@ function isMixer(value: unknown): value is MixerState {
   });
 }
 
-function MixerPanel({ guildId, mixer }: { guildId: string; mixer: MixerState | null }) {
+function MixerPanel({ guildId, mixer, onNotice }: { guildId: string; mixer: MixerState | null; onNotice: (text: string) => void }) {
   const t = useTranslations("dashboard.control.mixer");
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1232,6 +1282,18 @@ function MixerPanel({ guildId, mixer }: { guildId: string; mixer: MixerState | n
       slots.current.set(track.id, [0, 1, 2, 3].find((slot) => !Array.from(slots.current.values()).includes(slot)) ?? 0);
     }
   }
+
+  // The shortcuts change one channel: the only song that is playing, or the one chosen by its number.
+  const [chosenId, setChosenId] = useState("");
+  const selected = tracks.find((track) => track.id === chosenId) ?? tracks[0];
+  usePlayerShortcuts((shortcut) => {
+    if (shortcut.type !== "channel" || tracks.length < 2) return false;
+    const track = tracks.find(({ id }) => slots.current.get(id) === shortcut.index);
+    if (!track) return false;
+    setChosenId(track.id);
+    onNotice(t("channelChosen", { number: String(shortcut.index + 1).padStart(2, "0"), title: track.song.title }));
+    return true;
+  });
 
   async function command(name: string, data: Record<string, unknown>) {
     // Volume changes are sent while the slider moves, so they must not disable the controls.
@@ -1275,7 +1337,7 @@ function MixerPanel({ guildId, mixer }: { guildId: string; mixer: MixerState | n
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain px-2 pb-3">
         {!mixer && <p className="px-1 pb-2 text-xs text-muted-foreground">{t("copy")}</p>}
         {tracks.map((track) => (
-          <MixerTrackRow key={`${sessionId}:${track.id}`} track={track} slot={slots.current.get(track.id) ?? 0} sessionId={sessionId} onCommand={command} busy={busy} t={t} />
+          <MixerTrackRow key={`${sessionId}:${track.id}`} track={track} slot={slots.current.get(track.id) ?? 0} sessionId={sessionId} onCommand={command} onNotice={onNotice} selected={track === selected} showSelected={tracks.length > 1} busy={busy} t={t} />
         ))}
       </div>
 
@@ -1286,7 +1348,7 @@ function MixerPanel({ guildId, mixer }: { guildId: string; mixer: MixerState | n
 const VOLUME_INTERVAL_MS = 80;
 const mixerColors = ["#00E5E5", "#D78BF5", "#50E39A", "#FFAE57"];
 
-function MixerTrackRow({ track, slot, sessionId, onCommand, busy, t }: { track: MixerTrack; slot: number; sessionId: string; onCommand: (name: string, data: Record<string, unknown>) => Promise<boolean>; busy: boolean; t: ReturnType<typeof useTranslations> }) {
+function MixerTrackRow({ track, slot, sessionId, onCommand, onNotice, selected, showSelected, busy, t }: { track: MixerTrack; slot: number; sessionId: string; onCommand: (name: string, data: Record<string, unknown>) => Promise<boolean>; onNotice: (text: string) => void; selected: boolean; showSelected: boolean; busy: boolean; t: ReturnType<typeof useTranslations> }) {
   const [value, setValue] = useState(track.volume);
   const pending = useRef(false);
   const latest = useRef<number | null>(null);
@@ -1311,12 +1373,37 @@ function MixerTrackRow({ track, slot, sessionId, onCommand, busy, t }: { track: 
   useEffect(() => { if (!pending.current) setValue(track.volume); }, [track.volume]);
   const muteLabel = track.muted ? t("unmute") : t("mute");
   const pauseLabel = track.status === "paused" ? t("resume") : t("pause");
+  const pauseDisabled = busy || track.status === "error" || track.status === "ended";
+  const setVolume = (volume: number) => { setValue(volume); void send(volume); };
+  const toggleMute = () => void onCommand("mute", { sessionId, trackId: track.id, muted: !track.muted });
+  const togglePause = () => void onCommand(track.status === "paused" ? "resume" : "pause", { sessionId, trackId: track.id });
+
+  usePlayerShortcuts((shortcut) => {
+    const title = track.song.title;
+    if (shortcut.type === "volume") {
+      if (busy) return true;
+      const volume = changeVolume(value, shortcut.step);
+      setVolume(volume);
+      onNotice(t("volumeChanged", { title, value: volume }));
+    } else if (shortcut.type === "mute") {
+      if (busy) return true;
+      toggleMute();
+      onNotice(`${muteLabel}: ${title}`);
+    } else if (shortcut.type === "toggleChannel") {
+      if (pauseDisabled) return true;
+      togglePause();
+      onNotice(`${pauseLabel}: ${title}`);
+    } else {
+      return false;
+    }
+    return true;
+  }, selected);
 
   const color = mixerColors[slot];
   const statusColor = { playing: "#50E39A", paused: "#FFCE5C", buffering: "#63B3FF", error: "#FF6B6B", ended: "#a1a1aa" }[track.status];
 
   return (
-    <div role="group" aria-label={track.song.title} className="mixer-card min-w-0 border bg-[#111115] p-3" style={{ borderLeftColor: color }}>
+    <div role="group" aria-label={track.song.title} aria-current={selected && showSelected ? "true" : undefined} className="mixer-card min-w-0 border bg-[#111115] p-3 aria-current:bg-[#1d1d24]" style={selected && showSelected ? { borderColor: color } : { borderLeftColor: color }}>
       <div className="flex min-w-0 items-start gap-2">
         <div className="grid size-11 shrink-0 place-items-center overflow-hidden bg-muted">
           {track.song.thumbnailUrl ? <img className="h-full w-full object-cover" src={track.song.thumbnailUrl} alt="" loading="lazy" /> : <MusicIcon className="size-5 text-muted-foreground" aria-hidden="true" />}
@@ -1329,9 +1416,9 @@ function MixerTrackRow({ track, slot, sessionId, onCommand, busy, t }: { track: 
       </div>
       {track.status === "error" && <p className="mt-2 text-[10px] text-red-300">{t("trackError")} <button type="button" disabled title={t("retryUnavailable")} className="underline decoration-dotted text-muted-foreground">{t("retry")}</button> <span className="text-muted-foreground">{t("retryUnavailable")}</span></p>}
       <div className="mt-3 flex min-w-0 items-center gap-2">
-        <button type="button" className="mixer-icon" style={{ color }} aria-label={pauseLabel} title={pauseLabel} disabled={busy || track.status === "error" || track.status === "ended"} onClick={() => void onCommand(track.status === "paused" ? "resume" : "pause", { sessionId, trackId: track.id })}>{track.status === "paused" ? <PlayIcon aria-hidden="true" className="size-4" /> : <PauseIcon aria-hidden="true" className="size-4" />}</button>
-        <button type="button" className={`mixer-icon ${track.muted ? "text-red-300" : "text-muted-foreground"}`} aria-label={muteLabel} aria-pressed={track.muted} title={muteLabel} disabled={busy} onClick={() => void onCommand("mute", { sessionId, trackId: track.id, muted: !track.muted })}>{track.muted ? <VolumeXIcon aria-hidden="true" className="size-4" /> : <Volume2Icon aria-hidden="true" className="size-4" />}</button>
-        <input className="mixer-range min-w-0 flex-1" style={{ accentColor: color, background: `linear-gradient(to right, ${color} ${value}%, #35313a ${value}%)` }} aria-label={t("trackVolume", { title: track.song.title })} type="range" min="0" max="100" value={value} disabled={busy} onChange={(event) => { const next = Number(event.target.value); setValue(next); void send(next); }} />
+        <button type="button" className="mixer-icon" style={{ color }} aria-label={pauseLabel} title={pauseLabel} disabled={pauseDisabled} onClick={togglePause}>{track.status === "paused" ? <PlayIcon aria-hidden="true" className="size-4" /> : <PauseIcon aria-hidden="true" className="size-4" />}</button>
+        <button type="button" className={`mixer-icon ${track.muted ? "text-red-300" : "text-muted-foreground"}`} aria-label={muteLabel} aria-pressed={track.muted} title={muteLabel} disabled={busy} onClick={toggleMute}>{track.muted ? <VolumeXIcon aria-hidden="true" className="size-4" /> : <Volume2Icon aria-hidden="true" className="size-4" />}</button>
+        <input className="mixer-range min-w-0 flex-1" style={{ accentColor: color, background: `linear-gradient(to right, ${color} ${value}%, #35313a ${value}%)` }} aria-label={t("trackVolume", { title: track.song.title })} type="range" min="0" max="100" value={value} disabled={busy} onChange={(event) => setVolume(Number(event.target.value))} />
         <span className="w-9 shrink-0 text-right text-[10px] tabular-nums text-muted-foreground">{value}%</span>
       </div>
     </div>
